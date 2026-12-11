@@ -85,7 +85,7 @@
   }
   function validSample(sample,nowMs){
     if(!sample||typeof sample!=="object"||!Number.isFinite(sample.ts)||
-       sample.ts>nowMs+120000||sample.ts<nowMs-HISTORY_WINDOW_MS||
+       sample.ts>nowMs+120000||sample.ts<=nowMs-HISTORY_WINDOW_MS||
        sample.snapshotAt!==new Date(sample.ts).toISOString()||
        !Number.isInteger(sample.military)||sample.military<0||sample.military>5000||
        !Number.isInteger(sample.observed)||sample.observed<0||sample.observed>5000||
@@ -112,7 +112,7 @@
   function addHistory(history,summary,nowMs=Date.now()){
     const existing=normalizeHistory(history,nowMs);
     const sample=asSample(summary);
-    if(sample.ts>nowMs+120000 || sample.ts<nowMs-HISTORY_WINDOW_MS)
+    if(sample.ts>nowMs+120000 || sample.ts<=nowMs-HISTORY_WINDOW_MS)
       return {history:existing,added:false,reason:"out_of_window"};
     const last=existing.at(-1);
     // Re-reads of the same KV snapshot are NOT independent observations.
