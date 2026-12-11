@@ -43,4 +43,13 @@ test("optional staging code is gated; default existing live URLs remain",()=>{
   assert.match(html,/ADSB_STAGING_MODE\?\["https:\/\/nordicwatch-adsb-cache-staging\.rospiggen\.workers\.dev\/mil"\]/);
   assert.match(html,/:\[proxy,"https:\/\/api\.adsb\.lol\/v2\/mil"\]/);
   assert.match(html,/}\s*else\{\s*await evaluateAlerts\(rawAircraft\)/);
+  assert.match(html,/id="brandVersion">NORDIC OSINT SITUATIONAL AWARENESS · v1\.2/);
+  assert.match(html,/id="snapshotBanner">LIVE SNAPSHOT/);
+  assert.match(html,/id="militaryLayerLabel">Live military/);
+  assert.match(html,/id="activityIndexLabel">Activity index/);
+  assert.match(html,/if\(ADSB_STAGING_MODE\)\{[\s\S]*?document\.title="NordicWatch v1\.2 · ADS-B STAGING"/);
+  assert.match(html,/document\.getElementById\("snapshotBanner"\)\.textContent="ADS-B STAGING · CACHED 5-MIN SNAPSHOTS · PARTIAL SENSOR COVERAGE"/);
+  assert.match(html,/document\.getElementById\("militaryLayerLabel"\)\.textContent="Cached military ✈"/);
+  assert.match(html,/document\.getElementById\("activityIndexLabel"\)\.textContent="Activity index \(experimental\)"/);
+
 });
