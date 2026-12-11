@@ -4,9 +4,11 @@ on:
   pull_request:
     paths:
       - 'adsb-staging-panel.js'
+      - 'adsb-staging-geo.js'
       - 'aircraft-classifier.js'
       - 'index.html'
       - 'tests/adsb-staging-panel.test.js'
+      - 'tests/adsb-staging-geo.test.js'
       - '.github/workflows/adsb-staging-panel-tests.yml'
   workflow_dispatch:
 
@@ -22,6 +24,6 @@ jobs:
         with:
           node-version: '22'
       - name: Syntax check
-        run: node --check adsb-staging-panel.js
+        run: node --check adsb-staging-panel.js && node --check adsb-staging-geo.js
       - name: Unit and integration checks
-        run: node --test tests/adsb-staging-panel.test.js tests/aircraft-classifier.test.js
+        run: node --test tests/adsb-staging-panel.test.js tests/adsb-staging-geo.test.js tests/aircraft-classifier.test.js
