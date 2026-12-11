@@ -42,5 +42,5 @@ test("optional staging code is gated; default existing live URLs remain",()=>{
   assert.match(html,/get\("adsbStaging"\)==="1"/);
   assert.match(html,/ADSB_STAGING_MODE\?\["https:\/\/nordicwatch-adsb-cache-staging\.rospiggen\.workers\.dev\/mil"\]/);
   assert.match(html,/:\[proxy,"https:\/\/api\.adsb\.lol\/v2\/mil"\]/);
-  assert.match(html,/if\(!ADSB_STAGING_MODE\)await evaluateAlerts/);
+  assert.match(html,/}\s*else\{\s*await evaluateAlerts\(rawAircraft\)/);
 });
