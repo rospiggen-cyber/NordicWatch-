@@ -1129,7 +1129,7 @@ if(ADSB_STAGING_MODE){
   document.getElementById("activityDetails").title="Experimental activity index in staging; not an operational threat assessment";
 }
 const adsbStagingPanel=ADSB_STAGING_MODE&&window.NordicWatchADSBStagingPanel
-  ?window.NordicWatchADSBStagingPanel.createPanel(document.getElementById("adsbStagingCard"),AC)
+  ?window.NordicWatchADSBStagingPanel.createPanel(document.getElementById("adsbStagingCard"),AC,{storage:NordicWatchStorage})
   :null;
 async function loadMilitary(){
  const st=document.getElementById("adsbStatus"),up=document.getElementById("adsbUpdated"); airFeedStatus="PENDING";st.textContent="loading…";
