@@ -53,3 +53,118 @@ test("optional staging code is gated; default existing live URLs remain",()=>{
   assert.match(html,/document\.getElementById\("activityIndexLabel"\)\.textContent="Activity index \(experimental\)"/);
 
 });
+
+test("rolling history stores distinct snapshots and ignores repeated / out-of-order reads",()=>{
+  const t0=Date.parse("2026-12-11T09:35:17.057Z");
+  const a=panel.summarise(payload(new Date(t0).toISOString()),classifier);
+  const once=panel.addHistory([],a,t0+60000);
+  assert.equal(once.added,true);
+  assert.equal(once.history.length,1);
+  const twice=panel.addHistory(once.history,a,t0+120000);
+  assert.equal(twice.added,false);
+  assert.equal(twice.reason,"duplicate");
+  assert.equal(twice.history.length,1);
+  const future=panel.summarise(payload(new Date(t0+300000).toISOString(),
+    [{hex:"abcd01",t:"E3A",dbFlags:1,lat:57,lon:12,seen_pos:1}]),classifier);
+  const next=panel.addHistory(once.history,future,t0+360000);
+  assert.equal(next.added,true);
+  assert.deepEqual(panel.changeSince(next.history[0],next.history[1]),
+    {countDelta:-1,newlyVisible:1,noLongerVisible:2});
+  const older=panel.addHistory(next.history,a,t0+420000);
+  assert.equal(older.reason,"out_of_order");
+  assert.deepEqual(older.history,next.history);
+});
+test("history is bounded, prunes expired observations and rejects corrupt records",()=>{
+  const now=Date.parse("2026-12-12T12:00:00Z");
+  const mk=(offsetMinutes,military)=>({
+    snapshotAt:new Date(now-offsetMinutes*60000).toISOString(),
+    ts:now-offsetMinutes*60000,
+    military,observed:military,roles:{TRANSPORT:military},
+    identities:["ABC123"]
+  });
+  const input=[mk(1500,2),mk(1440,1),mk(30,3),mk(30,4),mk(5,5),
+    {ts:now-60000,snapshotAt:"invalid",military:500,observed:500,roles:{},identities:[]}];
+  const clean=panel.normalizeHistory(input,now);
+  assert.equal(clean.length,2);
+  assert.equal(clean[0].military,4);
+  assert.equal(clean[1].military,5);
+  const tooLate=panel.addHistory(clean,{snapshotAt:new Date(now-25*3600000).toISOString(),
+    military:10,observed:10,roles:[],identities:[]},now);
+  assert.equal(tooLate.reason,"out_of_window");
+  assert.equal(tooLate.added,false);
+});
+test("baseline comparison requires measured coverage in both adjacent hours",()=>{
+  const now=Date.parse("2026-12-11T12:00:00Z");
+  const mk=(minutes,military)=>({
+    snapshotAt:new Date(now-minutes*60000).toISOString(),ts:now-minutes*60000,
+    military,observed:military,roles:{TRANSPORT:military},identities:["ABC123"]
+  });
+  const recent=[55,45,35,25,15,5].map(m=>mk(m,5));
+  const prior=[115,105,95,85,75,65].map(m=>mk(m,2));
+  const stats=panel.historyStats([...prior,...recent],now);
+  assert.deepEqual(stats.previousHourComparison,{
+    recentMean:5,priorMean:2,delta:3,recentSamples:6,priorSamples:6
+  });
+  assert.equal(panel.historyStats(recent,now).previousHourComparison,null);
+});
+test("repeated co-visibility is only a potential multi-role signal",()=>{
+  const t0=Date.parse("2026-12-11T09:35:00Z");
+  const ac=[
+    {hex:"aaa123",t:"E3A",dbFlags:1,lat:59,lon:18,seen_pos:2},
+    {hex:"bbb234",t:"RC135W",dbFlags:1,lat:55,lon:9,seen_pos:3}
+  ];
+  const first=panel.summarise(payload(new Date(t0).toISOString(),ac),classifier);
+  const second=panel.summarise(payload(new Date(t0+300000).toISOString(),ac),classifier);
+  let samples=panel.addHistory([],first,t0+60000).history;
+  assert.equal(panel.historyStats(samples,t0+60000).multiRoleCandidate,null);
+  samples=panel.addHistory(samples,second,t0+360000).history;
+  assert.deepEqual(panel.historyStats(samples,t0+360000).multiRoleCandidate,{
+    roles:["AWACS","ISR"],snapshots:2
+  });
+  assert.equal(panel.historyStats([samples[0],{...samples[1],ts:samples[1].ts+20*60000,
+    snapshotAt:new Date(samples[1].ts+20*60000).toISOString()}],
+    t0+35*60000).multiRoleCandidate,null);
+});
+test("staging panel saves local browser history and survives a reload without extra KV reads",()=>{
+  const origDocument=global.document;
+  const makeContainer=()=>{
+    const refs=new Map(["status","count","roles","time","delta"].map(name=>
+      ["[data-adsb-stage-"+name+"]",{textContent:""}]));
+    return {
+      hidden:true,
+      querySelector(key){return refs.get(key)||null;},
+      appendChild(el){refs.set("["+el.attr+"]",el);},
+      get(key){return refs.get("[data-adsb-stage-"+key+"]")?.textContent;}
+    };
+  };
+  global.document={createElement(){return {textContent:"",className:"",style:{},
+    setAttribute(name){this.attr=name;}};}};
+  try{
+    const kv=new Map();let writes=0;
+    const store={
+      getItem:key=>kv.get(key)||null,
+      setItem(key,value){writes++;kv.set(key,value);return true;}
+    };
+    const t0=Date.parse("2026-12-11T09:35:17.057Z");
+    const a=payload(new Date(t0).toISOString());
+    const container=makeContainer();
+    const ui=panel.createPanel(container,classifier,{storage:store,now:()=>t0+60000});
+    assert.equal(container.hidden,false);
+    ui.render(a);ui.render(a);
+    assert.equal(writes,1,"30-second browser re-polls should not cause extra writes");
+    assert.match(container.get("history"),/1 distinct snapshots/);
+    const reloaded=makeContainer();
+    const next=panel.createPanel(reloaded,classifier,{storage:store,now:()=>t0+360000});
+    const b=payload(new Date(t0+300000).toISOString(),[
+      {hex:"333aaa",t:"E3A",dbFlags:1,lat:58,lon:16,seen_pos:2}
+    ]);
+    next.render(b);
+    assert.equal(writes,2);
+    assert.match(reloaded.get("history"),/2 distinct snapshots/);
+    assert.match(reloaded.get("delta"),/compared with prior distinct snapshot/);
+    assert.match(reloaded.get("history"),/saved on this device/);
+    next.failure(new Error("STALE_SNAPSHOT"));
+    assert.match(reloaded.get("history"),/Previously saved local history retained/);
+    assert.equal(writes,2);
+  }finally{global.document=origDocument;}
+});
