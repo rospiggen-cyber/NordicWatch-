@@ -1,0 +1,27 @@
+name: ADS-B staging panel checks
+
+on:
+  pull_request:
+    paths:
+      - 'adsb-staging-panel.js'
+      - 'aircraft-classifier.js'
+      - 'index.html'
+      - 'tests/adsb-staging-panel.test.js'
+      - '.github/workflows/adsb-staging-panel-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  panel-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax check
+        run: node --check adsb-staging-panel.js
+      - name: Unit and integration checks
+        run: node --test tests/adsb-staging-panel.test.js tests/aircraft-classifier.test.js
