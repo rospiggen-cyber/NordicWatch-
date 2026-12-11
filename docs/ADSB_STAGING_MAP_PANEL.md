@@ -34,3 +34,24 @@ The feature PR CI includes the same checks. This only tests local formatting, ro
 
 ## Notes
 The staging panel restores its local history on reload when storage is available. The history is **device- and browser-origin-specific** (for example `127.0.0.1:8001`) and does not synchronize across users or devices. No additional KV writes or scheduled upstream requests are added to the existing Cloudflare collector. The count measures aircraft **visible to the ADS-B receiver network**, not the total number of military aircraft in the air or military alert status. Missing aircraft can mean lost coverage or transponder inactivity. This is a staged proof of concept; a server-side historical store requires a separately reviewed architecture and quota/licensing assessment.
+
+## Coarse geographic context and cautious correlations (December 11)
+
+A second opt-in card, **Kaliningrad Intelligence · Regional Context**, groups military ADS-B observations into **four coarse, non-overlapping assignments**: Kaliningrad/Baltijsk, Gotland/Central Baltic, Gulf of Finland, and High North (partial coverage). A plane can belong to **at most one** zone; a plane outside these circles appears only in the outside count. Circle boundaries are analytical approximations, not national borders, ADIZ or controlled airspace.
+
+- For each zone the display shows visible military track count, centrally classified roles, and the change from the previous *distinct* snapshot.
+- It saves a separate device-local history key `NORDICWATCH_ADSB_STAGING_GEO_HISTORY_V1` with at most 300 observations in the last 24 hours. Stores snapshot time, aggregate role counts, coarse zone counts, and at most 20 short pair identifiers per zone **without raw locations, altitude, route or whole upstream payload**. An open page gathers samples; none are backfilled after a page is closed.
+- The **measured reference** uses only previous snapshots from at most the last six hours. It requires at least 12 distinct samples, at least 60 minutes of observed spread and no gap longer than 20 minutes. If this evidence is missing, display **insufficient baseline** instead of inventing a normal activity level.
+- A strictly descriptive `VISIBLE_COUNT_ABOVE_REFERENCE` state requires at least three currently visible aircraft, an increase of at least two above the measured average, and at least twice the measured reference (floored at one). It is **not an incident alert**, escalation, threat assessment or mobilization estimate.
+- A **repeated proximity candidate** requires two aircraft with distinct special-mission roles within 100 km of one another in **two consecutive cached snapshots** within 15 minutes, with the same ICAO hex identities in both snapshots. It is not proof of tasking, communication, mutual support, or coordinated "air package".
+- `/mil` data remain **cached, partial-coverage observations**. Absence of visible tracks is never absence of military operations, and missing snapshots are never inserted as zeroes. A stale/invalid or out-of-order cache response fails closed.
+- No new third-party fetches, no API credentials in the browser, **no alert notifications**, no change to default production path or to NordicWatch's long-term production flight history. The feature remains under `?adsbStaging=1`.
+
+### Acceptance tests
+
+```bash
+node --check adsb-staging-geo.js
+node --test tests/adsb-staging-geo.test.js tests/adsb-staging-panel.test.js tests/aircraft-classifier.test.js
+```
+
+Open the current branch via a **local HTTP server**, not as a `file:` URL, and use `?adsbStaging=1`. The two staging cards should both be visible. Check zone sums never exceed the number of military tracks; re-reading the same cached snapshot should not add history. With limited observation history the card must say **Reference: insufficient time coverage**, not "normal". Inspect recovery from stale `/mil` and the default production page **without** the query flag before approving a merge.
