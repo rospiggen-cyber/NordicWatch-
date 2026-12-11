@@ -188,6 +188,8 @@
         try {
           const next=summarise(payload,classifier);
           const result=addHistory(history,next,now());
+          if(result.reason==="out_of_order"||result.reason==="out_of_window")
+            throw new Error("Out-of-order or untrusted cached staging timestamp");
           history=result.history;
           if(result.added){
             lastChange=history.length>=2?changeSince(history.at(-2),history.at(-1)):null;
