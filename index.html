@@ -556,11 +556,11 @@ function renderAircraft(){
  ac.forEach(a=>{
    const result=aircraftClass(a),cat=result.role?result.role.toLowerCase():result.base.toLowerCase(),call=(a.flight||"").trim()||a.r||a.hex||"Unknown";
    const analysis=patternAnalyses.get(aircraftHex(a))||RP.detect(trailWindowPoints(aircraftHex(a)));
-   L.marker([+a.lat,+a.lon],{icon:iconFor(a,cat),title:call}).bindPopup(enhancedAircraftPopup(a,analysis)).addTo(G.military);
+   const popup=ADSB_STAGING_MODE?`<b>${esc(call)}</b><br>${esc(result.base+" / "+(result.role||"UNKNOWN"))}<br>Type: ${esc(a.t||"Unknown")}<br>Cached ADS-B observation · partial coverage · not live radar`:enhancedAircraftPopup(a,analysis);
+   L.marker([+a.lat,+a.lon],{icon:iconFor(a,cat),title:call}).bindPopup(popup).addTo(G.military);
  });
- document.getElementById("adsbStatus").textContent=summary.military+" military · "+summary.nonMilitary+" civilian/state/unknown";
- renderSpecialMissionSignals();
- renderMaritimePatrolSignals();
+ document.getElementById("adsbStatus").textContent=ADSB_STAGING_MODE&&airFeedStatus!=="AVAILABLE"?"feed unavailable":summary.military+" military · "+summary.nonMilitary+" civilian/state/unknown";
+ if(!ADSB_STAGING_MODE){renderSpecialMissionSignals();renderMaritimePatrolSignals();}
  updateActivityScore(summary);
  if(allEvents.length)renderEvents();
  scheduleTrailRender();
@@ -1127,6 +1127,11 @@ if(ADSB_STAGING_MODE){
   document.getElementById("brandVersion").textContent="NORDIC OSINT SITUATIONAL AWARENESS · v1.2 · ADS-B STAGING";
   document.getElementById("snapshotBanner").textContent="ADS-B STAGING · CACHED 5-MIN SNAPSHOTS · PARTIAL SENSOR COVERAGE";
   document.getElementById("militaryLayerLabel").textContent="Cached military ✈";
+  // Staging stores summary samples only; do not read or draw production tracks.
+  for(const control of [document.querySelector('[data-l="trails"]'),document.getElementById("patternLabels"),document.getElementById("trailWindow")]){
+    if(control){control.disabled=true;control.title="Aircraft trails unavailable in cached staging";if(control.type==="checkbox")control.checked=false;}
+  }
+  map.removeLayer(G.trails);
   document.getElementById("activityIndexLabel").textContent="Activity index (experimental)";
   document.getElementById("activityDetails").title="Experimental activity index in staging; not an operational threat assessment";
 }
@@ -1153,6 +1158,7 @@ async function loadMilitary(){
          !Number.isFinite(j.snapshotAgeSeconds)||j.snapshotAgeSeconds<0||j.snapshotAgeSeconds>600||
          !Number.isFinite(Date.parse(j.snapshotAt||"")))throw new Error("Staging ADS-B snapshot stale or unverified");
      }
+     if(ADSB_STAGING_MODE&&(!adsbStagingPanel?.render(j)||!adsbGeoPanel?.render(j)))throw new Error("Staging snapshot rejected by history validation");
      rawAircraft=aircraft.filter(nordic);airFeedStatus="AVAILABLE";
      if(!ADSB_STAGING_MODE){
        saveHistorySnapshot(rawAircraft);
@@ -1161,8 +1167,6 @@ async function loadMilitary(){
      }
      renderAircraft();
      if(ADSB_STAGING_MODE){
-       adsbStagingPanel?.render(j);
-       adsbGeoPanel?.render(j);
        up.textContent="STAGING · cached "+new Date(j.snapshotAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+
          " · "+Math.round(j.snapshotAgeSeconds)+" s old";
      }else{
@@ -1172,7 +1176,7 @@ async function loadMilitary(){
      return;
    }catch(e){lastErr=e}
  }
- rawAircraft=[];airFeedStatus="UNAVAILABLE";G.military.clearLayers();scheduleTrailRender();st.textContent="feed unavailable";up.textContent="Map remains operational";adsbStagingPanel?.failure(lastErr);adsbGeoPanel?.failure(lastErr);updateActivityScore();console.error(lastErr);
+ rawAircraft=[];airFeedStatus="UNAVAILABLE";G.military.clearLayers();scheduleTrailRender();st.textContent="feed unavailable";up.textContent=ADSB_STAGING_MODE?"STAGING · no verified current snapshot · map remains operational":"Map remains operational";adsbStagingPanel?.failure(lastErr);adsbGeoPanel?.failure(lastErr);updateActivityScore();console.error(lastErr);
 }
 initMaritimeSignals();
 loadNews();setInterval(loadNews,NEWS_REFRESH_MS);
@@ -1180,16 +1184,16 @@ loadNews();setInterval(loadNews,NEWS_REFRESH_MS);
 document.querySelectorAll("#filters button").forEach(b=>b.onclick=()=>{
  document.querySelectorAll("#filters button").forEach(x=>x.classList.remove("on"));b.classList.add("on");activeFilter=b.dataset.f;renderAircraft();
 });
-document.getElementById("signals").innerHTML='<div class="signal"><div class="meta">LIVE</div><div class="title">Military air layer</div><div class="desc">Attempts live ADS-B military data and keeps the rest of NordicWatch operational if the feed is blocked or unavailable.</div></div><div class="signal"><div class="meta">FILTERING</div><div class="title">Mission-role categories</div><div class="desc">AWACS, tanker, ISR, transport and fighter categories are inferred from public callsign/type metadata and should be treated as heuristic, not authoritative.</div></div>';
+document.getElementById("signals").innerHTML=(ADSB_STAGING_MODE?'<div class="signal"><div class="meta">STAGING · CACHED</div><div class="title">Military air layer</div><div class="desc">Delayed ADS-B snapshots; partial coverage. Missing data are not evidence of quiet conditions.</div></div>':'<div class="signal"><div class="meta">LIVE</div><div class="title">Military air layer</div><div class="desc">Attempts live ADS-B military data and keeps the rest of NordicWatch operational if the feed is blocked or unavailable.</div></div>')+'<div class="signal"><div class="meta">FILTERING</div><div class="title">Mission-role categories</div><div class="desc">AWACS, tanker, ISR, transport and fighter categories are inferred from public callsign/type metadata and should be treated as heuristic, not authoritative.</div></div>';
 renderHotspots();
 document.getElementById("changes").replaceChildren();
 const eventStartAlerts=document.getElementById("eventStartAlerts");eventStartAlerts.checked=NordicWatchStorage.getItem(EVENT_START_ALERT_KEY)==="1";eventStartAlerts.onchange=()=>NordicWatchStorage.setItem(EVENT_START_ALERT_KEY,eventStartAlerts.checked?"1":"0");
-const trailWindow=document.getElementById("trailWindow"),patternLabels=document.getElementById("patternLabels");trailWindow.value=NordicWatchStorage.getItem("NORDICWATCH_TRAIL_WINDOW")||"60";trailWindow.onchange=()=>{NordicWatchStorage.setItem("NORDICWATCH_TRAIL_WINDOW",trailWindow.value);renderAircraftTrails();renderAircraft()};patternLabels.checked=NordicWatchStorage.getItem("NORDICWATCH_PATTERN_LABELS")==="1";patternLabels.onchange=()=>{NordicWatchStorage.setItem("NORDICWATCH_PATTERN_LABELS",patternLabels.checked?"1":"0");renderAircraftTrails()};
+const trailWindow=document.getElementById("trailWindow"),patternLabels=document.getElementById("patternLabels");trailWindow.value=ADSB_STAGING_MODE?"0":NordicWatchStorage.getItem("NORDICWATCH_TRAIL_WINDOW")||"60";trailWindow.onchange=()=>{NordicWatchStorage.setItem("NORDICWATCH_TRAIL_WINDOW",trailWindow.value);renderAircraftTrails();renderAircraft()};patternLabels.checked=!ADSB_STAGING_MODE&&NordicWatchStorage.getItem("NORDICWATCH_PATTERN_LABELS")==="1";patternLabels.onchange=()=>{NordicWatchStorage.setItem("NORDICWATCH_PATTERN_LABELS",patternLabels.checked?"1":"0");renderAircraftTrails()};
 initEventEngine();
 setInterval(initEventEngine,EVENT_REFRESH_MS);
 initExternalReports();
 initUAVIncidents();
-initAircraftTrails().then(loadMilitary);setInterval(loadMilitary,30000);
+if(ADSB_STAGING_MODE){loadMilitary();}else{initAircraftTrails().then(loadMilitary);}setInterval(loadMilitary,30000);
 document.querySelectorAll("[data-l]").forEach(e=>e.onchange=()=>e.checked?G[e.dataset.l].addTo(map):map.removeLayer(G[e.dataset.l]));
 /* v1.2: removed mock historic-range controls; live score is calculated from observations only. */
 const changedBtn=document.getElementById("changed");
