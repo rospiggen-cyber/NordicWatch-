@@ -55,3 +55,15 @@ node --test tests/adsb-staging-geo.test.js tests/adsb-staging-panel.test.js test
 ```
 
 Open the current branch via a **local HTTP server**, not as a `file:` URL, and use `?adsbStaging=1`. The two staging cards should both be visible. Check zone sums never exceed the number of military tracks; re-reading the same cached snapshot should not add history. With limited observation history the card must say **Reference: insufficient time coverage**, not "normal". Inspect recovery from stale `/mil` and the default production page **without** the query flag before approving a merge.
+
+## Scan Cards – semantic staging UI (December 14)
+
+**NW-URS-UX-001:** NordicWatch shall distinguish observed data, reported events, measured baseline deviations, analytical assessments and threat assessments. Elevated observed activity shall not automatically be presented as an elevated threat.
+
+Acceptance criteria:
+- With `?adsbStaging=1`, all ten scan cards show count, baseline state, coverage, confidence, source status and "Threat: Not assessed". Legacy 0–100 scores and score-based red/yellow borders are absent from this view and its detail introduction.
+- Legacy internal scoring is unchanged. No "Elevated vs baseline" label is derived from it. Until comparable measured baseline data and confidence logic are separately validated, these fields display "Baseline not established" / "Baseline not assessed" and "Not assessed".
+- Verified zero aircraft is distinct from an unavailable or unchecked feed. An unavailable air source displays "No verified current count"; mixed-source collectors may display retained evidence explicitly as such.
+- Source status is not sensor coverage; mixed collectors with some available records do not imply all sources are operational.
+- No new upstream fetches, alerts or production release. The normal view without the staging flag retains its existing renderer.
+- Run the staging panel test suite and verify layout and detail drawer in a browser at desktop and mobile widths.
