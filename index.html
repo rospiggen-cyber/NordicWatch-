@@ -26,6 +26,21 @@ h1,h2{margin:0}.eye{font-size:10px;letter-spacing:1.4px;color:var(--muted);margi
 button{border:1px solid var(--border);background:rgba(255,255,255,.04);color:var(--text);padding:8px 10px;border-radius:9px}button.on,.primary{border-color:rgba(97,218,251,.4);background:rgba(97,218,251,.13)}
 main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,.8fr)}#map{height:calc(100vh - 122px);min-height:600px;background:#08111d}.mapwrap{position:relative}
 .layers{position:absolute;z-index:500;top:10px;left:10px;background:var(--panel);border:1px solid var(--border);border-radius:13px;padding:0;font-size:11px;max-width:245px;display:flex;flex-direction:column;overflow:hidden}.layers label{display:block;margin:7px 0}
+ .layers.staging-ux:not(.collapsed){width:clamp(190px,22%,320px);max-width:320px;max-height:calc(100% - 20px)}
+ .layers.staging-ux .layers-body{overflow-y:auto;overscroll-behavior:contain}
+ .layers.staging-ux .layers-head{padding:6px 9px;gap:4px}
+ .layers.staging-ux label{margin:2px 0;display:flex;align-items:center;gap:4px;min-height:21px}
+ .layers.staging-ux .layer-group{padding:5px 0;border-bottom:1px solid var(--border)}
+ .layers.staging-ux .layer-heading{font-size:9px;font-weight:800;letter-spacing:.08em;color:var(--muted);margin:0 0 3px}
+ .layers.staging-ux .source-tag{font-size:9px;color:var(--muted);margin-left:auto;text-align:right}
+ .layers.staging-ux .filterbar{gap:3px;margin:4px 0}
+ .layers.staging-ux .filterbar button{padding:3px 5px}
+ .layers.staging-ux .trail-controls{margin:2px 0}
+ .semantic-legend{display:grid;grid-template-columns:1fr 1fr;gap:3px 6px;font-size:10px;padding:7px 0;border-bottom:1px solid var(--border)}
+ .semantic-legend[hidden]{display:none}
+ .legend-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;border:1px solid #fff4}
+ .legend-note{grid-column:1/-1;color:var(--muted);line-height:1.35}
+ @media(max-width:850px){.layers.staging-ux:not(.collapsed){width:min(300px,calc(100vw - 20px));max-width:calc(100vw - 20px);max-height:min(65dvh,calc(100dvh - var(--safe-top) - var(--safe-bottom) - 30px))}.layers.staging-ux label{min-height:28px}.layers.staging-ux .filterbar button{min-height:32px}}
  .layers-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto;padding:9px 11px;background:var(--panel);position:sticky;top:0;z-index:2}.layers-body{min-height:0;padding:0 11px 9px}.layers-toggle{padding:2px 7px;font-size:16px;line-height:1;min-width:44px;min-height:44px}.layers.collapsed .layers-body{display:none}.layers-close{min-height:44px;white-space:nowrap}.layers-backdrop{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.45)}.layers-backdrop[hidden],.layers-close[hidden]{display:none}
 .status{margin-top:8px;padding-top:8px;border-top:1px solid var(--border);color:var(--muted);line-height:1.35}.status b{color:var(--accent)}
 .filterbar{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}.filterbar button{padding:5px 7px;font-size:10px}.filterbar button.on{background:rgba(97,218,251,.16)}
@@ -76,18 +91,33 @@ details{margin-top:10px;overflow-wrap:anywhere}summary{cursor:pointer;font-weigh
 <button id="mobileIntel" type="button" aria-controls="mobileIntelPanel" aria-expanded="false" class="primary mobile-intel">Situations · news · hotspots</button>
 <main>
 <section class="mapwrap"><div id="map"><div id="layersBackdrop" class="layers-backdrop" hidden></div><div class="layers collapsed" id="layersPanel"><div class="layers-head"><b>Layers</b><button type="button" class="layers-toggle" id="layersToggle" aria-expanded="false" aria-controls="layersBody" aria-label="Open Layers">+</button><button type="button" class="layers-close" id="layersClose" hidden>× Close</button></div><div class="layers-body" id="layersBody">
-<label><input type="checkbox" data-l="hotspots" checked> Hotspots</label>
+<section class="layer-group" aria-labelledby="dataLayersHeading">
+<h3 class="layer-heading" id="dataLayersHeading">DATA / OBSERVATIONS</h3>
 <label><input type="checkbox" data-l="military" checked> <span id="militaryLayerLabel">Live military ✈</span></label>
-<label><input type="checkbox" data-l="trails" checked> Aircraft trails</label>
-<label><input type="checkbox" id="patternLabels"> Pattern labels</label><div class="trail-controls">Trail window <select id="trailWindow"><option value="0">Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60" selected>1 h</option><option value="180">3 h</option></select></div>
-<label><input type="checkbox" data-l="events" checked> Events / Exercises ◉</label>
-<label><input type="checkbox" data-l="uav" checked> UAV incidents ◇</label>
-<label><input type="checkbox" data-l="behavior" checked> Coast Guard behavior ⟳</label>
-<label><input type="checkbox" data-l="vessels" checked> Maritime signals ◈</label>
-<label><input type="checkbox" data-l="infra" checked> Infrastructure</label>
-<label><input type="checkbox" data-l="gps" checked> GPS/GNSS</label>
 <div class="filterbar" id="filters">
 <button class="on" data-f="all">Military</button><button data-f="awacs">AWACS</button><button data-f="tanker">Tanker</button><button data-f="isr">ISR</button><button data-f="asw">ASW</button><button data-f="transport">Transport</button><button data-f="fighter">Fighter</button><button data-f="coast_guard">Coast Guard</button><button data-f="civilian">Civilian</button><button data-f="state">State</button><button data-f="unknown">Unknown</button>
+</div>
+<label><input type="checkbox" data-l="vessels" checked> Maritime signals ◈ <span class="source-tag">mixed / pilot</span></label>
+<label><input type="checkbox" data-l="gps" checked> GPS/GNSS <span class="source-tag">demo</span></label>
+</section>
+<section class="layer-group" aria-labelledby="eventLayersHeading">
+<h3 class="layer-heading" id="eventLayersHeading">EVENTS / REPORTS</h3>
+<label><input type="checkbox" data-l="events" checked> Events / Exercises ◉</label>
+<label><input type="checkbox" data-l="uav" checked> UAV incidents ◇</label>
+<label><input type="checkbox" data-l="infra" checked> Infrastructure <span class="source-tag">context</span></label>
+</section>
+<section class="layer-group" aria-labelledby="analysisLayersHeading">
+<h3 class="layer-heading" id="analysisLayersHeading">ANALYSIS / CONTEXT</h3>
+<label><input type="checkbox" data-l="hotspots" checked> Hotspots</label>
+<label><input type="checkbox" data-l="trails" checked> Aircraft trails</label>
+<label><input type="checkbox" id="patternLabels"> Pattern labels</label><div class="trail-controls">Trail window <select id="trailWindow"><option value="0">Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60" selected>1 h</option><option value="180">3 h</option></select></div>
+<label><input type="checkbox" data-l="behavior" checked> Coast Guard behavior ⟳</label>
+</section>
+<div class="semantic-legend" id="semanticLegend" hidden aria-label="Map color legend">
+<span><i class="legend-dot" style="background:#55d187"></i>Observed</span><span><i class="legend-dot" style="background:#f7c948"></i>Noteworthy</span>
+<span><i class="legend-dot" style="background:#ff6b6b"></i>Elevated assessment</span><span><i class="legend-dot" style="background:#b388ff"></i>Analysis / pattern</span>
+<span><i class="legend-dot" style="background:#9ca9ba"></i>Static / demo</span>
+<span class="legend-note">Observed ≠ normal. Color is not confidence or proof of a threat. Mixed layers can contain observations and assessments.</span>
 </div>
 <div class="status">ADSB: <b id="adsbStatus">loading…</b><br><span id="adsbUpdated"></span><br>Events: <b id="eventStatus">loading…</b><br>Maritime: <b id="aisStatus" class="maritime-status">local datasets only</b><br><span id="aisUpdated">Live AIS: not started</span></div>
 <div class="maritime-tools"><button id="importMaritimeBtn">Import CSV/GeoJSON</button><button id="mockMaritimeBtn">Load mockdata</button><button id="syncFintrafficBtn">Sync Fintraffic AIS</button><input id="maritimeFile" type="file" accept=".csv,.json,.geojson,text/csv,application/json,application/geo+json" hidden><div class="legend">Correlation <input id="corrKm" type="number" min="5" max="500" value="100"> km · <input id="corrHours" type="number" min="1" max="168" value="24"> h</div><div class="legend">AIS pilot: Gulf of Finland only · up to 300 recent vessels · position-only, no risk scoring or alerts · incomplete coverage. <a href="https://www.digitraffic.fi/en/marine-traffic/" target="_blank" rel="noopener noreferrer">Source: Fintraffic / digitraffic.fi</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> (processed by NordicWatch).</div><div class="legend" id="importStatus"></div></div>
@@ -210,8 +240,9 @@ changes:[
 ["Other layers remain demo","Hotspots, infrastructure and GNSS are still analysis/demo layers."]]};
 const map=L.map("map",{zoomControl:false}).setView([59.5,19],4);L.control.zoom({position:"bottomright"}).addTo(map);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:10,attribution:"&copy; OpenStreetMap contributors"}).addTo(map);
+const STAGING_MAP_UX=new URLSearchParams(location.search).get("adsbStaging")==="1";
 const G={hotspots:L.layerGroup().addTo(map),trails:L.layerGroup().addTo(map),military:L.layerGroup().addTo(map),events:L.layerGroup().addTo(map),uav:L.layerGroup().addTo(map),behavior:L.layerGroup().addTo(map),vessels:L.layerGroup().addTo(map),infra:L.layerGroup().addTo(map),gps:L.layerGroup().addTo(map)};
-function c(lat,lon,r,col,p,g){return L.circle([lat,lon],{radius:r,color:col,weight:1.5,fillColor:col,fillOpacity:.15}).bindPopup(p).addTo(G[g])}
+function c(lat,lon,r,col,p,g){const semantic=STAGING_MAP_UX?(g==="hotspots"?"#b388ff":g==="infra"||g==="gps"?"#9ca9ba":col):col;return L.circle([lat,lon],{radius:r,color:semantic,weight:1.5,fillColor:semantic,fillOpacity:STAGING_MAP_UX&&["hotspots","infra","gps"].includes(g)?.06:.15,...(STAGING_MAP_UX&&["hotspots","infra","gps"].includes(g)?{dashArray:"4 6"}:{})}).bindPopup(p).addTo(G[g])}
  
   
 D.hotspots.forEach(h=>{
@@ -236,11 +267,11 @@ const MARITIME_CORRIDORS=[
  {name:"Central Baltic cable corridor",kind:"cable",points:[[57.65,18.30],[58.45,20.10],[59.30,22.50]]},
  {name:"Gulf of Finland cable corridor",kind:"cable",points:[[59.45,24.75],[60.05,26.10],[59.85,27.20]]}
 ];
-MARITIME_CORRIDORS.forEach(x=>L.polyline(x.points,{color:x.kind==="pipeline"?"#55d187":"#61dafb",weight:2,opacity:.55,dashArray:"6 6"}).bindPopup("<b>"+x.name+"</b><br>Approximate analytical corridor · not navigational data").addTo(G.infra));
+MARITIME_CORRIDORS.forEach(x=>L.polyline(x.points,{color:STAGING_MAP_UX?"#9ca9ba":x.kind==="pipeline"?"#55d187":"#61dafb",weight:2,opacity:.55,dashArray:"6 6"}).bindPopup("<b>"+x.name+"</b><br>Approximate analytical corridor · not navigational data").addTo(G.infra));
 const MARITIME_PORTS=[[57.70,11.95,"Port of Gothenburg"],[59.32,18.10,"Port of Stockholm"],[55.62,12.99,"Port of Malmö"],[54.67,20.10,"Kaliningrad port context"],[60.17,24.95,"Port of Helsinki"],[59.45,24.75,"Port of Tallinn"]];
-MARITIME_PORTS.forEach(x=>L.circleMarker([x[0],x[1]],{radius:5,color:"#8ed1a5",fillOpacity:.35}).bindPopup("<b>"+x[2]+"</b><br>Port context · verify against authoritative harbour data").addTo(G.infra));
+MARITIME_PORTS.forEach(x=>L.circleMarker([x[0],x[1]],{radius:5,color:STAGING_MAP_UX?"#9ca9ba":"#8ed1a5",fillOpacity:.35}).bindPopup("<b>"+x[2]+"</b><br>Port context · verify against authoritative harbour data").addTo(G.infra));
 const MARITIME_FAIRWAYS=[{name:"Central Baltic fairway context",points:[[55.9,15.2],[57.2,17.8],[59.2,20.1]]},{name:"Gulf of Finland fairway context",points:[[59.4,24.4],[59.7,26.0],[59.8,27.3]]}];
-MARITIME_FAIRWAYS.forEach(x=>L.polyline(x.points,{color:"#8ed1a5",weight:2,opacity:.4}).bindPopup("<b>"+x.name+"</b><br>Approximate fairway context · not for navigation").addTo(G.infra));
+MARITIME_FAIRWAYS.forEach(x=>L.polyline(x.points,{color:STAGING_MAP_UX?"#9ca9ba":"#8ed1a5",weight:2,opacity:.4}).bindPopup("<b>"+x.name+"</b><br>Approximate fairway context · not for navigation").addTo(G.infra));
 const MARITIME_WATCH_ZONES=[{name:"Gotland maritime watch",lat:57.5,lon:18.5,r:140000},{name:"Bornholm maritime watch",lat:55.13,lon:14.92,r:100000},{name:"Gulf of Finland maritime watch",lat:59.75,lon:25.5,r:150000}];
 MARITIME_WATCH_ZONES.forEach(x=>L.circle([x.lat,x.lon],{radius:x.r,color:"#b388ff",weight:1,fillOpacity:.03,dashArray:"4 6"}).bindPopup("<b>"+x.name+"</b><br>Configurable analytical watch zone").addTo(G.infra));
 [[59.45,27.3,"Narva region"],[59.8,25.9,"Eastern Gulf of Finland"],[58.4,22.5,"Baltic anomaly zone"]].forEach(x=>c(x[0],x[1],85000,"#f7c948","<b>"+x[2]+"</b><br>GPS/GNSS indicator · demo","gps"));
@@ -281,7 +312,7 @@ const CG=window.NordicWatchCoastGuard;
 if(!CG)throw new Error("NordicWatchCoastGuard analysis unavailable");
 function iconFor(a,cat){
  const deg=Number.isFinite(+a.track)?+a.track:0;
- return L.divIcon({className:"",html:`<div class="plane cat-${cat}" style="transform:rotate(${deg}deg)">✈</div>`,iconSize:[24,24],iconAnchor:[12,12]});
+ return L.divIcon({className:"",html:`<div class="plane cat-${cat}" style="transform:rotate(${deg}deg)${STAGING_MAP_UX?";color:#55d187":""}">✈</div>`,iconSize:[24,24],iconAnchor:[12,12]});
 }
 
 
@@ -640,12 +671,12 @@ function renderEvents(){
   const provenance=event.seed?"OFFICIAL SEED SNAPSHOT":event.externalReport?"TRUSTED EXTERNAL SOURCE":"LIVE OFFICIAL FEED",discovery=event.discovery,records=event.evidenceDetail?.observed||[],observedDetail=records.length?records.map(x=>`${x.callsign||x.hex||"aircraft"}${x.type?" · "+x.type:""}`).join("; "):event.externalReport&&!event.externalReport.trackObserved?"Aircraft track: NOT OBSERVED BY NORDICWATCH":counts,inferredDetail=[...(event.evidenceDetail?.inferred||[]).map(x=>x.text),deviations].filter(Boolean).join(" "),related=discovery?.relatedEventIds?.map(id=>allEvents.find(x=>x.id===id)?.areaName).filter(Boolean)||[],evidenceTitle=event.confidence==="CONFIRMED_EXTERNAL"?"CONFIRMED EXTERNAL REPORT":event.confidence==="CONFIRMED"?"CONFIRMED":"INFERRED",ext=event.externalReport;
   const fullPopup=`<b>🟠 ${esc(eventTypeLabel(event.eventType))} — ${esc(eventCountry(event).toUpperCase())}</b><br><b>${esc(event.title)}</b><br><span class="${evidenceTitle==="INFERRED"?"signal-indicator":"signal-confirmed"}">${esc(evidenceTitle)}</span> · ${esc(provenance)}<br>${ext?`<br>${esc(event.description)}<br><br><b>Platform</b>: ${esc(ext.aircraftType)} · role ${esc(ext.aircraftRole)}<br><b>Reported actor</b>: ${esc(ext.aircraftCountry||"unknown")}<br><b>Reported response</b>: ${esc([ext.respondingCountry,...ext.respondingAircraft].filter(Boolean).join(" · ")||"not specified")}<br><b>Location confidence</b>: ${esc(ext.locationConfidence)}<br><b>Track</b>: ${ext.trackObserved?"Observed by NordicWatch":"NOT OBSERVED BY NORDICWATCH"}<br><b>Interest</b>: ${ext.interestScore>=75?"HIGH":ext.interestScore>=50?"MEDIUM":"LOW"} (${ext.interestScore})<br>`:""}<br><b>Event timeline</b>: ${esc(eventTime(event.startTime))} – ${esc(eventTime(event.endTime))}<br><b>Area</b>: ${esc(eventCountry(event))} · ${esc(event.radiusKm)} km ${discovery?.temporaryWatchZone?"NordicWatch-defined temporary watch zone":"regional display radius"}<br><b>Map geometry</b>: ${discovery?.temporaryWatchZone?"ANALYTICAL WATCH ZONE — not a verified platform position, movement track or operating radius.":"Approximate regional map context — not a verified platform position or movement track."}<br><b>Evidence scope</b>: Source confirmation applies to the reported event, not the estimated marker coordinates, watch area or inferred correlations.<br>Participants: ${event.participants?esc(event.participants.toLocaleString())+" personnel · ":""}${esc([...event.countries,...event.organisations].join(" / ")||"not specified")}<br>Expected: ${esc(event.expectedActivity.join(", ")||"not specified")}${event.tags?.length?`<br><b>Tags</b>: ${esc(event.tags.join(", "))}`:""}<br><b>Source</b>: ${sourceLink}<br><b>Confidence</b>: ${esc(event.confidence)}${discovery?`<br><b>EventScore</b>: ${discovery.score}<br><b>Why</b>: ${esc(discovery.scoreExplanation)}`:""}${related.length?`<br><b>Related operation locations</b>: ${esc(related.join(" · "))}`:""}${escalationHtml(event)}<br><br><span class="signal-observation">WHAT NORDICWATCH OBSERVED</span><br>${esc(observedDetail)}<br><br><span class="signal-indicator">WHAT NORDICWATCH INFERRED</span><br>${esc(inferredDetail||"No correlation inferred")}`;
   const popup=`<b>${esc(event.title)}</b><br>${esc(eventTypeLabel(event.eventType))}<br>Status: ${esc(EE.statusAt(event))} · Confidence: ${esc(event.confidence)}<br><button class="primary" data-explain-event="${esc(event.id)}">EventScore: ${esc(event.eventScore??discovery?.score??0)} ⓘ</button><details><summary>Evidence</summary>${fullPopup}</details><details><summary>History</summary>${eventTemporalHtml(event)}${eventChainHtml(event)}</details><details><summary>Correlations</summary>${esc(inferredDetail||"No abnormal correlation detected")}</details><details><summary>Sources</summary>${sourceLink}</details>`;
-  const dynamic=discovery?.temporaryWatchZone,expired=EE.statusAt(event)==="ENDED",color=dynamic?(event.severity==="HIGH"?"#ff6b6b":"#ff9f43"):"#ff9f43";L.circle([event.latitude,event.longitude],{radius:event.radiusKm*1000,color,weight:dynamic?2.5:2,fillColor:color,opacity:expired ? .38 : 1,fillOpacity:expired ? .025 : dynamic ? .09 : .055,className:`event-area${dynamic?" dynamic-watch-zone":""}${expired?" expired-event":""}`}).bindPopup(popup).addTo(G.events);
-  const icon=L.divIcon({className:"",html:`<div class="${ext?"external-report-marker":"event-marker"}">${ext?"◎":"◉"}</div>`,iconSize:[24,24],iconAnchor:[12,12]}),marker=L.marker([event.latitude,event.longitude],{icon,title:event.title,opacity:expired ? .5 : 1}).bindPopup(popup).addTo(G.events);if(new URLSearchParams(location.search).get("event")===event.id)setTimeout(()=>{map.setView([event.latitude,event.longitude],7);marker.openPopup()},100)
+  const dynamic=discovery?.temporaryWatchZone,expired=EE.statusAt(event)==="ENDED",color=STAGING_MAP_UX?(event.severity==="HIGH"?"#ff6b6b":"#f7c948"):dynamic?(event.severity==="HIGH"?"#ff6b6b":"#ff9f43"):"#ff9f43";L.circle([event.latitude,event.longitude],{radius:event.radiusKm*1000,color,weight:dynamic?2.5:2,fillColor:color,opacity:expired ? .38 : 1,fillOpacity:expired ? .025 : dynamic ? .09 : .055,className:`event-area${dynamic?" dynamic-watch-zone":""}${expired?" expired-event":""}`}).bindPopup(popup).addTo(G.events);
+  const icon=L.divIcon({className:"",html:`<div class="${ext?"external-report-marker":"event-marker"}"${STAGING_MAP_UX?` style="color:${color}"`:""}>${ext?"◎":"◉"}</div>`,iconSize:[24,24],iconAnchor:[12,12]}),marker=L.marker([event.latitude,event.longitude],{icon,title:event.title,opacity:expired ? .5 : 1}).bindPopup(popup).addTo(G.events);if(new URLSearchParams(location.search).get("event")===event.id)setTimeout(()=>{map.setView([event.latitude,event.longitude],7);marker.openPopup()},100)
  }
  renderEventRelations();renderEventSignals();renderExternalReportSignals();
 }
-function renderEventRelations(){const groups=new Map();for(const event of allEvents.filter(x=>eventVisible(x)&&x.discovery?.temporaryWatchZone&&x.discovery.exerciseKey&&!x.discovery.memberIds?.length)){const list=groups.get(event.discovery.exerciseKey)||[];list.push(event);groups.set(event.discovery.exerciseKey,list)}for(const events of groups.values()){if(events.length<2)continue;const points=events.map(x=>[x.latitude,x.longitude]),label=events.map(x=>x.areaName).join(" ↔ ");L.polyline(points,{color:"#ff9f43",weight:2,opacity:.75,className:"event-relation"}).bindPopup(`<b>Related operation locations</b><br>${esc(label)}<br><span class="signal-indicator">INFERRED RELATION</span><br>Shared confirmed operation name and overlapping timeline; each location remains a separate dynamic watch zone.`).addTo(G.events)}}
+function renderEventRelations(){const groups=new Map();for(const event of allEvents.filter(x=>eventVisible(x)&&x.discovery?.temporaryWatchZone&&x.discovery.exerciseKey&&!x.discovery.memberIds?.length)){const list=groups.get(event.discovery.exerciseKey)||[];list.push(event);groups.set(event.discovery.exerciseKey,list)}for(const events of groups.values()){if(events.length<2)continue;const points=events.map(x=>[x.latitude,x.longitude]),label=events.map(x=>x.areaName).join(" ↔ ");L.polyline(points,{color:STAGING_MAP_UX?"#b388ff":"#ff9f43",weight:2,opacity:.75,className:"event-relation"}).bindPopup(`<b>Related operation locations</b><br>${esc(label)}<br><span class="signal-indicator">INFERRED RELATION</span><br>Shared confirmed operation name and overlapping timeline; each location remains a separate dynamic watch zone.`).addTo(G.events)}}
 function renderEventSignals(){
  const box=document.getElementById("signals");box.querySelectorAll(".event-signal").forEach(x=>x.remove());
  for(const event of activeEvents){const row=document.createElement("div");row.className="signal event-signal";const meta=document.createElement("div");meta.className="meta";meta.textContent=event.escalation?`ESCALATION ${event.escalation.escalationLevel} · ${event.escalation.sourceConfidence.replaceAll("_"," ")}`:`CONFIRMED EVENT · ${event.seed?"OFFICIAL SEED SNAPSHOT":"LIVE FEED"}`;const title=document.createElement("div");title.className="title";title.textContent=event.escalation?`${eventTypeLabel(event.eventType)} · ${event.title}`:`${event.title} remains active`;const desc=document.createElement("div");desc.className="desc";desc.textContent=event.escalation?`${event.escalation.observation} ASSESSMENT: ${event.escalation.assessment} EventScore ${event.discovery?.score||0} · escalation ${event.escalation.escalationScore}.`:`${eventCountry(event)} · ends ${new Date(event.endTime).toLocaleDateString([], {day:"numeric",month:"short"})}. ${event.description}`;row.append(meta,title,desc);box.prepend(row)}
@@ -698,8 +729,8 @@ function uavPopup(incident){
 function renderUAVIncidents(){
  uavPatterns=UI.detectPatterns(uavIncidents);
  G.uav.clearLayers();
- for(const incident of uavIncidents.filter(eventStateActive)){const icon=L.divIcon({className:"",html:'<div class="uav-marker">◇</div>',iconSize:[26,26],iconAnchor:[13,13]});const marker=L.marker([incident.position.latitude,incident.position.longitude],{icon,title:`Recovered UAV — ${incident.region}`}).bindPopup(uavPopup(incident)).addTo(G.uav);if(new URLSearchParams(location.search).get("uav")===incident.id)setTimeout(()=>{map.setView([incident.position.latitude,incident.position.longitude],8);marker.openPopup()},100)}
- for(const pattern of uavPatterns){const members=pattern.incidentIds.map(id=>uavIncidents.find(x=>x.id===id)).filter(Boolean);if(!members.length)continue;const centre=members[0].position;const popup=`<b>${esc(pattern.title)}</b><br><span class="signal-indicator">ASSESSED</span><br>${pattern.count} UAV incidents within 7 days / ${pattern.radiusKm} km<br>Period: ${esc(eventTime(pattern.startTime))} – ${esc(eventTime(pattern.endTime))}<br>Area: ${esc(pattern.region)}<br>Confidence: ${pattern.confidence}%<br>Included observations: ${esc(pattern.incidentIds.join(", "))}<br>${esc(pattern.operatorAssessment)}`;L.circle([centre.latitude,centre.longitude],{radius:pattern.radiusKm*1000,color:"#ff6b6b",weight:1.5,fillOpacity:.025,className:"uav-pattern"}).bindPopup(popup).addTo(G.uav)}
+ for(const incident of uavIncidents.filter(eventStateActive)){const icon=L.divIcon({className:"",html:STAGING_MAP_UX?'<div class="uav-marker" style="color:#f7c948">◇</div>':'<div class="uav-marker">◇</div>',iconSize:[26,26],iconAnchor:[13,13]});const marker=L.marker([incident.position.latitude,incident.position.longitude],{icon,title:`Recovered UAV — ${incident.region}`}).bindPopup(uavPopup(incident)).addTo(G.uav);if(new URLSearchParams(location.search).get("uav")===incident.id)setTimeout(()=>{map.setView([incident.position.latitude,incident.position.longitude],8);marker.openPopup()},100)}
+ for(const pattern of uavPatterns){const members=pattern.incidentIds.map(id=>uavIncidents.find(x=>x.id===id)).filter(Boolean);if(!members.length)continue;const centre=members[0].position;const popup=`<b>${esc(pattern.title)}</b><br><span class="signal-indicator">ASSESSED</span><br>${pattern.count} UAV incidents within 7 days / ${pattern.radiusKm} km<br>Period: ${esc(eventTime(pattern.startTime))} – ${esc(eventTime(pattern.endTime))}<br>Area: ${esc(pattern.region)}<br>Confidence: ${pattern.confidence}%<br>Included observations: ${esc(pattern.incidentIds.join(", "))}<br>${esc(pattern.operatorAssessment)}`;L.circle([centre.latitude,centre.longitude],{radius:pattern.radiusKm*1000,color:STAGING_MAP_UX?"#b388ff":"#ff6b6b",weight:1.5,fillOpacity:.025,className:"uav-pattern"}).bindPopup(popup).addTo(G.uav)}
  renderUAVSignals();renderHotspots()
 }
 function renderUAVSignals(){const box=document.getElementById("signals");box.querySelectorAll(".uav-signal").forEach(x=>x.remove());for(const incident of uavIncidents.filter(eventStateActive)){const row=document.createElement("div");row.className="signal uav-signal";row.innerHTML=`<div class="meta">OBSERVED · ${esc(incident.findingConfidence)} CONFIDENCE</div><div class="title">Recovered UAV — ${esc(incident.region)}</div><div class="desc">${esc(incident.aircraftType)} · origin unknown · attribution none · risk ${UI.riskScore(incident).score}. ASSESSED role: ${esc(incident.possibleFunctions.join(" / ")||"unknown")}.</div>`;box.prepend(row)}for(const pattern of uavPatterns){const row=document.createElement("div");row.className="signal uav-signal";row.innerHTML=`<div class="meta">ASSESSED · ${pattern.confidence}% CONFIDENCE</div><div class="title">${esc(pattern.title)}</div><div class="desc">${pattern.count} incidents · ${esc(pattern.region)} · no common operator inferred.</div>`;box.prepend(row)}}
@@ -791,11 +822,11 @@ function evidenceLabel(value){return value==="confirmed"?"CONFIRMED REPORT":valu
 function maritimeIcon(event){
  const e=event.record,deg=Number.isFinite(e.course)?e.course:0,risk=!isFintraffic(e)&&event.risk.total>=MARITIME_ALERT_SCORE;
  const glyph=e.type==="vessel_position"?"◆":e.type==="navigation_warning"?"⚠":e.type==="restriction"?"⊘":"●";
- return L.divIcon({className:"",html:'<div class="vessel '+(risk?"vessel-risk":"")+'" style="transform:rotate('+deg+'deg)">'+glyph+"</div>",iconSize:[22,22],iconAnchor:[11,11]})
+ return L.divIcon({className:"",html:'<div class="vessel '+(risk?"vessel-risk":"")+'" style="transform:rotate('+deg+'deg)'+(STAGING_MAP_UX?';color:'+(risk?'#ff6b6b':e.evidence==='indicator'?'#b388ff':e.type==='vessel_position'?'#55d187':'#f7c948'):'')+'">'+glyph+"</div>",iconSize:[22,22],iconAnchor:[11,11]})
 }
 function renderMaritimeSignals(){
  G.vessels.clearLayers();
- for(const p of maritimePatterns){if(p.track.length>1)L.polyline(p.track.map(r=>[r.lat,r.lon]),{color:"#61dafb",weight:2,opacity:.5}).bindPopup(esc(p.explanation)).addTo(G.vessels)}
+ for(const p of maritimePatterns){if(p.track.length>1)L.polyline(p.track.map(r=>[r.lat,r.lon]),{color:STAGING_MAP_UX?"#b388ff":"#61dafb",weight:2,opacity:.5}).bindPopup(esc(p.explanation)).addTo(G.vessels)}
  const newestLive=new Map();
  for(const event of maritimeEvents.filter(x=>isFintraffic(x.record))){const key=event.record.mmsi||event.record.id,old=newestLive.get(key);if(!old||event.record.timestamp>old.record.timestamp)newestLive.set(key,event)}
  maritimeEvents.filter(x=>!isFintraffic(x.record)||newestLive.get(x.record.mmsi||x.record.id)===x).forEach(event=>{
@@ -1127,6 +1158,9 @@ if(ADSB_STAGING_MODE){
   document.getElementById("brandVersion").textContent="NORDIC OSINT SITUATIONAL AWARENESS · v1.2 · ADS-B STAGING";
   document.getElementById("snapshotBanner").textContent="ADS-B STAGING · CACHED 5-MIN SNAPSHOTS · PARTIAL SENSOR COVERAGE";
   document.getElementById("militaryLayerLabel").textContent="Cached military ✈";
+  document.getElementById("layersPanel").classList.add("staging-ux");
+  document.getElementById("semanticLegend").hidden=false;
+  const demoToggle=document.querySelector('[data-l="gps"]');demoToggle.checked=false;map.removeLayer(G.gps);
   // Staging stores summary samples only; do not read or draw production tracks.
   for(const control of [document.querySelector('[data-l="trails"]'),document.getElementById("patternLabels"),document.getElementById("trailWindow")]){
     if(control){control.disabled=true;control.title="Aircraft trails unavailable in cached staging";if(control.type==="checkbox")control.checked=false;}
