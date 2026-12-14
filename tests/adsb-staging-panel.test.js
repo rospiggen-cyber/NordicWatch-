@@ -180,3 +180,14 @@ test("staging rejects invalid history before publishing aircraft to the map and 
   assert.ok(html.includes('Cached ADS-B observation · partial coverage · not live radar'));
   assert.ok(html.includes('STAGING · no verified current snapshot · map remains operational'));
 });
+
+test("staging layers distinguish data, reports, analysis and static context",()=>{
+  const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+  for(const id of ["dataLayersHeading","eventLayersHeading","analysisLayersHeading"])
+    assert.ok(html.includes('id="'+id+'"'));
+  assert.ok(html.includes("Observed ≠ normal."));
+  assert.ok(html.includes("Static / demo"));
+  assert.ok(html.includes('classList.add("staging-ux")'));
+  assert.ok(html.includes("demoToggle.checked=false;map.removeLayer(G.gps)"));
+  assert.ok(html.includes("width:clamp(190px,22%,320px)"));
+});
