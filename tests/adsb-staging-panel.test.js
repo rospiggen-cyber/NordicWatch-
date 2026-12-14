@@ -191,3 +191,18 @@ test("staging layers distinguish data, reports, analysis and static context",()=
   assert.ok(html.includes("demoToggle.checked=false;map.removeLayer(G.gps)"));
   assert.ok(html.includes("width:clamp(190px,22%,320px)"));
 });
+
+test("semantic scan cards never translate legacy scores into threat or measured baseline",()=>{
+  const S=require("../scan-cards.js");
+  const card={collectorId:"air-activity",score:100,priority:"HIGH",observationCount:11,health:{checked:true,ok:true,available:true}};
+  const m=S.describe(card);
+  assert.equal(m.metric,"11 aircraft observed");
+  assert.equal(m.baseline,"Baseline not established");
+  assert.equal(m.threat,"Not assessed");
+  assert.equal(m.confidence,"Not assessed");
+  assert.equal(m.source,"Operational");
+  assert.equal(S.describe({...card,observationCount:0}).metric,"0 aircraft observed");
+  assert.equal(S.describe({...card,observationCount:0,health:{checked:true,ok:true,available:false}}).metric,"No verified current count");
+  assert.equal(S.describe({...card,health:{checked:false,ok:true,available:true}}).source,"Not checked");
+  assert.equal(S.describe({...card,collectorId:"high-north"}).source,"Partial sources");
+});
