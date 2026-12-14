@@ -168,3 +168,15 @@ test("staging panel saves local browser history and survives a reload without ex
     assert.equal(writes,2);
   }finally{global.document=origDocument;}
 });
+
+test("staging rejects invalid history before publishing aircraft to the map and isolates production trails",()=>{
+  const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+  const guard=html.indexOf('if(ADSB_STAGING_MODE&&(!adsbStagingPanel?.render(j)||!adsbGeoPanel?.render(j)))');
+  const publish=html.indexOf('rawAircraft=aircraft.filter(nordic);airFeedStatus="AVAILABLE";',guard);
+  assert.ok(guard>=0&&publish>guard,"both staging panels must accept a snapshot before map publication");
+  assert.ok(html.includes('ADSB_STAGING_MODE&&airFeedStatus!=="AVAILABLE"?"feed unavailable"'));
+  assert.ok(html.includes('if(ADSB_STAGING_MODE){loadMilitary();}else{initAircraftTrails().then(loadMilitary);}'));
+  assert.ok(html.includes('trailWindow.value=ADSB_STAGING_MODE?"0":'));
+  assert.ok(html.includes('Cached ADS-B observation · partial coverage · not live radar'));
+  assert.ok(html.includes('STAGING · no verified current snapshot · map remains operational'));
+});
