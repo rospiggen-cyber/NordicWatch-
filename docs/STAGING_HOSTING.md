@@ -264,3 +264,28 @@ If a scheduled tick arrives up to a minute early after a successful response,
 the object defers that tick to the full ten-minute deadline using its alarm.
 The collector rechecks the budget and deadlines when the alarm fires.
 This does not create periodic polling or retry a 429 early.
+
+## Staging ADS-B authentication · 15 December 2026
+
+The collector sends one x-api-key header to the fixed provider endpoint per
+permitted run. Store the raw value only in the staging Worker secret. The
+collector accepts surrounding whitespace, matching quotes and a pasted
+x-api-key prefix. Embedded newlines and invalid formats disable collection.
+No anonymous fallback, key rotation, alternate endpoint or immediate retry.
+The public configured flag checks format and bindings only.
+
+A provider HTTP 401 appears as UPSTREAM_AUTH_REJECTED. The staging endpoint
+may return 503 when no fresh cache is available. The quota.unauthorized
+counter covers 401s in the same measured window as quota.requests.
+Only fixed hints derived from the first bounded error chunk are displayed.
+These hints cannot prove account or key status. Never copy a response body,
+credential, login link or request headers into logs, tickets or test output.
+
+Consecutive 401s defer scheduled collection by at least 10, 20, 40 and then
+60 minutes. AUTH_BACKOFF denotes the local pause. A later provider deadline
+or daily stop prevails. Preserve the gate even after credential maintenance.
+Check the account and key validity privately if failures persist. Change the
+staging secret only with explicit approval. Confirm recovery after a normal
+scheduled fetch via /health and /mil. A prior snapshot or a 200 on /health
+alone is insufficient. Verify repeated successes before closing an intermittent
+incident. See tests/adsb-cached-proxy.test.mjs and tests/staging-health.test.mjs.

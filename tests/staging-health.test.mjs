@@ -72,3 +72,10 @@ test('authentication failure remains distinct from rate and storage errors',()=>
   assert.equal(d.q.policy,'Authentication backoff');
   assert.equal(read({code:'UPSTREAM_ERROR',upstreamStatus:401}).label,'401 · Authentication rejected');
 });
+test('authentication hints are allowlisted and counts remain separate',()=>{
+  const d=read({upstreamStatus:401,authReason:'EXPIRED',quota:{unauthorized:2,rateLimited:0}});
+  assert.equal(d.auth,'Expiry reported');
+  assert.equal(d.q.unauthorized,'2');
+  assert.equal(d.q.limited,'0');
+  assert.equal(read({upstreamStatus:401,authReason:'fixture-private'}).auth,'No specific reason');
+});

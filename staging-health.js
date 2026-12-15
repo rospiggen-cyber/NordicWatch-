@@ -4,6 +4,8 @@
   const base='https://nordicwatch-adsb-cache-staging.rospiggen.workers.dev';
   const policies=new Map([['RETRY_AFTER','Provider Retry-After'],['FALLBACK_24H','Local 24 h fallback'],
     ['AUTH_BACKOFF','Authentication backoff'],['DAILY_SAFETY_STOP','Daily safety stop']]);
+  const authLabels=new Map([['INVALID','Key reported invalid'],['EXPIRED','Expiry reported'],
+    ['DISABLED','Key reported disabled'],['MISSING','Missing key reported'],['REJECTED','No specific reason']]);
   const count=x=>Number.isSafeInteger(x)&&x>=0;
   const number=x=>count(x)?String(x):'Unknown';
   const time=x=>typeof x==='string' && Number.isFinite(Date.parse(x))?Date.parse(x):NaN;
@@ -19,7 +21,7 @@
       limit:valid?String(p.limit):'Unknown',
       left:usable?String(p.remaining):'Unknown',
       used, level:used===null?'Unknown':used>=90?'High':used>=70?'Warning':'Within limit',
-      attempts:number(q?.requests),limited:number(q?.rateLimited),
+      attempts:number(q?.requests),unauthorized:number(q?.unauthorized),limited:number(q?.rateLimited),
       policy:policies.get(q?.retrySource)||'Unknown'
     };
   }
@@ -51,7 +53,7 @@
     if(body.code==='QUOTA_PAUSED'&&active)return {...d,label:'Quota safety pause',tone:'warn'};
     if(limited)return {...d,label:active?'429 · Cooldown':'Last result 429',tone:'warn'};
     if(body.upstreamStatus===401||body.code==='UPSTREAM_AUTH_REJECTED')
-      return {...d,label:active?'401 · Authentication paused':'401 · Authentication rejected',tone:'error'};
+      return {...d,auth:authLabels.get(body.authReason)||'No specific reason',label:active?'401 · Authentication paused':'401 · Authentication rejected',tone:'error'};
     if(fail)return {...d,label:active?'Upstream error · Cooldown':'Upstream error',tone:'error'};
     if(active)return {...d,label:'Cooldown',tone:'warn'};
     if(stale)return {...d,label:'Stale snapshot',tone:'warn'};
@@ -110,7 +112,7 @@
     rows('nwCache',[
       ['Cache response',last?http(last.status):'Unknown'],['Read time',last?last.ms+' ms':'Unknown'],
       ['Snapshot',d.snapshot],['Freshness',d.cache],['Last success seen',lastSuccess],['Last source check',d.checked],
-      ['Provider response',d.upstream],['Retry policy',q.policy],['Retry deadline',d.deadline]
+      ['Provider response',d.upstream],...(d.auth?[['Authentication',d.auth]]:[]),['Retry policy',q.policy],['Retry deadline',d.deadline]
     ]);
     const bar=get('nwMeter');
     bar.hidden=q.used===null;
@@ -119,7 +121,7 @@
       ['Daily limit',q.daily?q.limit:'Unknown'],
       ...(!q.daily&&q.limit!=='Unknown'?[['Unspecified window',q.limit]]:[]),
       ['Remaining in window',q.left],['Usage',q.used===null?'Unknown':Math.floor(q.used*10)/10+'% · '+q.level],
-      ['Provider reset','Unknown'],['Meter since',d.since],['Attempts / 429s',q.attempts+' / '+q.limited]
+      ['Provider reset','Unknown'],['Meter since',d.since],['Attempts / 429s',q.attempts+' / '+q.limited],['HTTP 401s',q.unauthorized]
     ]);
     rows('nwKv',[
       ['Last KV read',d.kv],['Snapshot hits',hits+' of '+calls+' requests'],
@@ -142,10 +144,11 @@
     if(d.reads===null)unknown++;else reads+=d.reads;
     if(!health&&status===200&&d.reads===1)hits++;
     // Keep only diagnostic fields in memory. Never retain aircraft or response text.
-    const fields=['source','live','observation','snapshotAt','snapshotAgeSeconds','snapshotAvailable','health','state','status','configured','code','upstreamStatus','checkedAt','cooldownUntil','test','demo','mock','synthetic'];
+    const fields=['source','live','observation','snapshotAt','snapshotAgeSeconds','snapshotAvailable','health','state','status','configured','code','upstreamStatus','authReason','checkedAt','cooldownUntil','test','demo','mock','synthetic'];
     const safe=Object.fromEntries(fields.map(k=>[k,body?.[k]]));
+    if(!authLabels.has(safe.authReason))delete safe.authReason;
     const q=body?.quota;
-    safe.quota={observedSince:q?.observedSince,retrySource:q?.retrySource,requests:q?.requests,rateLimited:q?.rateLimited,
+    safe.quota={observedSince:q?.observedSince,retrySource:q?.retrySource,requests:q?.requests,unauthorized:q?.unauthorized,rateLimited:q?.rateLimited,
       provider:{window:q?.provider?.window,limit:q?.provider?.limit,remaining:q?.provider?.remaining}};
     if(Array.isArray(body?.ac))safe.ac=[];
     last={label:d.label,body:safe,status,health,at:new Date().toISOString(),ms:Math.round(performance.now()-start)};
