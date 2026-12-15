@@ -29,12 +29,15 @@ for(const file of files){
     data=inject(data,script,script+'<script src="staging-health.js"></script>');
     data=inject(data,'NordicWatchADSBStagingPanel?.createReader()',
       'NordicWatchADSBStagingPanel?.createReader(window.NWHealth?.tracked)');
+    data=inject(data,'</head>',readFileSync('tools/map-layout.html','utf8')+'</head>');
+    data=inject(data,'</body>',readFileSync('tools/map-controls.html','utf8')+
+      '<script src="staging-map.js"></script></body>');
     if(!data.includes(commit.slice(0,7)))throw Error('Missing build marker');
   }
   // Retire cached staging pages containing the withdrawn test report.
   if(file==='sw.js'){
-    data=data.toString().replace('const CACHE="nordicwatch-', 'const CACHE="nordicwatch-staging-health1-')
-      .replace('APP_SHELL.push(', 'APP_SHELL.push("./staging-health.js",');
+    data=data.toString().replace('const CACHE="nordicwatch-', 'const CACHE="nordicwatch-staging-map1-')
+      .replace('APP_SHELL.push(', 'APP_SHELL.push("./staging-health.js","./staging-map.js",');
   }
   if(file==='manifest.webmanifest'){
     data=JSON.stringify({...JSON.parse(data),name:'NordicWatch Staging',short_name:'NW Staging'});

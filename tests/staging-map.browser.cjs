@@ -1,0 +1,91 @@
+// Pass the freshly generated staging directory. All network traffic is intercepted.
+const {chromium,devices}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const dir=path.resolve(process.argv[2]);
+const origin='https://staging.invalid';
+const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Security-Policy: (.+)/)[1];
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+ try{
+  for(const mobile of [false,true]){
+   const page=await browser.newPage({...(mobile?devices['Pixel 7']:{viewport:{width:1440,height:1000}}),serviceWorkers:'block'});
+   page.setDefaultTimeout(6000);
+   const errors=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.route('**/*',route=>{
+     const u=new URL(route.request().url());
+     if(u.origin!==origin)return route.abort();
+     const file=path.join(dir,u.pathname==='/'?'index.html':u.pathname);
+     if(!file.startsWith(dir+path.sep)||!fs.existsSync(file))return route.abort();
+     return route.fulfill({path:file,headers:{'content-security-policy':csp}});
+   });
+   await page.goto(origin+'/');
+   const click=selector=>mobile?page.tap(selector):page.click(selector);
+   const fit=async()=>{
+     await page.waitForFunction(()=>map.getSize().y===document.querySelector('#map').clientHeight);
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
+       document.querySelector('.leaflet-control-zoom-out').getBoundingClientRect().bottom<=innerHeight));
+   };
+   await fit();
+   await page.locator('#tileStatus').waitFor({state:'visible'});
+   await click('#mapLegend');
+   assert.match(await page.innerText('#legendPane'),/synthetic/);
+   await click('#closeView');
+   await click('#mapExpand');
+   await page.waitForFunction(()=>map.getSize().y===innerHeight);
+   await page.keyboard.press('Escape');
+   await fit();
+   await page.evaluate(()=>map.setView([58,16],6,{animate:false}));
+   await click('#mapViews');
+   await page.fill('#viewName','Example <b>view</b>');
+   await click('#saveView');
+   assert.equal(await page.locator('#savedViews b').count(),0);
+   await page.selectOption('#opacityLayer','infra');
+   await page.locator('#mapAlpha').fill('40');
+   assert.equal(await page.evaluate(()=>G.infra.getLayers()[0].getElement().style.opacity),'0.4');
+   await click('#mapHome');
+   assert.equal(await page.evaluate(()=>map.getZoom()),4);
+   await page.reload();
+   await click('#mapViews');
+   await click('#savedViews button:first-child');
+   assert.equal(await page.evaluate(()=>map.getZoom()),6);
+   await click('#mapViews');
+   await click('#savedViews button:last-child');
+   assert.equal(await page.locator('#savedViews button').count(),0);
+   await click('#closeView');
+   if(mobile){
+     await click('#showReports');await click('#morningBrief');
+     await page.locator('#briefDrawer').waitFor({state:'visible'});await click('#briefClose');
+     await click('#mobileIntel');await click('#nwHealth summary');await click('#mobileIntelClose');
+     await click('#mobileIntel');
+     const handle=await page.locator('.mobile-sheet-head').boundingBox();
+     const cdp=await page.context().newCDPSession(page);
+     for(const [type,dy] of [['touchStart',0],['touchMove',80],['touchEnd',80]]){
+       await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:handle.x+45,y:handle.y+20+dy}]});
+     }
+     await page.locator('#mobileIntelPanel').waitFor({state:'hidden'});
+     await cdp.detach();
+     for(const [width,height] of [[320,568],[844,390],[932,430],[390,844]]){
+       await page.setViewportSize({width,height});
+       await page.waitForFunction(w=>innerWidth===w&&(document.querySelector('#mapDock').parentNode===document.body)===(w<=850),width);
+       await fit();
+       console.log('Viewport',width,height);
+       await click('#layersToggle');await click('#layersClose');
+       await click('#mapExpand');await click('#mapExpand');
+       if(width<=850){
+         await click('#showReports');await click('#showReports');
+         assert.equal(await page.isVisible('.brief-actions'),false);
+       }
+     }
+   }
+   await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw new Error('test quota');};});
+   await click('#mapViews');await page.fill('#viewName','Local only');await click('#saveView');
+   assert.match(await page.innerText('#viewMessage'),/this tab only/);
+   await click('#closeView');
+   assert.deepEqual(errors,[]);
+   console.log(mobile?'Mobile + rotation passed':'Desktop passed');
+   await page.close();
+  }
+ }finally{await browser.close();}
+})();

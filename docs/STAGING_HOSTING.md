@@ -51,3 +51,11 @@ Expand **Source Health** at the top of the intelligence panel. The staging build
 - Distinguish the cache HTTP status from the provider status. An explicit storage error identifies an internal failure. An unattributed 503 leaves the cause unknown. A passed retry deadline does not prove a successful refresh. The retry policy and deadline cannot reconstruct missing Retry-After or RateLimit-Reset headers.
 - A fresh snapshot costs one estimated KV read. Expired or missing snapshots with diagnostics and successful health checks normally cost three. Neither route writes KV. Unknown paths remain unresolved. Estimates exclude other clients and scheduled work. At a five-minute cadence, 288 successful scheduled runs would use 576 reads and 864 writes per day (two reads and three writes per success). A deferred run still checks two keys. Confirm actual account-wide consumption in Cloudflare Analytics before changing limits.
 - Validate with Node tests in tests/staging-health.test.mjs and run CHROMIUM_PATH=/usr/bin/chromium node tests/staging-health.browser.cjs OUTPUT_DIR against a fresh staging build. Browser fixtures intercept all requests. No provider probes are required.
+
+## Staging map and mobile navigation (NW-URS-050)
+
+The staging builder adds the map controls and styles. Full map expands within the browser viewport and exits with the same button or Escape. Views saves up to six named centers and zoom levels in local browser storage (`nw.staging.views.v1`). No feed history, observations or credentials are stored with a view. If storage is unavailable, the current page can still hold views in memory. Layer opacity applies to the current session and does not change observation quality or analysis.
+
+The mobile dock offers Views, Legend, Reports and Intel. Close Intel with its button, Escape or a downward swipe on the sheet header. The layer panel keeps its existing Back handling. A failed background tile can leave overlays visible. The warning describes basemap availability only.
+
+Run CHROMIUM_PATH=/usr/bin/chromium node tests/staging-map.browser.cjs OUTPUT_DIR on the generated staging directory. External requests are intercepted, including tiles. Verify on a physical phone separately before production acceptance.

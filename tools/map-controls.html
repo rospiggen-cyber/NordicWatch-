@@ -1,0 +1,25 @@
+<nav id="mapDock" aria-label="Map and reports">
+<button id="mapViews"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4Q5 2 7 2H17Q19 2 19 4V22L12 17L5 22Z"/></svg>Views</button>
+<button id="mapLegend"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2"/><path d="M11 6h10M11 13h10M11 20h10M3 11h4v4H3zM3 20h4"/></svg>Legend</button>
+<button id="showReports" aria-controls="reportActions" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2h11l5 5v15H4zM14 2v6h6M8 12h8M8 16h6"/></svg>Reports</button>
+</nav>
+<dialog id="viewDialog" aria-labelledby="viewTitle">
+<div class="view-head"><h2 id="viewTitle">Map views</h2><button id="closeView">Close</button></div>
+<section id="viewPane">
+<h3>LOCATION &amp; ZOOM</h3>
+<div class="view-row"><button id="mapHome">Nordic overview</button></div>
+<form id="viewForm" class="view-row"><input id="viewName" aria-label="View name" maxlength="32" placeholder="Name this view" required><button id="saveView">Save</button></form>
+<p id="viewMessage" role="status">Save up to six views on this device. No observations are saved.</p>
+<div id="savedViews"></div>
+<h3>LAYER OPACITY <output id="alphaValue" for="mapAlpha"></output></h3>
+<select id="opacityLayer" aria-label="Layer"></select>
+<input type="range" min="10" max="100" step="5" id="mapAlpha" aria-label="Layer opacity">
+<p id="layerNote"></p>
+</section>
+<section id="legendPane" hidden>
+<p>Observation ≠ Assessment ≠ Threat. Missing coverage cannot confirm an absence of activity.</p>
+<h3>MARKERS</h3>
+<p>✈ Cached aircraft · ◈ Maritime signals (mixed sources) · ◉ Reported event · ◇ UAV report</p>
+<p>Dashed areas show context or analysis. GPS/GNSS demo data is synthetic. Select a feature for its supporting details.</p>
+</section>
+</dialog>
