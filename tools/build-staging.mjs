@@ -1,6 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {mkdirSync,readFileSync,writeFileSync,lstatSync} from 'node:fs';
 import {dirname,join} from 'node:path';
+import {card} from './opensky-staging.mjs';
 
 const out=process.argv[2];
 if(!out)throw Error('Provide a new output directory');
@@ -16,7 +17,10 @@ for(const file of files){
   if(file==='index.html'){
     const original=data.toString();
     if(original.split(flag).length!==3)throw Error('Review staging mode gates');
-    data=original.replaceAll(flag,'true')
+    const marker='<div class="card" id="adsbGeoCard"';
+    if(!original.includes(marker))throw Error("Missing staging sidebar");
+    const report=JSON.parse(readFileSync('staging/opensky.json','utf8'));
+    data=original.replace(marker,card(report)+marker).replaceAll(flag,'true')
       .replace('v1.2 · ADS-B STAGING";','v1.2 · ADS-B STAGING · '+commit.slice(0,7)+'";')
       .replace('ADS-B STAGING · CACHED 5-MIN SNAPSHOTS · PARTIAL SENSOR COVERAGE','STAGING · '+commit.slice(0,7)+' · TEST DATA & CACHED ADS-B · PARTIAL COVERAGE');
     if(!data.includes(commit.slice(0,7)))throw Error('Missing build marker');
