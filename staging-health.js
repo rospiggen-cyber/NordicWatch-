@@ -86,10 +86,15 @@
     get('nwWait').hidden=!wait;
     get('nwCountdown').textContent=wait;
   }
-  function render(){
-    const now=Date.now();
+  function snapshot(now=Date.now()){
     const d=last?inspect(last.body,last.status,last.health,now):{label:'Awaiting cache',tone:'neutral'};
     const q=d.q||quota(null);
+    return {d,q,at:last?time(last.at):null,cooldown:!!d.deadline&&time(last.body.cooldownUntil)>now,
+      sources:[...sources],reads,unresolved:unknown};
+  }
+  function render(){
+    const now=Date.now();
+    const {d,q}=snapshot(now);
     if(last&&last.label!==d.label){
       log('Time check · '+d.label);
       last.label=d.label;
@@ -122,6 +127,7 @@
     rows('nwSources',[...sources]);
     get('nwCheck').disabled=busy||now<next;
     get('nwCheck').textContent=busy?'Checking…':now<next?'Check again in '+Math.ceil((next-now)/1000)+' s':'Check cache health';
+    document.dispatchEvent(new Event('nw-health-render'));
   }
   function record(...sample){
     // A display failure must never change how the cache reader processes a response.
@@ -180,7 +186,7 @@
       sources.set(key,'Blocked by staging');log(key+' · staging policy');render();
     }
   });
-  window.NWHealth={tracked};
+  window.NWHealth={tracked,snapshot};
   render();
   // Refresh only the visible clock between normal health renders. Never poll a feed here.
   setInterval(()=>{

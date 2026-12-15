@@ -138,3 +138,19 @@ A dash indicates missing evidence. Zero means equal positive counts. No archive 
 The local country outlines are simplified, clipped [Natural Earth 1:50m Admin 0](https://www.naturalearthdata.com/downloads/50m-cultural-vectors/50m-admin-0-countries-2/)
 public-domain cartography (Lambert azimuthal equal-area centered at 63°N, 14°E). They are for display only.
 Run tests/staging-geographic.test.mjs and tests/staging-geographic.browser.cjs with the generated build.
+
+### v1.9 Executive Dashboard (NW-URS-056)
+
+Choose Dashboard in the toolbar or Reports → Dashboard on mobile. This read-only overview reuses
+Source Health diagnostics. Its last cache read and the archived brief have independent UTC timestamps.
+Provider HTTP status, retry deadline, snapshot freshness, browser policy and internal storage errors
+are distinct. Expiry of a retry deadline never establishes recovery. Quota belongs to the last
+reported window. Missing counters stay unknown. KV reads are estimates for this tab only.
+
+The dashboard reads the local archive on opening. It shows the three most recent briefs and separates
+Observed, Assessed and Unknown counts in the latest selection. Test records and examples are excluded.
+The number of prior UTC dates with the same brief type measures archive availability. The trend uses
+the existing NW-URS-054 comparison, showing the first flagged group, otherwise the first comparable
+group or a gap explanation. Comparable dates depend on source, scope and evidence class.
+Review evidence opens Insights. No extra collection, retry, KV call or report write occurs.
+Tests: tests/staging-dashboard.test.mjs and tests/staging-dashboard.browser.cjs with a built staging directory.

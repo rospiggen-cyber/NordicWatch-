@@ -109,7 +109,9 @@
   function button(text,run){
     const el=node('button',text);el.type='button';el.onclick=run;return el;
   }
+  let refreshDashboard;
   function open(title,sub){
+    refreshDashboard=null;
     if(!drawer.classList.contains('show'))opener=document.activeElement;
     get('briefTitle').textContent=title;
     drawer.querySelector('.eye').textContent=sub;
@@ -171,13 +173,13 @@
     content.append(node('p','Observed is limited to the stated measurement. Assessed is an interpretation with supporting evidence. Neither establishes a threat.','br-note'),storageNote());
   }
   function geographic(current){
-    open('Geographic Insights','NordicWatch · v1.8 STAGING');
+    open('Geographic Insights','NordicWatch · v1.9 STAGING');
     root.NWGeographic.mount({reports:history(),current,node,button,date,name,content,view,insights});
   }
   function insights(current,days=7){
     const reports=history();
     current=current||reports[0];
-    open('Intelligence & Insights','NordicWatch · v1.8 STAGING');
+    open('Intelligence & Insights','NordicWatch · v1.9 STAGING');
     const nav=node('div',undefined,'br-head br-screen');
     const windows=node('div',undefined,'ins-windows');
     for(const n of [1,7,30]){
@@ -247,7 +249,7 @@
   }
   get('showInsights').onclick=()=>insights();
   function archive(){
-    open('Report archive','NordicWatch · v1.8 STAGING');
+    open('Report archive','NordicWatch · v1.9 STAGING');
     const reports=history();
     content.append(node('p','Open a saved snapshot without generating a new report.','br-note'));
     if(!reports.length)content.append(node('p','No briefs saved here. Open Morning Brief or Evening Brief to create one.'));
@@ -265,6 +267,14 @@
     temporary=stored===null||!storage.setItem(KEY,JSON.stringify(session));
     view(report);
   }
+  get('showDashboard').onclick=()=>{
+    open('Executive Dashboard',get('brandVersion').textContent);
+    refreshDashboard=root.NWDashboard.mount({reports:history(),content,node,button,date,name,archive,view,insights,geographic,storageNote});
+  };
+  document.addEventListener('nw-health-render',()=>{
+    if(drawer.classList.contains('show'))refreshDashboard?.();
+  });
+  get('briefClose').addEventListener('click',()=>{refreshDashboard=null;});
   get('reportArchive').onclick=archive;
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&drawer.classList.contains('show')&&!get('explanationDrawer').classList.contains('show'))get('briefClose').click();

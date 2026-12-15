@@ -111,3 +111,27 @@
 .geo-mode button:last-child{margin-left:auto}
 .geo-map g{-webkit-tap-highlight-color:transparent}
 </style>
+<style>
+#reportActions #showDashboard{background:#83e5fa;color:#081d2c;font-weight:700}
+.dash,.dash-grid{display:grid;gap:12px}
+.dash-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dash section{background:linear-gradient(130deg,#11273e,#0f2034);border:1px solid #2d4963;border-radius:14px;padding:14px;min-width:0}
+.dash-line,.dash-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dash-nav{flex-wrap:wrap}
+.dash-nav button{flex:auto}
+.dash-line{font-size:13px;border-top:1px solid #274058;padding:6px 0;font-variant-numeric:tabular-nums}
+.dash-line span{color:#adcae1}
+.dash-line strong{text-align:right}
+.dash [data-tone=ok]{color:#79e5ba}
+.dash [data-tone=warn]{color:#ffcf74}
+.dash [data-tone=storage]{color:#dfaaff}
+.dash [data-tone=error]{color:#ffa8a8}
+.dash meter{display:block;width:100%;height:14px}
+.dash-bars{display:flex;align-items:flex-end;justify-content:space-between;gap:6px;margin-top:8px}
+.dash-bars>div{flex:1;text-align:center;color:#c0d4e4}
+.dash-bars span{display:block;background:#5386ab;border-radius:4px 4px 0 0;margin:3px 0;min-height:2px}
+.dash-bars>div:last-child span{background:#74e9ff}
+.dash-bars>div:last-child{color:#74e9ff}
+#briefContent .dash .br-note{margin:8px 0 0}
+@media(max-width:740px){.dash-grid{grid-template-columns:minmax(0,1fr)}.dash section{padding:10px}.dash .ins-values{gap:4px}.dash .ins-values>div{padding:6px}}
+</style>
