@@ -80,3 +80,34 @@
 .ins-details summary{cursor:pointer;color:#90e9ff;padding:12px 0}
 .ins-details button{display:block;width:100%;margin:4px 0;text-align:left}
 </style>
+<style>
+.geo-controls{display:grid;grid-template-columns:44px 1fr 44px;gap:12px;align-items:center;margin:14px 0}
+.geo-controls>div{display:grid;text-align:center;gap:5px;font-size:13px;color:#a6eafa}
+.geo-controls input{width:100%;margin:0;accent-color:#6adbf5;cursor:pointer}
+.geo-controls button{font-size:22px;padding:0}
+.geo-controls button:disabled{opacity:.4}
+.geo-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;align-items:start}
+.geo-map{width:100%;display:block;background:radial-gradient(ellipse at 60% 40%,#113957,#071526);border:1px solid #335776;border-radius:14px}
+.geo-map g{cursor:pointer}
+.geo-map path{stroke:#0a1a2c;stroke-width:1.2}
+.geo-map rect{fill:#071728;stroke:#678ba2}
+.geo-map text{font:bold 18px monospace;fill:#edfaff}
+.geo-map .chosen path,.geo-map g:hover path{stroke:#86edff;stroke-width:3}
+.geo-map .chosen rect{fill:#82e8ff}
+.geo-map .chosen text{fill:#061928}
+.geo-keys{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#briefContent .geo-keys button{font-size:13px;text-align:left;padding:6px 9px}
+#briefContent .geo-keys button[aria-pressed=true]{background:#194961;border-color:#84eaff;color:white}
+.geo-detail{border:1px solid #385772;background:#102239;padding:12px;border-radius:12px;font-size:13px}
+.geo-detail article{border-top:1px solid #34506a;padding:10px 0}
+.geo-detail .ins-values{gap:4px}
+.geo-detail .ins-values>div{padding:7px}
+@media(max-width:740px){.geo-grid{grid-template-columns:1fr}.geo-controls{gap:4px}.geo-controls>div{font-size:12px}}
+</style>
+<style>
+.geo-mode{display:flex;gap:6px;margin-bottom:8px}
+#briefContent .geo-mode button{padding:5px 9px;font-size:13px}
+#briefContent .geo-mode [aria-pressed=true]{color:#092235;background:#86e7fc}
+.geo-mode button:last-child{margin-left:auto}
+.geo-map g{-webkit-tap-highlight-color:transparent}
+</style>

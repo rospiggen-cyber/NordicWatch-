@@ -115,3 +115,26 @@ Flag when abs(selected − m) ≥ max(2, 3 × 1.4826 × MAD). This exploratory r
 for constant series. It has no calibrated confidence level. Sampling time, filtering, local retention
 and partial coverage can affect counts. Evidence links reopen stored source reports without writing.
 Run tests/staging-insights.test.mjs and tests/staging-insights.browser.cjs against the generated build.
+
+### v1.8 Geographic Insights (NW-URS-055)
+
+Open Insights → Geographic Insights or use the shortcut in a brief. Select a saved snapshot with
+the timeline. The map shows headline mentions for Iceland, Norway, Sweden, Denmark, Finland, Estonia,
+Latvia and Lithuania. Select a country on the map or with the keyboard-accessible buttons. The country
+shortcut scrolls to the evidence. The time axis steps through saved briefs, not equal time intervals.
+
+The view reads up to 30 local briefs, each limited to 24 selected records. It uses the existing archived
+title (at most 240 characters). Only sourced, dated relevance assessments with evidence qualify.
+Count each record key once per explicitly named country using English and selected local names.
+Multi-country titles can count in multiple countries. The match is textual. Geographic ambiguity,
+unrecognized languages, inflected forms, missing articles and editorial selection limit interpretation.
+No publisher location, activity, incident location or threat is inferred. Examples, test data,
+unknown records and degraded or uncertain observations do not contribute.
+
+Change compares the latest same-kind brief on a strictly earlier UTC date, even across a gap.
+Both reports must include eligible mentions with the same set of country-specific sources.
+Capped selections, incomplete news coverage and explicit degradation block comparisons.
+A dash indicates missing evidence. Zero means equal positive counts. No archive writes or provider calls.
+The local country outlines are simplified, clipped [Natural Earth 1:50m Admin 0](https://www.naturalearthdata.com/downloads/50m-cultural-vectors/50m-admin-0-countries-2/)
+public-domain cartography (Lambert azimuthal equal-area centered at 63°N, 14°E). They are for display only.
+Run tests/staging-geographic.test.mjs and tests/staging-geographic.browser.cjs with the generated build.
