@@ -13,11 +13,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
+          package-manager-cache: false
           node-version: '22'
       - name: Run regression suite
         run: node --test tests/*.test.js tests/*.test.mjs
@@ -34,7 +35,9 @@ jobs:
             "assets": { "directory": "./nw-staging", "html_handling": "auto-trailing-slash" }
           }
           CONFIG
-          npm install --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/cli" wrangler@4.173.1
+          mkdir "$RUNNER_TEMP/cli"
+          cp "$GITHUB_WORKSPACE"/tools/staging-cli/package*.json "$RUNNER_TEMP/cli/"
+          npm ci --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/cli"
       - name: Publish isolated static assets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -49,7 +52,7 @@ jobs:
           base=https://nordicwatch-staging-51.rospiggen.workers.dev
           verify() {
             curl -fsS --max-time 10 "$base/version.json" | jq -e --arg sha "$GITHUB_SHA" '.environment == "staging" and .commit == $sha' || return 1
-            for file in index.html adsb-staging-panel.js adsb-staging-geo.js scan-cards.js vendor/leaflet/leaflet.js external-report-core.mjs; do
+            for file in index.html sw.js staging-dashboard.js staging-health.js staging-brief.js staging-insights.js staging-geographic.js staging-map.js staging-trace.js staging-outlines.js adsb-staging-panel.js adsb-staging-geo.js scan-cards.js vendor/leaflet/leaflet.js external-report-core.mjs; do
               curl -fsS --max-time 10 "$base/${file#index.html}" -o "$RUNNER_TEMP/check-asset" || return 1
               cmp "$RUNNER_TEMP/nw-staging/$file" "$RUNNER_TEMP/check-asset" || return 1
             done

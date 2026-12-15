@@ -154,3 +154,34 @@ the existing NW-URS-054 comparison, showing the first flagged group, otherwise t
 group or a gap explanation. Comparable dates depend on source, scope and evidence class.
 Review evidence opens Insights. No extra collection, retry, KV call or report write occurs.
 Tests: tests/staging-dashboard.test.mjs and tests/staging-dashboard.browser.cjs with a built staging directory.
+
+### v2.0 staging baseline (NW-URS-057, 2026-12-15)
+
+Scope: PR #51 staging only. No production deployment, collector changes, provider probes or rate-limit changes.
+The v1.9 reference commit is 38c0057. The release commit is recorded in version.json.
+
+- The build publishes only tracked assets in tools/staging-assets.txt and its generated metadata.
+  Review the allowlist when adding an asset. Deployment tooling and tests stay outside the asset root.
+- The staging CSP authorizes local scripts and hashes computed from the final HTML. Inline event
+  attributes are blocked. Inline styles remain enabled for existing layouts and Leaflet. The referrer
+  policy sends at most the origin. Browser policy blocks do not establish provider outages.
+- The offline cache is keyed by commit. Only installation populates the app shell. Runtime requests
+  cannot persist arbitrary query strings, errors or data responses. Network failures fall back to
+  the matching shell resource. A failed script request cannot receive the home page as a substitute.
+  Reports remain separate in browser storage. External data and map tiles still require connectivity.
+- Staging publication and PR checks use pinned Node 24 actions, checkout without persisted
+  credentials and explicit Node 22 tests. The staging CLI uses npm ci with scripts disabled and a
+  reviewed lockfile. Secrets are scoped to the publish step. Production jobs retain their own setup.
+- Recheck tools/staging-cli with npm audit after dependency updates. Wrangler 4.173.1 installed from
+  the lockfile with no known audit findings at review time. Vendored Leaflet JS and CSS match npm
+  1.9.4 byte for byte. Its license ships with the bundle. Dependency advisories can change.
+- Gitleaks 8.30.1 reviewed both reachable branch histories and the generated static site with redaction.
+  One historical test identifier (exerciseKey) triggered a generic rule. No credential was identified.
+  Keep scanning enabled. This check does not verify permissions or rotation of hosted secrets.
+
+Run node --test tests/*.test.js tests/*.test.mjs, build a fresh directory, then run each
+tests/*.browser.cjs using Node with the build directory argument and CHROMIUM_PATH set.
+The staging-offline suite runs a loopback server and a real service worker. Other UI tests simulate
+sources. This verifies error handling without measuring actual provider quota or account KV usage.
+Residual work includes inline style removal where supported, physical-device and non-Chromium
+coverage, regular lockfile updates and review of the deprecated transitive node-domexception package.

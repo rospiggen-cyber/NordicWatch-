@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {mkdirSync,readFileSync,writeFileSync,lstatSync} from 'node:fs';
 import {addTrace} from './trace-build.mjs';
@@ -13,24 +14,29 @@ function inject(html,marker,replacement){
   if(html.split(marker).length!==2)throw Error('Review staging health integration: '+marker);
   return html.replace(marker,()=>replacement);
 }
+const scripts=new Set();
+// A newly tracked script, dataset or test fixture must not become public by accident.
+const approved=new Set(readFileSync('tools/staging-assets.txt','utf8').trim().split(/\r?\n/));
 const files=git('ls-files','-z').split('\0').filter(path=>
-  /^(?:[\w-]+\.(?:m?js|html)|icon-(?:192|512)\.png|manifest\.webmanifest|(?:data|mock)\/[\w-]+\.json|vendor\/leaflet\/(?:images\/[\w-]+\.png|leaflet\.(?:css|js)))$/.test(path));
+  /^(?:[\w-]+\.(?:m?js|html)|icon-(?:192|512)\.png|manifest\.webmanifest|(?:data|mock)\/[\w-]+\.json|vendor\/leaflet\/(?:images\/[\w-]+\.png|leaflet\.(?:css|js)|LICENSE))$/.test(path));
+if([...approved].some(file=>!files.includes(file)))throw Error('Missing or invalid staging asset');
 for(const file of files){
+  if(!approved.has(file))continue;
   if(!lstatSync(file).isFile())throw Error('Unexpected asset type');
   let data=readFileSync(file);
   if(file==='index.html'){
-    const original=data.toString();
+    const original=data.toString().replace('content="strict-origin-when-cross-origin"','content="strict-origin"');
     if(original.split(flag).length!==3)throw Error('Review staging mode gates');
     data=original.replaceAll(flag,'true')
-      .replaceAll('v1.2 · ADS-B STAGING','v1.9 STAGING · '+commit.slice(0,7))
-      .replaceAll('NORDIC OSINT SITUATIONAL AWARENESS · v1.9 STAGING','v1.9 STAGING')
-      .replace('NORDIC OSINT SITUATIONAL AWARENESS · v1.2','v1.9 STAGING · '+commit.slice(0,7))
-      .replace('<title>NordicWatch v1.2</title>','<title>NordicWatch v1.9 STAGING</title>')
+      .replaceAll('v1.2 · ADS-B STAGING','v2.0 STAGING · '+commit.slice(0,7))
+      .replaceAll('NORDIC OSINT SITUATIONAL AWARENESS · v2.0 STAGING','v2.0 STAGING')
+      .replace('NORDIC OSINT SITUATIONAL AWARENESS · v1.2','v2.0 STAGING · '+commit.slice(0,7))
+      .replace('<title>NordicWatch v1.2</title>','<title>NordicWatch v2.0 STAGING</title>')
       .replace('ADS-B STAGING · CACHED 5-MIN SNAPSHOTS · PARTIAL SENSOR COVERAGE','TEST DATA & CACHED ADS-B · PARTIAL COVERAGE');
     data=inject(data,'<button id="morningBrief">','<button id="showDashboard" type="button">Dashboard</button><button id="morningBrief">');
     const archive='<button id="showInsights" type="button">Insights</button><button id="reportArchive" type="button">Archive</button>';
     data=inject(data,'<button id="intelligenceHistory">',archive+'<button id="intelligenceHistory">');
-    data=inject(data,'NORDICWATCH DAILY BRIEF · v1.2','NORDICWATCH DAILY BRIEF · v1.9 STAGING');
+    data=inject(data,'NORDICWATCH DAILY BRIEF · v1.2','NORDICWATCH DAILY BRIEF · v2.0 STAGING');
     const card='<div class="card" id="adsbStagingCard"';
     data=inject(data,card,readFileSync('tools/staging-health.html','utf8')+card);
     const script='<script src="adsb-staging-panel.js"></script>';
@@ -47,8 +53,19 @@ for(const file of files){
   }
   // Retire cached staging pages containing the withdrawn test report.
   if(file==='sw.js'){
-    data=data.toString().replace('const CACHE="nordicwatch-', 'const CACHE="nordicwatch-staging-dashboard1-')
-      .replace('APP_SHELL.push(', 'APP_SHELL.push("./staging-dashboard.js","./staging-geographic.js","./staging-outlines.js","./staging-insights.js","./staging-brief.js","./staging-trace.js","./staging-health.js","./staging-map.js",');
+    data=data.toString().replace('const CACHE="nordicwatch-', 'const CACHE="nordicwatch-staging-'+commit+'-')
+      .replace('APP_SHELL.push(', 'APP_SHELL.push("./strategic-review.html","./adsb-staging-panel.js","./adsb-staging-geo.js","./staging-dashboard.js","./staging-geographic.js","./staging-outlines.js","./staging-insights.js","./staging-brief.js","./staging-trace.js","./staging-health.js","./staging-map.js",');
+    const start=data.indexOf('self.addEventListener("fetch"');
+    const end=data.indexOf('self.addEventListener("notificationclick"',start);
+    if(start<0||end<=start)throw Error('Review staging offline adapter');
+    data=data.slice(0,start)+readFileSync('tools/staging-offline.js','utf8')+data.slice(end);
+  }
+  if(file.endsWith('.html')){
+    // Match the exact inline blocks after all staging transformations.
+    for(const [,body] of data.toString().matchAll(/<script>([\s\S]*?)<\/script>/gi)){
+      const digest=createHash('sha256').update(body.replace(/\r\n?/g,'\n')).digest('base64');
+      scripts.add("'sha256-"+digest+"'");
+    }
   }
   if(file==='manifest.webmanifest'){
     data=JSON.stringify({...JSON.parse(data),name:'NordicWatch Staging',short_name:'NW Staging'});
@@ -59,7 +76,9 @@ for(const file of files){
 writeFileSync(join(out,'version.json'),JSON.stringify({environment:'staging',commit}));
 writeFileSync(join(out,'_headers'),`/*
   Cache-Control: no-store
+  Referrer-Policy: strict-origin
+  Permissions-Policy: camera=(), microphone=()
   X-Robots-Tag: noindex, nofollow
   X-Content-Type-Options: nosniff
-  Content-Security-Policy: default-src 'self'; connect-src 'self' https://nordicwatch-adsb-cache-staging.rospiggen.workers.dev; img-src 'self' data: blob: https://tile.openstreetmap.org; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'
+  Content-Security-Policy: default-src 'self'; connect-src 'self' https://nordicwatch-adsb-cache-staging.rospiggen.workers.dev; img-src 'self' data: blob: https://tile.openstreetmap.org; script-src 'self' ${[...scripts].join(' ')}; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'
 `);
