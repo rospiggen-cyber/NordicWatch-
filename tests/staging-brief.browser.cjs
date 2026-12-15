@@ -1,0 +1,87 @@
+// Pass the freshly generated staging directory. All network traffic is intercepted.
+const {chromium,devices}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const dir=path.resolve(process.argv[2]);
+const origin='https://staging.invalid';
+const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Security-Policy: (.+)/)[1];
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+ try{
+  for(const mobile of [false,true]){
+   const page=await browser.newPage({...(mobile?devices['Pixel 7']:{viewport:{width:1440,height:1000}}),serviceWorkers:'block'});
+   page.setDefaultTimeout(6000);
+   const errors=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.route('**/*',route=>{
+     const u=new URL(route.request().url());
+     if(u.origin!==origin)return route.abort();
+     const file=path.join(dir,u.pathname==='/'?'index.html':u.pathname);
+     if(!file.startsWith(dir+path.sep)||!fs.existsSync(file))return route.abort();
+     return route.fulfill({path:file,headers:{'content-security-policy':csp}});
+   });
+   await page.goto(origin+'/');
+   const click=selector=>mobile?page.tap(selector):page.click(selector);
+   const menu=async selector=>{
+     if(mobile)await click('#showReports');
+     await click(selector);
+   };
+   const key='nw.staging.briefs.v1';
+   const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+   await menu('#reportArchive');
+   assert.match(await page.innerText('#briefContent'),/No briefs saved/);
+   await click('#briefClose');
+   await menu('#morningBrief');
+   assert.match(await page.innerText('#briefContent'),/first snapshot/);
+   assert.match(await page.innerText('#briefContent'),/no current verified snapshot/);
+   const original=(await read())[0];
+   assert.equal(original.kind,'morning');
+   if(process.env.NW_BRIEF_OUT)await page.screenshot({path:process.env.NW_BRIEF_OUT+mobile+'.png'});
+   await click('#briefClose');
+   await menu('#eveningBrief');
+   assert.match(await page.innerText('#briefContent'),/no longer listed/);
+   await click('#briefClose');await page.reload();
+   await menu('#reportArchive');
+   assert.equal(await page.locator('.br-entry').count(),2);
+   await page.locator('.br-entry').last().click();
+   assert.match(await page.innerText('#briefTitle'),/Morning/);
+   assert.match(await page.innerText('#briefContent'),/Historical snapshot/);
+   assert.deepEqual((await read())[1],original);
+   assert.equal((await read()).length,2);
+   assert(await page.locator('#briefDrawer .sheet').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   await page.evaluate(()=>{window.print=()=>window.printCalled=true;});
+   await click('.br-actions button:last-child');assert(await page.evaluate(()=>window.printCalled));
+   await click('#briefClose');
+   await page.evaluate(()=>{
+     const t=Date.now();
+     const articles=Array.from({length:8},(_,i)=>({
+       id:'fixture-'+i,title:'Regional bulletin '+(i+1),mock:i===7,url:'https://example.org/item?token=private',
+       articlePublishedAt:new Date(t-2000).toISOString(),timestampSource:'publishedAt',risk:{why:['temporal relevance (80)']}
+     }));
+     NWBrief.present({snapshot:{kind:'evening',t},news:{articles}},{build:document.querySelector('#brandVersion').textContent});
+   });
+   assert.equal(await page.locator('.br-group article').count(),8);
+   assert.doesNotMatch(await page.innerText('#briefContent'),/token=private/);
+   if(!mobile){
+     const pdf=await page.pdf({preferCSSPageSize:true,...(process.env.NW_BRIEF_OUT?{path:process.env.NW_BRIEF_OUT+'.pdf'}:{})});
+     assert.equal(pdf.subarray(0,4).toString(),'%PDF');
+   }
+   await click('#briefClose');
+   await page.evaluate(()=>{
+     for(let i=0;i<31;i++)NWBrief.present({snapshot:{kind:'morning',t:1700000000000+i}},{});
+   });
+   const capped=await read();
+   assert.equal(capped.length,30);
+   assert.equal(capped[29].at,1700000000001);
+   await click('#briefClose');
+   await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw new Error('test quota');};});
+   await menu('#morningBrief');
+   assert.match(await page.innerText('#briefContent'),/tab only/);
+   await page.keyboard.press('Escape');
+   assert.equal(await page.isVisible('#briefDrawer'),false);
+   assert.deepEqual(errors,[]);
+   console.log(mobile?'Pixel 7 reports passed':'Desktop reports and print passed');
+   await page.close();
+  }
+ }finally{await browser.close();}
+})();

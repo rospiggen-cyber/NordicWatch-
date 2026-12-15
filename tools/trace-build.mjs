@@ -19,7 +19,18 @@ export function addTrace(file,text){
   if(file==='situation-ui.js'){
     before('body.append(item)}',"NWTrace.append(item,'record',o);");
     before("explanationText(body,'EventScore'", "NWTrace.append(body,event.startTime?'event':event.articlePublishedAt?'news':'record',event);");
-    before('top.append(row)}',"if(!d.situation)NWTrace.append(row,d.event?'event':d.article?'news':'record',d.event||d.article||d.signal||{});");
+    // Keep the existing evidence selection, replacing the legacy presentation
+    // which reported zero air activity even with missing cache coverage.
+    const start=text.indexOf('  generateBriefLiveDetails(kind);');
+    const end=text.indexOf('  }finally{briefPending=false}',start);
+    if(start<0||end<=start)throw Error('Review staging brief integration');
+    text=text.slice(0,start)+`  NWBrief.present(brief,{
+      build:document.getElementById('brandVersion').textContent,
+      sample:NWTrace.latestSample(),aisChecked:!!fintrafficCoverage&&!fintrafficError,
+      maritime:maritimeRecords,events:activeEvents
+    });
+    NordicWatchStorage.setItem('NORDICWATCH_BRIEF_V2',JSON.stringify(brief.snapshot));
+`+text.slice(end);
     return text;
   }
   if(file==='infrastructure-watch.js'){

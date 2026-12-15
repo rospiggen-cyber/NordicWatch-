@@ -156,12 +156,16 @@
   function append(el,kind,record){
     el.insertAdjacentHTML('beforeend',html(kind,record));
   }
+  let latest=null;
   function snapshot(j){
+    // Retain only the validated sample metadata for local reports.
+    latest=j&&!testData(j)&&Array.isArray(j.ac)?{source:j.source,snapshotAt:j.snapshotAt,
+      observation:j.observation,live:j.live,ac:[]}:null;
     const box=document.getElementById('adsbStagingCard');
     box.querySelector('.nw-trace')?.remove();
     append(box,j?'snapshot':'empty',j||{});
   }
-  const api={model,link,inherit,capture,rememberExamples,registerAIS,html,append,snapshot,testData};
+  const api={latestSample:()=>latest,model,link,inherit,capture,rememberExamples,registerAIS,html,append,snapshot,testData};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.NWTrace=api;
 })(globalThis);

@@ -79,3 +79,18 @@ The v1.5 STAGING badge and seven-character build ID identify the staging UI. The
 Expand **Coverage, history & quota** for detailed snapshot diagnostics. Source status, imports and alerts are grouped at the bottom of Layers. The Source Health timer uses the stored cooldown deadline and device clock. It does not make requests, change scheduling, or verify recovery when it expires. The UTC deadline remains visible while counting down.
 
 Verify the generated directory with CHROMIUM_PATH=/usr/bin/chromium node tests/staging-visual.browser.cjs OUTPUT_DIR. This test simulates cooldown and checks desktop and mobile controls, persistence, map layer separation and responsive menu bounds. Review tile contrast separately on the target display.
+
+### v1.6 staging reports (NW-URS-053)
+
+Opening Morning Brief or Evening Brief records a UTC snapshot in this browser on the staging origin
+(`nw.staging.briefs.v1`, newest 30 combined, up to 24 selected records each).
+Archive opens historical snapshots without resampling. The first report establishes a baseline.
+Later reports compare selected records with the immediately preceding brief of either kind.
+Omission can reflect filtering, truncation or coverage changes. Examples are excluded from comparisons
+and evidence totals. A cached sample only documents cache coverage. Missing data cannot establish inactivity.
+
+The archive contains local text including titles, source references and evidence. It does not sync.
+Clearing site data removes it. Failed writes or invalid archives use tab memory with a warning.
+Print / Save PDF uses the browser print dialog. Treat exported files as independent historical copies.
+The report renderer adds no provider requests. Verify with the Node tests and
+`node tests/staging-brief.browser.cjs <built-staging-directory>` using Playwright and Chromium.
