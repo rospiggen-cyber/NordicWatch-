@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import health from '../staging-health.js';
+import {serveCached,SNAPSHOT_KEY,HEALTH_KEY} from '../cloudflare/adsb-cached-proxy.mjs';
+const {inspect,quota}=health;
+const now=Date.parse('2026-12-15T10:00:00Z');
+const iso=offset=>new Date(now+offset).toISOString();
+const missing={status:'NO_VERIFIED_SNAPSHOT'};
+const read=(data,status=503)=>inspect({...missing,...data},status,false,now);
+
+test('cache HTTP failures without evidence have no attributed cause',()=>{
+  for(const payload of [null,{}, {message:'fixture-secret'}, {status:'NO_VERIFIED_SNAPSHOT'}]){
+    const result=inspect(payload,503,false,now);
+    assert.doesNotMatch(JSON.stringify(result),/secret|Internal storage error|Upstream error|429/);
+    assert.notEqual(result.tone,'ok');
+  }
+  assert.equal(read({code:'INTERNAL_STORAGE'}).tone,'storage');
+  assert.equal(read({code:'UPSTREAM_ERROR'}).tone,'error');
+  assert.equal(read({status:'SOURCE_NOT_AUTHORIZED'}).label,'Access paused');
+});
+test('429 deadline expiry is not a successful retry and fallback is not the provider reset',()=>{
+  const body={...missing,upstreamStatus:429,cooldownUntil:iso(60000),quota:{retrySource:'FALLBACK_24H'}};
+  assert.equal(read(body).label,'429 · Cooldown');
+  assert.equal(read(body).q.policy,'Local 24 h fallback');
+  assert.equal(inspect(body,503,false,now+60000).label,'Last result 429');
+  assert.equal(read({...body,code:'QUOTA_PAUSED',upstreamStatus:200}).label,'Quota safety pause');
+});
+test('no inferred quota, zero is real, unspecified windows never become daily',()=>{
+  assert.equal(quota(null).attempts,'Unknown');
+  assert.equal(quota({requests:0}).attempts,'0');
+  for(const [remaining,level] of [[null,'Unknown'],[110,'Unknown'],[0,'High'],[10,'High'],[30,'Warning'],[31,'Within limit']]){
+    const q=quota({provider:{limit:100,remaining,window:'UNSPECIFIED'}});
+    assert.equal(q.level,level);
+    assert.equal(q.daily,false);
+  }
+  assert.equal(quota({provider:{limit:500,remaining:0,window:'DAY'}}).used,100);
+});
+test('stale, invalid and synthetic samples cannot become current',()=>{
+  const data={source:'adsb.lol',snapshotAgeSeconds:0,snapshotAt:iso(0),live:false,observation:'DELAYED_CACHED_PUBLIC_ADSB',ac:[]};
+  assert.equal(inspect(data,200,false,now).tone,'ok');
+  assert.equal(inspect(data,200,false,now+601000).label,'Stale snapshot');
+  for(const extra of [{snapshotAt:'bad'},{snapshotAt:iso(60000)},{synthetic:true},{test:true},{mock:true},{demo:true}]){
+    assert.notEqual(inspect({...data,...extra},200,false,now).tone,'ok');
+  }
+});
+test('KV estimates match actual staging handler operations without any provider calls',async()=>{
+  for(const [path,age,expected] of [['/health',null,3],['/mil',null,3],['/mil',650,3],['/mil',1,1]]){
+    let reads=0;
+    const env={ADSB_ENVIRONMENT:'staging',ADSB_CACHE_ENABLED:'true',ADSB_PROVIDER_APPROVED:'true',ADSB_API_KEY:'synthetic-value',
+      ADSB_CACHE:{async get(key){
+        reads++;
+        if(key===SNAPSHOT_KEY&&age!==null)return {snapshotAt:iso(-age*1000),ac:[]};
+        if(key===HEALTH_KEY)return {state:'OK',checkedAt:iso(-5000)};
+        return null;
+      },async put(){assert.fail('read-only route wrote to KV');}}};
+    const response=await serveCached(new Request('https://staging.invalid'+path),env,now);
+    const d=inspect(await response.json(),response.status,path==='/health',now);
+    assert.equal(reads,expected);
+    assert.equal(d.reads,reads);
+  }
+});

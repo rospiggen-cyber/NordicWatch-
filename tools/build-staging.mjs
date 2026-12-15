@@ -8,6 +8,10 @@ const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const commit=git('rev-parse','HEAD');
 mkdirSync(out);
 const flag='new URLSearchParams(location.search).get("adsbStaging")==="1"';
+function inject(html,marker,replacement){
+  if(html.split(marker).length!==2)throw Error('Review staging health integration: '+marker);
+  return html.replace(marker,()=>replacement);
+}
 const files=git('ls-files','-z').split('\0').filter(path=>
   /^(?:[\w-]+\.(?:m?js|html)|icon-(?:192|512)\.png|manifest\.webmanifest|(?:data|mock)\/[\w-]+\.json|vendor\/leaflet\/(?:images\/[\w-]+\.png|leaflet\.(?:css|js)))$/.test(path));
 for(const file of files){
@@ -19,11 +23,18 @@ for(const file of files){
     data=original.replaceAll(flag,'true')
       .replace('v1.2 · ADS-B STAGING";','v1.2 · ADS-B STAGING · '+commit.slice(0,7)+'";')
       .replace('ADS-B STAGING · CACHED 5-MIN SNAPSHOTS · PARTIAL SENSOR COVERAGE','STAGING · '+commit.slice(0,7)+' · TEST DATA & CACHED ADS-B · PARTIAL COVERAGE');
+    const card='<div class="card" id="adsbStagingCard"';
+    data=inject(data,card,readFileSync('tools/staging-health.html','utf8')+card);
+    const script='<script src="adsb-staging-panel.js"></script>';
+    data=inject(data,script,script+'<script src="staging-health.js"></script>');
+    data=inject(data,'NordicWatchADSBStagingPanel?.createReader()',
+      'NordicWatchADSBStagingPanel?.createReader(window.NWHealth?.tracked)');
     if(!data.includes(commit.slice(0,7)))throw Error('Missing build marker');
   }
   // Retire cached staging pages containing the withdrawn test report.
   if(file==='sw.js'){
-    data=data.toString().replace('const CACHE="nordicwatch-', 'const CACHE="nordicwatch-staging-20261215-');
+    data=data.toString().replace('const CACHE="nordicwatch-', 'const CACHE="nordicwatch-staging-health1-')
+      .replace('APP_SHELL.push(', 'APP_SHELL.push("./staging-health.js",');
   }
   if(file==='manifest.webmanifest'){
     data=JSON.stringify({...JSON.parse(data),name:'NordicWatch Staging',short_name:'NW Staging'});
