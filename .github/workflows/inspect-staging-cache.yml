@@ -30,6 +30,13 @@ jobs:
           bindings={b['name']:b for b in config.get('bindings',[])}
           print('CACHE_BINDINGS',[(k,bindings.get(k,{}).get('type')) for k in ['ADSB_CACHE','ADSB_API_KEY','ADSB_AUTH_MODE','ADSB_ENVIRONMENT','ADSB_PROVIDER_APPROVED','ADSB_CACHE_ENABLED']])
           print('CACHE_CRON',[s.get('cron') for s in read(worker+'/schedules','schedules').get('result',{}).get('schedules',[])])
+          print('CACHE_TYPES',sorted(b['type'] for b in bindings.values()))
+          print('CACHE_MODE',bindings.get('ADSB_AUTH_MODE',{}).get('text')=='public-staging',bindings.get('ADSB_ENVIRONMENT',{}).get('text')=='staging')
+          print('CACHE_CONFIG_FIELDS',sorted(config))
+          deployment=read(worker+'/deployments','deployments').get('result',{}).get('deployments',[])[0]['versions']
+          print('CACHE_VERSION',[(v['version_id'],v['percentage']) for v in deployment])
+          detail=read(worker+'/versions/'+deployment[0]['version_id'],'version').get('result',{}).get('resources',{})
+          print('CACHE_RUNTIME',detail.get('script_runtime'),list(detail))
           ns=bindings.get('ADSB_CACHE',{}).get('namespace_id','')
           if re.fullmatch('[a-f0-9]{32}',ns):
             for key in ('gate','health'):
