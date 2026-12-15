@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker,{select,collect,Pilot} from '../cloudflare/ais-staging.mjs';
+const now=Date.UTC(2026,11,15,12);
+const feature=(mmsi=230000001,at=now)=>({mmsi,geometry:{type:'Point',coordinates:[22.3456,60.1234]},properties:{timestampExternal:at}});
+const feed=(...features)=>({type:'FeatureCollection',features});
+const ship=(mmsi=230000001,shipType=70)=>({mmsi,shipType,name:'private',timestamp:now-60000});
+function memory(){
+  let state;
+  return {get:async()=>structuredClone(state),put:async(k,v)=>{state=structuredClone(v);}};
+}
+test('civil pilot excludes fixtures, unknown types, old, duplicate and invalid observations',()=>{
+ const features=[feature(),feature(undefined,now-30000),feature(230000002),feature(230000003),
+   feature(230000004,now-1800001),feature(230000005,now+1),{...feature(230000006),mock:true},
+   {...feature(230000007),geometry:{type:'Point',coordinates:[0,0]}}];
+ const sample=select(feed(...features),[ship(),ship(230000002,35),ship(230000004),ship(230000005),ship(230000006),ship(230000007)],now);
+ assert.deepEqual(sample.rows,[{at:now,lat:60.12,lon:22.35,type:'Cargo'}]);
+ assert.doesNotMatch(JSON.stringify(sample),/mmsi|private|230000001/);
+ assert.throws(()=>select({...feed(),test:true},[],now));
+});
+test('429 stops both requests, honors Retry-After and recovers after deadline',async()=>{
+ const store=memory();let calls=0;
+ const send=async()=>{calls++;return new Response(null,{status:429,headers:{'retry-after':'7200'}});};
+ await collect(store,now,send);await collect(store,now+7199999,send);
+ assert.equal(calls,1);assert.equal((await store.get()).limited,1);
+ const later=now+7200000;
+ await collect(store,later,async url=>Response.json(url.endsWith('vessels')?[ship()]:feed(feature(undefined,later))));
+ const result=await store.get();
+ assert.equal(result.status,'AVAILABLE');assert.equal(result.attempts,3);
+ assert.equal(result.history[0].count,1);
+});
+test('metadata failure is an upstream gap, with no overwrite of a valid sample',async()=>{
+ const store=memory();
+ await collect(store,now,async url=>Response.json(url.endsWith('vessels')?[ship()]:feed(feature())));
+ await collect(store,now+600000,async url=>url.endsWith('vessels')?new Response(null,{status:503}):Response.json(feed()));
+ const state=await store.get();assert.equal(state.status,'UPSTREAM_ERROR');
+ assert.equal(state.sample.at,now);assert.equal(state.attempts,4);
+});
+test('durable budget fails closed on write failure and cannot exceed UTC maximum',async()=>{
+ let calls=0;const send=async()=>{calls++;return Response.json(feed());};
+ await assert.rejects(collect({get:async()=>null,put:async()=>{throw Error('storage');}},now,send));
+ const store=memory();await store.put('state',{day:Math.floor(now/86400000),attempts:288});
+ await collect(store,now,send);assert.equal(calls,0);
+ const object=new Pilot({storage:{get:async()=>{throw Error('sensitive');}}});
+ const res=await object.fetch(new Request('https://local/ais'));
+ assert.deepEqual(await res.json(),{status:'STORAGE_ERROR'});
+});
+test('read-only public routes reject trigger methods and query parameters',async()=>{
+ for(const r of [new Request('https://local/ais',{method:'POST'}),new Request('https://local/ais?refresh=1'),new Request('https://local/tick')]){
+   assert.equal((await worker.fetch(r,{})).status,404);
+ }
+ const store=memory();await store.put('state',{status:'NO_SAMPLE',history:[]});
+ const obj=new Pilot({storage:store});
+ const result=await obj.fetch(new Request('https://local/ais'));
+ assert.equal(result.headers.get('access-control-allow-origin'),'https://nordicwatch-staging-51.rospiggen.workers.dev');
+ assert.equal((await result.json()).status,'NO_SAMPLE');
+});

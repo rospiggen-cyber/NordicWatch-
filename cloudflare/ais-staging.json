@@ -1,0 +1,10 @@
+{
+  "name":"nordicwatch-ais-staging",
+  "main":"ais-staging.mjs",
+  "compatibility_date":"2026-09-02",
+  "workers_dev":true,
+  "preview_urls":false,
+  "durable_objects":{"bindings":[{"name":"PILOT","class_name":"Pilot"}]},
+  "migrations":[{"tag":"v1","new_sqlite_classes":["Pilot"]}],
+  "triggers":{"crons":["*/10 * * * *"]}
+}
