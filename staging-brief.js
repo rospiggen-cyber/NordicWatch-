@@ -116,9 +116,9 @@
     content.replaceChildren();drawer.classList.add('show');
     sheet.scrollTop=0;get('briefClose').focus({preventScroll:true});
   }
-  function bar(){
+  function bar(report){
     const nav=node('div',undefined,'br-actions');
-    nav.append(button('Report archive · '+history().length,archive),
+    nav.append(button('Report archive · '+history().length,archive),button('Insights',()=>insights(report)),
       button('Print / Save PDF',()=>window.print()));
     return nav;
   }
@@ -129,7 +129,7 @@
   function view(report,archived=false){
     open(name(report.kind),'NordicWatch · '+report.build+(archived?' · Archive':''));
     const heading=node('div',undefined,'br-head');
-    heading.append(node('span',date(report.at)),bar());
+    heading.append(node('span',date(report.at)),bar(report));
     content.append(heading,node('p',archived?'Historical snapshot · conditions may have changed.':'Staging snapshot · partial coverage. Test data may be present.','br-notice'));
     const counts=node('div',undefined,'br-counts');
     for(const mode of modes){
@@ -170,8 +170,80 @@
     if(!report.rows.some(r=>!r.flag))content.append(node('h3','Unknown'),node('p','Insufficient evidence to assess change. No current source records qualify for this report.'));
     content.append(node('p','Observed is limited to the stated measurement. Assessed is an interpretation with supporting evidence. Neither establishes a threat.','br-note'),storageNote());
   }
+  function insights(current,days=7){
+    const reports=history();
+    current=current||reports[0];
+    open('Intelligence & Insights','NordicWatch · v1.7 STAGING');
+    const nav=node('div',undefined,'br-head br-screen');
+    const windows=node('div',undefined,'ins-windows');
+    for(const n of [1,7,30]){
+      const btn=button(n===1?'Prior day':n+' days',()=>{
+        insights(current,n);
+        content.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+      });
+      btn.setAttribute('aria-pressed',String(n===days));windows.append(btn);
+    }
+    nav.append(windows,button('Archive',archive));content.append(nav);
+    if(!current){
+      content.append(node('h3','Insufficient data','ins-empty'),
+        node('p','Open Morning Brief or Evening Brief to save a first snapshot. Repeat on different UTC dates to compare the same type of brief.'),storageNote());
+      return;
+    }
+    const cards=root.NWInsights.compare(reports,current,days);
+    if(Date.now()-current.at>86400000||current.at>Date.now()){
+      content.append(node('p','Check the report date. This snapshot is outside the last 24 hours.','br-notice'));
+    }
+    const flagged=cards.filter(x=>x.flag).length;
+    content.append(node('p',name(current.kind)+' · '+date(current.at)+' · '+current.build,'br-source'),
+      node('p','Local archive · '+reports.length+' / '+LIMIT+' briefs. Latest matching brief per prior UTC day. Each count covers distinct selected records in one brief.','br-note'));
+    const overview=node('section',undefined,'br-change');
+    overview.append(node('h3',days===1?'Previous UTC day':days+' prior UTC days'),
+      node('strong',!cards.some(x=>!x.reason)?'Unknown · Insufficient data':days===1?'Descriptive comparison only':'Flagged differences · '+flagged+' / '+cards.filter(x=>!x.reason).length+' comparable groups'),
+      node('p','Reports reflect selection and coverage. Missing records cannot establish inactivity. Test data, examples and unknowns are excluded. No threat assessment.'));
+    if(!cards.length)overview.append(node('p','No eligible records in this brief. Review the coverage notes below.'));
+    content.append(overview);
+    const evidence=(label,r)=>button(label,()=>view(r,true));
+    for(const x of cards){
+      const group=node('section',undefined,'br-group');group.dataset.mode=x.row.mode;
+      const card=node('article');
+      card.append(node('small',x.row.mode+' · '+x.row.scope),node('h4',x.row.source),
+        node('p',x.used+' / '+days+' comparable days · Gaps '+(days-x.used)));
+      const metrics=node('div',undefined,'br-counts ins-values');
+      for(const [label,value] of [['Selected',x.count],[days===1?'Previous':'Median',x.base],['Change',x.delta>0?'+'+x.delta:x.delta]]){
+        const box=node('div');box.append(node('span',label),node('b',value??'—'));metrics.append(box);
+      }
+      card.append(metrics);
+      const chart=node('div',undefined,'ins-chart');
+      const peak=Math.max(x.count,...x.history.map(h=>h.count||0));
+      for(const h of [...x.history,{at:current.at,count:x.count}]){
+        const bar=node('span');
+        bar.title=date(h.at).slice(0,10)+' · '+(h.count??h.reason);
+        if(h.count===null)bar.className='gap';
+        else bar.style.height=(100*h.count/peak)+'%';
+        chart.append(bar);
+      }
+      card.append(chart,node('p',date(x.history[0].at).slice(0,10)+' → '+date(current.at).slice(0,10)+' UTC · dashed = gap · cyan = selected brief','br-note'));
+      if(x.reason)card.append(node('strong','Unknown · '+x.reason),node('p','Requires an uncapped, comparable selection and at least '+x.required+' prior UTC '+(x.required===1?'day':'days')+' from the same source and scope.'));
+      else if(days===1)card.append(node('p','One day provides a comparison only. No deviation test.'));
+      else card.append(node('strong',x.flag?'Assessed · Unusual record count':'Assessed · Below deviation threshold',x.flag?'br-notice':''),
+        node('p','Absolute change '+Math.abs(x.delta)+(x.flag?' ≥ ':' < ')+'threshold '+Number(x.threshold.toFixed(3))+'. Threshold = larger of 2 records or 3 × 1.4826 × median absolute deviation ('+x.mad+').'),
+        node('p','Uncertainty is high. This comparison describes the brief, not underlying activity. Collection times and source coverage may vary.'));
+      const details=node('details',undefined,'ins-details');
+      details.append(node('summary','Evidence & daily counts'));
+      for(const h of x.history){
+        const label=(h.report?date(h.report.at):date(h.at).slice(0,10))+' · '+(h.count??h.reason);
+        details.append(h.report?evidence(label+' →',h.report):node('p',label));
+      }
+      card.append(details);group.append(card);content.append(group);
+    }
+    const coverage=node('section',undefined,'br-gaps');
+    coverage.append(node('h3','Selected brief · coverage & gaps'));
+    for(const gap of current.gaps)coverage.append(node('p',gap));
+    coverage.append(evidence('Open selected brief →',current));content.append(coverage,storageNote());
+  }
+  get('showInsights').onclick=()=>insights();
   function archive(){
-    open('Report archive','NordicWatch · v1.6 STAGING');
+    open('Report archive','NordicWatch · v1.7 STAGING');
     const reports=history();
     content.append(node('p','Open a saved snapshot without generating a new report.','br-note'));
     if(!reports.length)content.append(node('p','No briefs saved here. Open Morning Brief or Evening Brief to create one.'));

@@ -94,3 +94,24 @@ Clearing site data removes it. Failed writes or invalid archives use tab memory 
 Print / Save PDF uses the browser print dialog. Treat exported files as independent historical copies.
 The report renderer adds no provider requests. Verify with the Node tests and
 `node tests/staging-brief.browser.cjs <built-staging-directory>` using Playwright and Chromium.
+
+### v1.7 Intelligence & Insights (NW-URS-054)
+
+Choose Insights in Reports or inside a brief. The default reference is the latest saved brief.
+Opening Insights from an archived brief uses that snapshot and only earlier UTC dates still retained.
+The staging view reads the existing 30-brief browser archive. It makes no requests, writes no history
+and does not change scoring, provider limits or alerts. Frequent saves can shorten the available history.
+
+Each group counts distinct selected record keys per brief for the same source, scope and evidence class.
+A cache sample represents a sample, never an aircraft count. Assessed relevance counts selected reports,
+not confirmed events. Compare only the latest matching morning or evening brief on each prior UTC date.
+Missing groups, missing days, capped selections, explicit degradation, uncertain timing and incomplete
+news coverage for relevance groups are gaps. Test data, examples and Unknown rows are excluded.
+A group must exist in the reference brief. Disappearance cannot be inferred.
+
+The previous UTC day gives a descriptive delta only. The 7 and 30 day windows require at least 5 and
+15 comparable dates respectively. For counts x, baseline m = median(x), MAD = median(abs(x − m)).
+Flag when abs(selected − m) ≥ max(2, 3 × 1.4826 × MAD). This exploratory rule has a two-record floor
+for constant series. It has no calibrated confidence level. Sampling time, filtering, local retention
+and partial coverage can affect counts. Evidence links reopen stored source reports without writing.
+Run tests/staging-insights.test.mjs and tests/staging-insights.browser.cjs against the generated build.
