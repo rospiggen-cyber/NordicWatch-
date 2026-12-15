@@ -1,0 +1,246 @@
+/**
+ * NordicWatch — cached ADSB.lol military aircraft proxy, STAGING ONLY.
+ *
+ * Scheduled collector is disabled by default, requires an approved provider
+ * agreement, a separate API key and a dedicated KV binding.
+ * Browser requests NEVER contact upstream or refresh the cache.
+ * Do NOT deploy to production without a separate review and explicit approval.
+ */
+export const SNAPSHOT_KEY = "adsb:nordic-mil:v1:snapshot";
+export const HEALTH_KEY = "adsb:nordic-mil:v1:health";
+export const GATE_KEY = "adsb:nordic-mil:v1:gate";
+const MIN_POLL_MS = 5 * 60_000;
+export const UPSTREAM = "https://api.adsb.lol/v2/mil";
+export const STALE_SECONDS = 600; // 5-minute cron, maximum 10-minute observation age.
+const MAX_BYTES = 6_000_000;
+const FIELDS = ["hex","flight","r","t","desc","ownOp","operator","alt_baro",
+ "alt_geom","gs","track","baro_rate","geom_rate","squawk","category",
+ "dbFlags","nav_qnh","seen","seen_pos","lat","lon"];
+
+const stringField = (v) => typeof v === "string" ? v.replace(/[\u0000-\u001F\u007F]/g, "").slice(0, 160) : null;
+const finiteNumber = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
+const epochSeconds = (nowMs) => Math.floor(nowMs / 1000);
+
+function json(payload, status=200) {
+  return new Response(JSON.stringify(payload), {status, headers:{
+    "content-type":"application/json; charset=utf-8",
+    "cache-control":"no-store",
+    "x-content-type-options":"nosniff",
+    "access-control-allow-origin":"*",
+    "access-control-expose-headers":"Retry-After",
+    ...(payload.retryAfterSeconds ? {"retry-after":String(payload.retryAfterSeconds)} : {})
+  }});
+}
+
+function validPosition(a) {
+  return a && finiteNumber(a.lat) !== null && finiteNumber(a.lon) !== null &&
+    a.lat >= -90 && a.lat <= 90 && a.lon >= -180 && a.lon <= 180;
+}
+function insideNordic(a) {
+  return a.lat >= 54 && a.lat <= 71 && a.lon >= 5 && a.lon <= 32;
+}
+function validSeen(v) {
+  return finiteNumber(v) !== null && v >= 0 && v <= 7200;
+}
+function aircraftSubset(a) {
+  const out = {};
+  for (const k of FIELDS) {
+    if (!(k in a)) continue;
+    const v = a[k];
+    if (typeof v === "string") out[k] = stringField(v);
+    else if (finiteNumber(v) !== null) out[k] = v;
+  }
+  // Only keep observations with an independently usable position age.
+  return out;
+}
+
+export function normalizeSnapshot(data, nowMs=Date.now()) {
+  if (!data || !Array.isArray(data.ac) || data.ac.length > 10000) throw new Error("INVALID_SCHEMA");
+  if (data.mock || data.test || data.demo || data.synthetic || data.error || data.ok===false)
+    throw new Error("INVALID_SOURCE");
+  const sourceMs = data.now >= 1e12 ? data.now : data.now*1000;
+  if (!Number.isFinite(data.now) || sourceMs > nowMs+30000 || nowMs-sourceMs > STALE_SECONDS*1000)
+    throw new Error("INVALID_SOURCE_TIME");
+  if (data.ac.length && !data.ac.some(a=>validPosition(a) && validSeen(a.seen_pos)))
+    throw new Error("NO_VALID_POSITIONS");
+  const filtered = data.ac.filter(a => validPosition(a) && insideNordic(a) && validSeen(a.seen_pos));
+  return {
+    version:1, snapshotAt:new Date(Math.min(sourceMs,nowMs)).toISOString(),
+    sourceTime:finiteNumber(data.now) !== null ? data.now : null,
+    sourceTotal:data.ac.length, ac: filtered.slice(0, 5000).map(aircraftSubset)
+  };
+}
+
+function enabled(env) {
+  return env.ADSB_ENVIRONMENT==="staging" && env.ADSB_AUTH_MODE!=="public-staging" &&
+    env.ADSB_CACHE_ENABLED === "true" &&
+    env.ADSB_PROVIDER_APPROVED === "true" &&
+    typeof env.ADSB_API_KEY === "string" && env.ADSB_API_KEY.length >= 8 &&
+    !!env.ADSB_CACHE;
+}
+
+// A valid Retry-After can be an HTTP date or any nonnegative number of seconds.
+// Never shorten a provider deadline to fit the KV retention period.
+const DAY=86400000;
+export function retryDeadline(value,nowMs) {
+  const raw=value?.trim()||"";
+  const until=/^\d+$/.test(raw)?nowMs+Number(raw)*1000:
+    /GMT$/i.test(raw)?Date.parse(raw):NaN;
+  if(!Number.isFinite(until) || until<nowMs)return nowMs+DAY;
+  return Math.max(nowMs+MIN_POLL_MS,until);
+}
+async function setHealth(env, state, nowMs, extra={}) {
+  if (!env.ADSB_CACHE) return;
+  await env.ADSB_CACHE.put(HEALTH_KEY,
+    JSON.stringify({state, checkedAt:new Date(nowMs).toISOString(), ...extra}),
+    {expirationTtl:86400+Math.ceil(((extra.nextAllowedAt??nowMs)-nowMs)/1000)});
+}
+
+/** Refresh is callable ONLY from scheduled() and tests, never from an HTTP request. */
+export async function refreshSnapshot(env, options={}) {
+  const nowMs = options.nowMs ?? Date.now();
+  if (!enabled(env)) return {status:"DISABLED_OR_UNAUTHORIZED"};
+  const [gate,last]=await Promise.all([GATE_KEY,HEALTH_KEY].map(key=>env.ADSB_CACHE.get(key,"json")));
+  if (gate && !Number.isFinite(gate.nextAllowedAt))throw Error("INVALID_GATE");
+  const until=Math.max(gate?.nextAllowedAt??0,last?.nextAllowedAt??0);
+  if (!Number.isFinite(until))throw Error("INVALID_GATE");
+  if (until>nowMs)return {status:"COOLDOWN",nextAllowedAt:new Date(until).toISOString()};
+  const fetcher = options.fetcher || globalThis.fetch;
+  let nextAllowedAt = nowMs + MIN_POLL_MS;
+  try {
+    let response;
+    try {
+      response = await fetcher(UPSTREAM, {
+        headers: {accept:"application/json", "x-api-key":env.ADSB_API_KEY},
+        redirect:"manual",
+        signal:AbortSignal.timeout(12000)
+      });
+    } catch {
+      await setHealth(env, "FETCH_FAILED", nowMs);
+      return {status:"FETCH_FAILED"};
+    }
+    const retry=response.headers.get("retry-after");
+    if (!response.ok && (retry || response.status===429))
+      nextAllowedAt=retryDeadline(retry,options.nowMs??Date.now());
+    if (response.status===429) {
+      await setHealth(env,"RATE_LIMITED",nowMs,{httpStatus:429,nextAllowedAt});
+      return {status:"RATE_LIMITED",httpStatus:429};
+    }
+    if (response.status >= 300 && response.status < 400) {
+      await setHealth(env, "UNEXPECTED_REDIRECT", nowMs, {httpStatus:response.status,nextAllowedAt});
+      return {status:"UNEXPECTED_REDIRECT",httpStatus:response.status};
+    }
+    if (!response.ok) {
+      await setHealth(env, "UPSTREAM_ERROR", nowMs, {httpStatus:response.status,nextAllowedAt});
+      return {status:"UPSTREAM_ERROR",httpStatus:response.status};
+    }
+    const type = response.headers.get("content-type") || "";
+    if (!/\bapplication\/(?:[\w.-]+\+)?json\b/i.test(type)) {
+      await setHealth(env, "NOT_JSON", nowMs);
+      return {status:"NOT_JSON"};
+    }
+    if (Number(response.headers.get("content-length")||0)>MAX_BYTES) {
+      await setHealth(env, "TOO_LARGE", nowMs);
+      return {status:"TOO_LARGE"};
+    }
+    let text;
+    try {text = await response.text();}
+    catch {await setHealth(env, "READ_FAILED", nowMs); return {status:"READ_FAILED"};}
+    if (text.length > MAX_BYTES) {
+      await setHealth(env, "TOO_LARGE", nowMs);
+      return {status:"TOO_LARGE"};
+    }
+    let snapshot;
+    try {snapshot=normalizeSnapshot(JSON.parse(text), nowMs);}
+    catch {await setHealth(env, "INVALID_PAYLOAD", nowMs);return {status:"INVALID_PAYLOAD"};}
+    await env.ADSB_CACHE.put(SNAPSHOT_KEY, JSON.stringify(snapshot), {expirationTtl:3600});
+    await setHealth(env, "OK", nowMs, {records:snapshot.ac.length, sourceTotal:snapshot.sourceTotal});
+    return {status:"OK",records:snapshot.ac.length};
+  } finally {
+      const expirationTtl=Math.ceil((nextAllowedAt-nowMs)/1000)+86400;
+    await env.ADSB_CACHE.put(GATE_KEY,JSON.stringify({nextAllowedAt}),{expirationTtl});
+  }
+}
+
+function ageSeconds(snapshot, nowMs) {
+  const t=Date.parse(snapshot?.snapshotAt||"");
+  if (!Number.isFinite(t) || t > nowMs + 30000) return null;
+  return Math.max(0, Math.floor((nowMs-t)/1000));
+}
+function agedAirframe(a, age) {
+  const out={...a};
+  if (validSeen(a.seen)) out.seen = a.seen + age;
+  if (validSeen(a.seen_pos)) out.seen_pos = a.seen_pos + age;
+  return out;
+}
+
+async function diagnostics(env,nowMs) {
+  if(!env.ADSB_CACHE)return {health:"NO_BINDING",code:"INTERNAL_STORAGE"};
+  const [last,gate]=await Promise.all([HEALTH_KEY,GATE_KEY].map(key=>env.ADSB_CACHE.get(key,"json")));
+  const health=last?.state||"NO_RUN";
+  const httpStatus=last?.httpStatus;
+  const rateLimited=health==="RATE_LIMITED"||httpStatus===429;
+  const until=Math.max(gate?.nextAllowedAt||0,last?.nextAllowedAt||0);
+  const cooling=until>nowMs && (rateLimited || !last || health!=="OK");
+  const code=rateLimited?"UPSTREAM_RATE_LIMITED":health==="NO_RUN"||health==="OK"?null:"UPSTREAM_ERROR";
+  return {health,checkedAt:last?.checkedAt||null,upstreamStatus:httpStatus??null,
+    code,state:cooling?"COOLDOWN":health,
+    cooldownUntil:cooling?new Date(until).toISOString():null,
+    retryAfterSeconds:cooling?Math.ceil((until-nowMs)/1000):null};
+}
+
+export async function serveCached(request,env,nowMs=Date.now()) {
+  try {return await respond(request,env,nowMs);}
+  catch {return json({status:"UNAVAILABLE",code:"INTERNAL_STORAGE",snapshotAvailable:false},503);}
+}
+
+async function respond(request, env, nowMs) {
+  const url = new URL(request.url);
+  if (request.method === "OPTIONS") return new Response(null, {status:204, headers:{
+    "access-control-allow-origin":"*",
+    "access-control-allow-methods":"GET, OPTIONS",
+    "access-control-allow-headers":"content-type"
+  }});
+  if (request.method !== "GET") return json({status:"METHOD_NOT_ALLOWED"},405);
+  if (url.pathname !== "/" && url.pathname !== "/mil" && url.pathname !== "/health") {
+    return json({status:"NOT_FOUND"},404);
+  }
+  if (url.pathname === "/health") {
+    const details=await diagnostics(env,nowMs);
+    const snapshot = env.ADSB_CACHE ? await env.ADSB_CACHE.get(SNAPSHOT_KEY,"json") : null;
+    const age = ageSeconds(snapshot, nowMs);
+    return json({service:"NordicWatch ADS-B cached staging",
+      configured:enabled(env),authMode:"keyed",...details,
+      snapshotAt:snapshot?.snapshotAt||null,
+      snapshotAgeSeconds:age,
+      snapshotAvailable:enabled(env) && age !== null && age <= STALE_SECONDS && Array.isArray(snapshot.ac),
+      source:"adsb.lol",license:"ODbL-1.0"});
+  }
+  // Fail closed: never serve a snapshot unless access was explicitly approved.
+  if (!enabled(env)) return json({status:"SOURCE_NOT_AUTHORIZED",ac:[]},503);
+  const snapshot = await env.ADSB_CACHE.get(SNAPSHOT_KEY,"json");
+  const age = ageSeconds(snapshot, nowMs);
+  if (age === null) return json({status:"NO_VERIFIED_SNAPSHOT",ac:[],...await diagnostics(env,nowMs)},503);
+  if (age > STALE_SECONDS) return json({status:"STALE_SNAPSHOT",ac:[],
+    snapshotAt:snapshot.snapshotAt,snapshotAgeSeconds:age,...await diagnostics(env,nowMs)},503);
+  if (!Array.isArray(snapshot.ac)) return json({status:"INVALID_CACHE",ac:[]},503);
+  // Aging the positional metadata prevents repeatedly serving stale positions as fresh.
+  const ac=snapshot.ac.map(a=>agedAirframe(a,age))
+    .filter(a=>validSeen(a.seen_pos) && a.seen_pos <= STALE_SECONDS);
+  if(snapshot.ac.length && !ac.length)
+    return json({status:"STALE_POSITIONS",ac:[],...await diagnostics(env,nowMs)},503);
+  return json({
+    ac,now:epochSeconds(nowMs),total:ac.length,
+    source:"adsb.lol",license:"ODbL-1.0",attributionUrl:"https://www.adsb.lol/",
+    snapshotAt:snapshot.snapshotAt,snapshotAgeSeconds:age,
+    observation:"DELAYED_CACHED_PUBLIC_ADSB",live:false
+  });
+}
+
+export default {
+  async fetch(request,env) {return serveCached(request,env);},
+  async scheduled(_controller,env) {
+    try {await refreshSnapshot(env);}
+    catch {throw Error("STAGING_CACHE_STORAGE_FAILURE");}
+  }
+};

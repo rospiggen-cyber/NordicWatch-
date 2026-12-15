@@ -1,0 +1,75 @@
+name: Release verified ADS-B staging cache
+on:
+  push:
+    branches: [feature/adsb-staging-map-panel-20261211]
+    paths: [.github/workflows/release-staging-cache.yml]
+permissions:
+  contents: read
+concurrency: nordicwatch-adsb-cache-staging
+jobs:
+  release:
+    if: github.repository == 'rospiggen-cyber/NordicWatch-'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test tests/adsb-cached-proxy.test.mjs tests/adsb-staging-panel.test.js
+      - name: Publish only staging code with inherited bindings
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID || '87bb63fea0d987f93dfc1fd28880307a' }}
+        run: |
+          node --input-type=module <<'JS'
+          import fs from "node:fs";
+          const endpoint="https://api.cloudflare.com/client/v4/accounts/"+process.env.CLOUDFLARE_ACCOUNT_ID+"/workers/scripts/nordicwatch-adsb-cache-staging";
+          const prior="ca1a23b6-e308-4c3e-b6bf-6cebfffeab35";
+          async function api(path,body) {
+            const headers={Authorization:"Bearer "+process.env.CLOUDFLARE_API_TOKEN};
+            if(body && !(body instanceof FormData)){
+              headers["content-type"]="application/json";
+              body=JSON.stringify(body);
+            }
+            const res=await fetch(endpoint+path,{headers,method:body?"POST":"GET",body,redirect:"error"});
+            const j=await res.json();
+            if(!res.ok||!j.success)throw Error("CF status "+res.status+" codes "+j.errors?.map(e=>Number(e.code)));
+            return j.result;
+          }
+          async function current(){
+            const versions=(await api("/deployments")).deployments[0].versions;
+            if(versions.length!==1||versions[0].percentage!==100)throw Error("Unexpected split deployment");
+            return versions[0].version_id;
+          }
+          const names=["ADSB_CACHE","ADSB_API_KEY","ADSB_PROVIDER_APPROVED","ADSB_CACHE_ENABLED","ADSB_AUTH_MODE","ADSB_ENVIRONMENT"];
+          const signature=rows=>rows.map(b=>[b.name,b.type,b.namespace_id,b.text]).sort().map(JSON.stringify).join();
+          const before=await api("/settings");
+          const binding=name=>before.bindings.find(b=>b.name===name);
+          if(await current()!==prior||before.bindings.length!==names.length||!names.every(binding)||
+             binding("ADSB_ENVIRONMENT").text!=="staging"||binding("ADSB_AUTH_MODE").text==="public-staging"||
+             binding("ADSB_CACHE").type!=="kv_namespace"||binding("ADSB_API_KEY").type!=="secret_text")
+            throw Error("Unexpected staging baseline");
+          const schedule=async()=>JSON.stringify((await api("/schedules")).schedules.map(s=>s.cron));
+          const cron=await schedule();
+          if(cron!==JSON.stringify(["*/5 * * * *"]))throw Error("Schedule changed");
+          const form=new FormData();
+          form.set("metadata",JSON.stringify({
+            main_module:"worker.mjs",compatibility_date:before.compatibility_date,
+            compatibility_flags:before.compatibility_flags||[],
+            bindings:names.map(name=>({name,type:"inherit"}))
+          }));
+          form.set("worker.mjs",new Blob([fs.readFileSync("cloudflare/adsb-cached-proxy.mjs")],{type:"application/javascript+module"}),"worker.mjs");
+          const version=await api("/versions",form);
+          const resource=(await api("/versions/"+version.id)).resources;
+          if(resource.bindings.length!==names.length||resource.bindings.some(b=>binding(b.name)?.type!==b.type)||
+            resource.script_runtime.compatibility_date!==before.compatibility_date||await current()!==prior)
+            throw Error("Unverified version metadata");
+          const deploy=id=>api("/deployments",{strategy:"percentage",versions:[{version_id:id,percentage:100}]});
+          await deploy(version.id);
+          if(await current()!==version.id)throw Error("Unexpected current version");
+          if(signature((await api("/settings")).bindings)!==signature(before.bindings)||await schedule()!==cron){
+            if(await current()===version.id)await deploy(prior);
+            throw Error("Configuration verification failed");
+          }
+          console.log("STAGING_VERIFIED",version.id);
+          JS

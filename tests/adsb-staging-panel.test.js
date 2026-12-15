@@ -235,3 +235,14 @@ test("cache cooldown suppresses requests through Retry-After then allows recover
 test("malformed position cannot turn a nonempty snapshot into verified zero",()=>{
   assert.throws(()=>panel.summarise(payload(undefined,[{lat:null,lon:9}]),classifier),/position/);
 });
+
+test("provider cooldown remains attributed across browser polls",async()=>{
+  const now=Date.now();
+  let calls=0;
+  const read=panel.createReader(async()=>{
+    calls++;
+    return Response.json({code:"UPSTREAM_RATE_LIMITED",cooldownUntil:new Date(now+7200000).toISOString(),ac:[]},{status:503});
+  },()=>now);
+  for(let i=0;i<2;i++)await assert.rejects(read(),/Provider rate limited.*429.*Cooldown/);
+  assert.equal(calls,1);
+});

@@ -26,9 +26,9 @@
   // gateway status cannot establish whether the provider or KV failed.
   class SourceError extends Error {}
   function createReader(request=fetch,now=Date.now){
-    let retryAt=0;
+    let retryAt=0,reason="Cache unavailable";
     return async function read(url){
-      if(now()<retryAt)throw new SourceError("Cooldown until "+new Date(retryAt).toISOString());
+      if(now()<retryAt)throw new SourceError(reason+" · Cooldown until "+new Date(retryAt).toISOString());
       const response=await request(url,{cache:"no-store",signal:AbortSignal.timeout(9000)});
       const body=await response.json().catch(()=>null);
       const code=body?.error?.code??body?.code??body?.error;
@@ -41,12 +41,14 @@
       retryAt=Math.max(0,...candidates.filter(t=>Number.isFinite(+new Date(t))));
       const cooling=retryAt>now();
       if(!response.ok||code||cooling||body?.degraded||body?.ok===false){
-        let reason="Cache unavailable";
+        reason="Cache unavailable";
         if(["KV_ERROR","KV_READ_FAILED","KV_WRITE_FAILED","KV_QUOTA_EXCEEDED","INTERNAL_STORAGE"].includes(code))
           reason="Internal storage error";
-        else if(["UPSTREAM_ERROR","UPSTREAM_TIMEOUT","UPSTREAM_HTTP_ERROR","UPSTREAM_RATE_LIMITED"].includes(code))
+        else if(code==="UPSTREAM_RATE_LIMITED")reason="Provider rate limited (429)";
+        else if(["UPSTREAM_ERROR","UPSTREAM_TIMEOUT","UPSTREAM_HTTP_ERROR"].includes(code))
           reason="Upstream error";
         else if(response.status===429)reason="Rate limited";
+        else if(["STALE_POSITIONS","STALE_SNAPSHOT"].includes(body?.status))reason="Cached observation expired";
         throw new SourceError(reason+" (HTTP "+response.status+")"+(cooling?" · Cooldown until "+new Date(retryAt).toISOString():""));
       }
       if(!body||body.test===true||body.demo===true||body.mock===true||body.synthetic===true||
