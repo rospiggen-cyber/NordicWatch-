@@ -22,15 +22,18 @@ for(const file of files){
     const original=data.toString();
     if(original.split(flag).length!==3)throw Error('Review staging mode gates');
     data=original.replaceAll(flag,'true')
-      .replace('v1.2 · ADS-B STAGING";','v1.2 · ADS-B STAGING · '+commit.slice(0,7)+'";')
-      .replace('ADS-B STAGING · CACHED 5-MIN SNAPSHOTS · PARTIAL SENSOR COVERAGE','STAGING · '+commit.slice(0,7)+' · TEST DATA & CACHED ADS-B · PARTIAL COVERAGE');
+      .replaceAll('v1.2 · ADS-B STAGING','v1.5 STAGING · '+commit.slice(0,7))
+      .replaceAll('NORDIC OSINT SITUATIONAL AWARENESS · v1.5 STAGING','v1.5 STAGING')
+      .replace('NORDIC OSINT SITUATIONAL AWARENESS · v1.2','v1.5 STAGING · '+commit.slice(0,7))
+      .replace('<title>NordicWatch v1.2</title>','<title>NordicWatch v1.5 STAGING</title>')
+      .replace('ADS-B STAGING · CACHED 5-MIN SNAPSHOTS · PARTIAL SENSOR COVERAGE','TEST DATA & CACHED ADS-B · PARTIAL COVERAGE');
     const card='<div class="card" id="adsbStagingCard"';
     data=inject(data,card,readFileSync('tools/staging-health.html','utf8')+card);
     const script='<script src="adsb-staging-panel.js"></script>';
     data=inject(data,script,script+'<script src="staging-health.js"></script>');
     data=inject(data,'NordicWatchADSBStagingPanel?.createReader()',
       'NordicWatchADSBStagingPanel?.createReader(window.NWHealth?.tracked)');
-    data=inject(data,'</head>',readFileSync('tools/map-layout.html','utf8')+'</head>');
+    data=inject(data,'</head>',readFileSync('tools/map-layout.html','utf8')+readFileSync('tools/staging-style.html','utf8')+'</head>');
     data=inject(data,'</body>',readFileSync('tools/map-controls.html','utf8')+
       '<script src="staging-map.js"></script></body>');
     if(!data.includes(commit.slice(0,7)))throw Error('Missing build marker');
@@ -40,7 +43,7 @@ for(const file of files){
   }
   // Retire cached staging pages containing the withdrawn test report.
   if(file==='sw.js'){
-    data=data.toString().replace('const CACHE="nordicwatch-', 'const CACHE="nordicwatch-staging-trace1-')
+    data=data.toString().replace('const CACHE="nordicwatch-', 'const CACHE="nordicwatch-staging-visual1-')
       .replace('APP_SHELL.push(', 'APP_SHELL.push("./staging-trace.js","./staging-health.js","./staging-map.js",');
   }
   if(file==='manifest.webmanifest'){

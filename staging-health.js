@@ -58,7 +58,13 @@
     return {...d,label:'No current snapshot'};
   }
 
-  if(typeof module==='object'&&module.exports){module.exports={inspect,quota};return;}
+  function countdown(deadline,now){
+    const seconds=Math.ceil((time(deadline)-now)/1000);
+    if(!(seconds>0))return '';
+    return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60]
+      .map(n=>String(n).padStart(2,'0')).join(':');
+  }
+  if(typeof module==='object'&&module.exports){module.exports={inspect,quota,countdown};return;}
   const root=document.getElementById('nwHealth');
   if(!root)return;
   const get=id=>root.querySelector('#'+id);
@@ -74,6 +80,12 @@
   function rows(id,values){
     get(id).replaceChildren(...values.flatMap(([k,v])=>[node('dt',k),node('dd',v??'Unknown')]));
   }
+  let deadline;
+  function tick(now){
+    const wait=countdown(deadline,now);
+    get('nwWait').hidden=!wait;
+    get('nwCountdown').textContent=wait;
+  }
   function render(){
     const now=Date.now();
     const d=last?inspect(last.body,last.status,last.health,now):{label:'Awaiting cache',tone:'neutral'};
@@ -82,6 +94,8 @@
       log('Time check · '+d.label);
       last.label=d.label;
     }
+    deadline=d.deadline&&last.body.cooldownUntil;
+    tick(now);
     const badge=get('nwState');
     badge.textContent=d.label;badge.dataset.tone=d.tone;
     get('nwHint').textContent=last?'ADS-B · '+(d.deadline&&time(last.body.cooldownUntil)>now?'Retry no earlier than '+d.deadline:
@@ -168,6 +182,12 @@
   });
   window.NWHealth={tracked};
   render();
+  // Refresh only the visible clock between normal health renders. Never poll a feed here.
+  setInterval(()=>{
+    if(document.hidden||get('nwWait').hidden)return;
+    const now=Date.now();
+    if(time(deadline)<=now)render();else tick(now);
+  },1000);
   setInterval(()=>{if(!document.hidden)render();},10000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});
 })();

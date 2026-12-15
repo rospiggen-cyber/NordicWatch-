@@ -87,6 +87,68 @@
   document.body.classList.add('nw-layout');
   focusMode(false);layout();mobile.addEventListener('change',layout);
   new ResizeObserver(()=>map.invalidateSize({animate:false})).observe(wrap);
+  // Theme changes affect the base tiles alone. Semantic overlays keep their palette.
+  const icon=path=>{
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    const line=document.createElementNS(svg.namespaceURI,'path');
+    svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+    line.setAttribute('d',path);svg.append(line);return svg;
+  };
+  const themeKey='nw.staging.basemap';
+  const theme=button('',()=>setTheme(!document.body.classList.contains('nw-dark'),true));
+  theme.id='mapTheme';
+  theme.setAttribute('aria-label','Dark basemap');
+  tools.append(theme);
+  function setTheme(dark,save){
+    document.body.classList.toggle('nw-dark',dark);
+    theme.title=dark?'Switch to light basemap':'Switch to dark basemap';
+    theme.setAttribute('aria-pressed',String(dark));
+    theme.replaceChildren(icon(dark?
+      'M17 12a5 5 0 1 1-10 0a5 5 0 1 1 10 0 M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5':
+      'M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z'));
+    if(save)NordicWatchStorage.setItem(themeKey,dark?'dark':'light');
+  }
+  setTheme(NordicWatchStorage.getItem(themeKey)!=='light',false);
+  const icons={
+    morningBrief:'M2 17h20M6 17a6 6 0 1 1 12 0M12 3v4M3 8l2 2M21 8l-2 2M6 21h12',
+    eveningBrief:'M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z',
+    intelligenceHistory:'M3 10a9 9 0 1 1 1 7M3 4v6h6M12 7v5l4 2',
+    regionalDeltaButton:'M2 19h20M5 15v-4m7 4V4m7 11V8',
+    changed:'M3 12h5l3-8 4 16 3-8h3'
+  };
+  for(const [id,path] of Object.entries(icons))byId(id).prepend(icon(path));
+  for(const a of actions.querySelectorAll('a')){
+    a.textContent=a.textContent.replace('↗','').trim();
+    a.append(icon('M5 19 19 5M6 5h13v13'));
+  }
+  document.querySelector('#layersPanel .layers-head b').prepend(icon('M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5'));
+  document.querySelector('#nwHealth summary b').prepend(icon(icons.changed));
+  function fold(id,label,items){
+    const details=document.createElement('details'),summary=document.createElement('summary');
+    details.id=id;summary.textContent=label;
+    items[0].before(details);details.append(summary,...items);
+  }
+  const snapshot=byId('adsbStagingCard');
+  const count=snapshot.querySelector('[data-adsb-stage-count]');
+  const checkCount=()=>snapshot.toggleAttribute('data-empty',count.textContent.trim()==='—');
+  checkCount();
+  new MutationObserver(checkCount).observe(count,{childList:true});
+  // Move the existing nodes so refreshes still update details while collapsed.
+  fold('snapshotNotes','Coverage, history & quota',[...snapshot.querySelectorAll('.meta:not([data-adsb-stage-status]):not([data-adsb-stage-roles])')]);
+  // Keep the successful snapshot time visible even with the long notes folded.
+  const snapshotTime=snapshot.querySelector('[data-adsb-stage-time]');
+  const notes=byId('snapshotNotes');
+  function placeTime(){
+    if(snapshot.hasAttribute('data-empty'))notes.querySelector('summary').after(snapshotTime);
+    else notes.before(snapshotTime);
+  }
+  placeTime();
+  new MutationObserver(placeTime).observe(snapshot,{attributes:true,attributeFilter:['data-empty']});
+  const body=byId('layersBody');
+  fold('layerTools','Source status, imports & alerts',[...body.querySelectorAll(':scope > .status,:scope > .maritime-tools,:scope > .alertctl,:scope > .event-pref')]);
+  // The legacy aircraft colour key conflicts with the staging semantic colours.
+  body.querySelector(':scope > .legend').hidden=true;
+  if(!mobile.matches&&innerWidth<1180)window.NordicWatchLayers.close({restoreFocus:false});
   const legend=byId('semanticLegend').cloneNode(true);
   legend.removeAttribute('id');legend.hidden=false;byId('legendPane').prepend(legend);
   function openView(isLegend){

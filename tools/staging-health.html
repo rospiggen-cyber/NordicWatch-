@@ -22,7 +22,7 @@
 #nwMeter{width:100%;height:13px;margin:0 0 7px}
 </style>
 <details class="card" id="nwHealth">
-  <summary><span><b>Source Health</b><em id="nwState">Starting</em></span><small id="nwHint">Staging diagnostics</small></summary>
+  <summary><span><b>Source Health</b><em id="nwState">Starting</em></span><span id="nwWait" hidden><span>Cooldown remaining</span><time id="nwCountdown" role="timer"></time></span><small id="nwHint">Staging diagnostics</small></summary>
   <section><h3>ADS-B · cache &amp; provider</h3><dl id="nwCache"></dl>
     <button id="nwCheck" type="button">Check cache health</button>
     <small>Reads staging only. No provider request. A retry deadline does not confirm recovery.</small>

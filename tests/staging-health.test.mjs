@@ -59,3 +59,10 @@ test('KV estimates match actual staging handler operations without any provider 
     assert.equal(d.reads,reads);
   }
 });
+
+test('visual cooldown rounds up to the deadline and never assumes a reset',()=>{
+  assert.equal(health.countdown(iso(1),now),'00:00:01');
+  assert.equal(health.countdown(iso(3661000),now),'01:01:01');
+  assert.equal(health.countdown(iso(86400000),now),'24:00:00');
+  for(const until of [null,undefined,'invalid',iso(-1),iso(0)])assert.equal(health.countdown(until,now),'');
+});

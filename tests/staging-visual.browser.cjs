@@ -1,0 +1,74 @@
+// Pass the freshly generated staging directory. All network traffic is intercepted.
+const {chromium,devices}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const dir=path.resolve(process.argv[2]);
+const origin='https://staging.invalid';
+const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Security-Policy: (.+)/)[1];
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+ try{
+  for(const mobile of [false,true]){
+   const page=await browser.newPage({...(mobile?devices['Pixel 7']:{viewport:{width:1440,height:1000}}),serviceWorkers:'block'});
+   page.setDefaultTimeout(6000);
+   const errors=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.route('**/*',route=>{
+     const u=new URL(route.request().url());
+     if(u.origin==='https://nordicwatch-adsb-cache-staging.rospiggen.workers.dev'&&u.pathname==='/mil'){
+       reads++;
+       return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},json:{
+         status:'NO_VERIFIED_SNAPSHOT',code:'UPSTREAM_RATE_LIMITED',upstreamStatus:429,
+         cooldownUntil:new Date(Date.now()+3600000).toISOString()
+       }});
+     }
+     if(u.origin!==origin)return route.abort();
+     const file=path.join(dir,u.pathname==='/'?'index.html':u.pathname);
+     if(!file.startsWith(dir+path.sep)||!fs.existsSync(file))return route.abort();
+     return route.fulfill({path:file,headers:{'content-security-policy':csp}});
+   });
+   let reads=0;
+   await page.goto(origin+'/');
+   await page.waitForFunction(()=>document.querySelector('#nwCountdown')?.textContent);
+   const click=selector=>mobile?page.tap(selector):page.click(selector);
+   const clock=await page.textContent('#nwCountdown');
+   await page.waitForFunction(before=>document.querySelector('#nwCountdown').textContent!==before,clock);
+   assert.equal(reads,1);
+   assert.match(await page.title(),/v1\.5 STAGING/);
+   assert.match(await page.innerText('#brandVersion'),/v1\.5 STAGING · [a-f0-9]{7}/);
+   if(mobile)await click('#mobileIntel');
+   assert(await page.isVisible('#nwWait'));
+   assert(await page.isVisible('#adsbStagingCard .nw-trace'));
+   await click('#snapshotNotes summary');
+   assert(await page.isVisible('[data-adsb-stage-time]'));
+   if(mobile)await click('#mobileIntelClose');
+   const theme=()=>page.evaluate(()=>[
+     getComputedStyle(document.querySelector('.leaflet-tile-pane')).filter,
+     getComputedStyle(document.querySelector('.leaflet-overlay-pane')).filter
+   ]);
+   assert.match((await theme())[0],/invert/);
+   assert.equal((await theme())[1],'none');
+   await click('#mapTheme');assert.deepEqual(await theme(),['none','none']);
+   await page.reload();
+   await page.waitForFunction(()=>document.querySelector('#mapTheme'));
+   assert.deepEqual(await theme(),['none','none']);
+   await click('#mapTheme');
+   for(const width of mobile?[320,390,412,768,850]:[851,1024,1180,1280,1440,1920]){
+     await page.setViewportSize({width,height:800});
+     if(mobile)await click('#showReports');
+     const bad=await page.evaluate(()=>[...document.querySelectorAll('#reportActions>*,#activityDetails,#mapTheme,#brandVersion')].filter(el=>{
+       const rect=el.getBoundingClientRect();
+       return !rect.width||rect.left<0||rect.right>innerWidth+0.5||el.scrollWidth>el.clientWidth+1;
+     }).map(el=>el.id||el.textContent));
+     assert.deepEqual(bad,[],String(width)+' px: '+bad.join(', '));
+     if(mobile)await click('#showReports');
+   }
+   await page.evaluate(()=>{const original=Date.now();Date.now=()=>original+3605000;document.dispatchEvent(new Event('visibilitychange'));});
+   assert.equal(await page.isVisible('#nwWait'),false);
+   assert.equal(await page.textContent('#nwState'),'Last result 429');
+   assert.deepEqual(errors,[]);
+   console.log(mobile?'Mobile layout passed':'Desktop layout passed');
+   await page.close();
+  }
+ }finally{await browser.close();}
+})();

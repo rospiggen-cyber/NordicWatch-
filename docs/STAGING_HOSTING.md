@@ -71,3 +71,11 @@ Open Data quality below Source Health for the key. Expand the status on supporte
 Uncertainty describes evidence limitations. High marks incomplete timing, missing provenance or stale measurements. Elevated indicates indirect interpretation. An explicit source level is identified as such. Otherwise the panel shows unknown or not quantified. These qualitative labels have no statistical calibration. Source URLs are represented by HTTPS hosts without paths, parameters or credentials. Existing source links remain separate.
 
 The staging-only build adapters fail on changed integration anchors. Recheck them when editing a legacy renderer. Views are evaluated when rendered. A saved report, screenshot or already open popup is not a continuous freshness check. Existing scores, alerts and data collection are unchanged. Run tests/staging-trace.test.mjs using Node and tests/staging-trace.browser.cjs with the generated output directory using Chromium. Browser tests use isolated fixtures.
+
+## Staging appearance v1.5 (NW-URS-052)
+
+The v1.5 STAGING badge and seven-character build ID identify the staging UI. The release version of the ordinary site is unchanged. The sun/moon button switches the existing OpenStreetMap background between dark (default) and original colours. The preference is saved locally as nw.staging.basemap when browser storage is available. The filter excludes map overlays, labels drawn by NordicWatch, attribution and controls. No extra tile provider, tracking or API key is involved.
+
+Expand **Coverage, history & quota** for detailed snapshot diagnostics. Source status, imports and alerts are grouped at the bottom of Layers. The Source Health timer uses the stored cooldown deadline and device clock. It does not make requests, change scheduling, or verify recovery when it expires. The UTC deadline remains visible while counting down.
+
+Verify the generated directory with CHROMIUM_PATH=/usr/bin/chromium node tests/staging-visual.browser.cjs OUTPUT_DIR. This test simulates cooldown and checks desktop and mobile controls, persistence, map layer separation and responsive menu bounds. Review tile contrast separately on the target display.
