@@ -18,7 +18,6 @@ event-engine.js
 event-state-ui.js
 event-state.js
 external-report-core.mjs
-fintraffic-ais.js
 germany-infrastructure.js
 germany-ui.js
 icon-192.png
@@ -47,6 +46,7 @@ situation-ui.js
 situational-engine.js
 source-coverage-engine.js
 special-mission-analysis.js
+staging-ais.js
 staging-brief.js
 staging-dashboard.js
 staging-geographic.js

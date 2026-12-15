@@ -1,0 +1,63 @@
+// Fixed fixtures only, or an explicitly supplied local snapshot for manual validation.
+const {chromium,devices}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const dir=path.resolve(process.argv[2]);
+const origin='https://staging.invalid';
+const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Security-Policy: (.+)/)[1];
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+ try{
+  for(const mobile of [false,true]){
+   const page=await browser.newPage({...(mobile?devices['Pixel 7']:{viewport:{width:1440,height:1000}}),serviceWorkers:'block'});
+   page.setDefaultTimeout(10000);
+   const errors=[],other=[];
+   const now=Date.now();
+   const rows=['Cargo','Passenger','Tanker','Fishing'].map((type,i)=>({type,at:now-60000,lat:60,lon:22+i}));
+   const sample=process.env.AIS_FILE?JSON.parse(fs.readFileSync(process.env.AIS_FILE)): {at:now,received:10,eligible:4,rows};
+   const data={stage:'ais-staging',status:'AVAILABLE',source:'Fintraffic / Digitraffic',license:'CC BY 4.0',
+     checked:now,http:200,day:Math.floor(now/86400000),attempts:2,limited:0,sample,history:[{at:sample.at,count:sample.rows.length}]};
+   let reads=0;
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.route('**/*',route=>{
+     const u=new URL(route.request().url());
+     if(u.href==='https://nordicwatch-ais-staging.rospiggen.workers.dev/ais'){
+       reads++;return route.fulfill({headers:{'access-control-allow-origin':origin},json:data});
+     }
+     if(u.origin!==origin){
+       if(!['tile.openstreetmap.org','nordicwatch-adsb-cache-staging.rospiggen.workers.dev'].includes(u.hostname))other.push(u.hostname);
+       return route.abort();
+     }
+     const file=path.join(dir,u.pathname==='/'?'index.html':u.pathname);
+     if(!file.startsWith(dir+path.sep)||!fs.existsSync(file))return route.abort();
+     return route.fulfill({path:file,headers:{'content-security-policy':csp}});
+   });
+   await page.goto(origin+'/');
+   if(mobile)await page.tap('#mobileIntel');
+   await page.waitForFunction(()=>document.querySelector('#civilState').textContent!=='Waiting');
+   const total=Number(await page.textContent('#civilCount'));
+   assert(total>0&&total<=300);
+   assert.equal(await page.locator('.civil-ais-point').count(),total);
+   assert.equal(await page.evaluate(()=>maritimeRecords.filter(isFintraffic).length),0);
+   assert.match(await page.textContent('#nwSources'),/Cached · partial/);
+   await page.click('#civilAIS summary');
+   if(process.env.AIS_SCREEN)await page.screenshot({path:process.env.AIS_SCREEN+mobile+'.png'});
+   assert.match(await page.innerText('#civilMetrics'),/288 calls/);
+   const cargo=Number(await page.textContent('#civilTypes button:first-child b'));
+   await page.click('#civilTypes button:first-child');
+   assert.equal(await page.locator('.civil-ais-point').count(),total-cargo);
+   await page.click('#civilTypes button:first-child');
+   await page.click('#civilZoom');
+   await page.evaluate(()=>{renderMaritimeSignals();window.NWAIS.refresh();});
+   assert.equal(await page.locator('.civil-ais-point').count(),total);
+   assert.equal(reads,1);
+   await page.evaluate(()=>{const t=Date.now();Date.now=()=>t+2000000;document.dispatchEvent(new Event('visibilitychange'));});
+   await page.waitForFunction(()=>document.querySelector('#civilState').textContent==='Stale cache');
+   assert.equal(await page.locator('.civil-ais-point').count(),0);
+   assert.equal(await page.textContent('#civilCount'),'—');
+   assert.deepEqual(errors,[]);assert.deepEqual(other,[]);
+   console.log(mobile?'Pixel 7 AIS passed':'Desktop AIS passed',total);
+   await page.close();
+  }
+ }finally{await browser.close();}
+})();

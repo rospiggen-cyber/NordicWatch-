@@ -26,7 +26,7 @@ export function addTrace(file,text){
     if(start<0||end<=start)throw Error('Review staging brief integration');
     text=text.slice(0,start)+`  NWBrief.present(brief,{
       build:document.getElementById('brandVersion').textContent,
-      sample:NWTrace.latestSample(),aisChecked:!!fintrafficCoverage&&!fintrafficError,
+      sample:NWTrace.latestSample(),aisChecked:!!window.NWAIS?.available(),
       maritime:maritimeRecords,events:activeEvents
     });
     NordicWatchStorage.setItem('NORDICWATCH_BRIEF_V2',JSON.stringify(brief.snapshot));
@@ -55,7 +55,21 @@ export function addTrace(file,text){
   before('rawAircraft=aircraft.filter(nordic);','NWTrace.capture(j);NWTrace.snapshot(j);');
   before('adsbStagingPanel?.failure(lastErr);','NWTrace.snapshot(null);');
   before('G.events.clearLayers();activeEvents=','NWTrace.rememberExamples(allEvents);');
-  before('fintrafficCoverage=adapter.lastCoverage;','NWTrace.registerAIS(result.accepted);');
+  // Keep the staging pilot isolated from the legacy gateway, imports and alerts.
+  edit('<script src="fintraffic-ais.js?v=2"></script>','');
+  const start=text.indexOf('async function syncFintraffic(){');
+  const end=text.indexOf('function quarantineImport(',start);
+  if(start<0||end<=start)throw Error('Review staging AIS binding');
+  text=text.slice(0,start)+text.slice(end);
+  edit('const FT=window.NordicWatchFintraffic;\nif(!FT)throw new Error("NordicWatch Fintraffic adapter unavailable");','');
+  edit('document.getElementById("syncFintrafficBtn").onclick=syncFintraffic;','');
+  edit('G.vessels.clearLayers();','G.vessels.clearLayers();window.NWAIS?.attach();');
+  edit('!isFintraffic(r)||Date.now()-r.timestamp<6*3600000','!isFintraffic(r)');
+  edit('function mergeMaritime(records){','function mergeMaritime(records){records=records.filter(r=>!isFintraffic(r));');
+  edit('document.getElementById("aisUpdated").textContent=fintrafficError||','if(!window.NWAIS)document.getElementById("aisUpdated").textContent=fintrafficError||');
+  edit('Sync Fintraffic AIS','Refresh AIS cache view');
+  edit('mixed / pilot','imports + civil AIS');
+  edit('maritimeRecords.length+" validated records"','maritimeRecords.length+" local records"');
   edit('.bindPopup(p).addTo(G[g])','.bindPopup(p+NWTrace.html(g==="gps"?"demo":"context",{})).addTo(G[g])');
   edit(').addTo(G.infra));','+NWTrace.html("context",{})).addTo(G.infra));',4);
   for(const [group,kind,obj,count] of [

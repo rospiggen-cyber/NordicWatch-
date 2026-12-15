@@ -30,6 +30,7 @@ jobs:
           mkdir "$RUNNER_TEMP/cli"
           cp tools/staging-cli/package*.json "$RUNNER_TEMP/cli/"
           npm ci --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/cli"
+          NODE_PATH="$RUNNER_TEMP/cli/node_modules" node tests/ais-runtime.cjs
       - name: Publish isolated AIS staging service
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -32,6 +32,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
       checks++;
       return route.fulfill({headers,status:503,json:{code:'INTERNAL_STORAGE',message:'private-fixture'}});
     }
+    if(u.href==='https://nordicwatch-ais-staging.rospiggen.workers.dev/ais')return route.abort();
     if(u.hostname!=='tile.openstreetmap.org')unexpected.push(u.hostname);
     return route.abort();
    });

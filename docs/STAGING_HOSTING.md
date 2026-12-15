@@ -185,3 +185,40 @@ The staging-offline suite runs a loopback server and a real service worker. Othe
 sources. This verifies error handling without measuring actual provider quota or account KV usage.
 Residual work includes inline style removal where supported, physical-device and non-Chromium
 coverage, regular lockfile updates and review of the deprecated transitive node-domexception package.
+
+### v2.1 Maritime Dashboard (NW-URS-058, staging only)
+
+Open the Maritime Dashboard in the sidebar (Intel on mobile). Filter Cargo, Tanker, Passenger
+and Fishing by reported AIS codes, then choose View map. The map shows selected rounded positions
+only. A type is a self-reported category, not proof of identity, civilian status, intent or a verified
+journey. The AIS layer does not enter scoring, imports, trails or alerts. It is not for navigation.
+Zero within a selected sample cannot establish inactivity. An unavailable sample is shown as a dash.
+
+© [Fintraffic / Digitraffic](https://www.digitraffic.fi/en/marine-traffic/),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). NordicWatch filters, deduplicates,
+rounds and summarizes these data. Provided as is. See [attribution terms](https://www.digitraffic.fi/en/terms-of-service)
+and [request guidance](https://www.digitraffic.fi/en/support/instructions/).
+The published V1 limit without the identifying header was 60 requests/minute per IP at review.
+The collector sends Digitraffic-User without personal information. No higher allowance is assumed.
+
+- Only the new nordicwatch-ais-staging service runs this collector. It uses one SQLite-backed
+  Durable Object, its own ten-minute cron and no KV binding. A first read on an uninitialized
+  service schedules a one-time bootstrap. Later reads never trigger provider requests.
+  Only /ais is permitted by the staging page. /health exposes diagnostics without positions.
+  The public cache carries no vessel identifiers, names, routes, destinations or speed.
+- Each cycle reads at most two fixed HTTPS endpoints sequentially, locations then vessels.
+  Reserve attempts before I/O, up to 288 per UTC day. This is a local ceiling, not the provider
+  balance. 429 pauses for at least one hour. Honor longer Retry-After deadlines. Other failures
+  use increasing delays. Attempts include reserved requests even if the network call never starts.
+- Select the newest position per eligible identifier from 58.5–61.5°N, 19–31°E, within 30 minutes,
+  matched to type metadata no older than seven days. Include codes 30 and 60–89 only. Keep at most
+  300 positions at 0.01° resolution in the latest sample. Hide points after 20 minutes of sample
+  age, after 30 minutes of position age, or on an unsuccessful cache result. History stores up to
+  36 aggregate samples. The panel displays the last six within six hours, including cap indicators.
+- Browsers read only the staging cache, normally every ten minutes in a visible tab. The manual
+  button shares a one-minute local gate. Browser refreshes cost staging reads but cannot clear
+  the provider cooldown. An upstream error, a storage error and a browser read failure differ.
+- Regression checks include tests/ais-staging.test.mjs, tests/staging-ais.test.mjs and
+  tests/staging-ais.browser.cjs. Run tests/ais-runtime.cjs with NODE_PATH pointing to the locked
+  staging CLI node_modules to exercise actual workerd and SQLite with intercepted provider calls.
+  Use manual redirect handling in workerd. Reject non-success status without following redirects.

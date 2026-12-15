@@ -2,7 +2,7 @@
 const origin='https://nordicwatch-staging-51.rospiggen.workers.dev';
 const base='https://meri.digitraffic.fi/api/ais/v1/';
 const interval=600000,day=86400000;
-export const MAX=300;
+const MAX=300;
 function category(n){
   if(!Number.isInteger(n))return;
   if(n===30)return 'Fishing';

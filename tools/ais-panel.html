@@ -1,0 +1,41 @@
+<style>
+#civilAIS{border-left:3px solid #65dfc2;line-height:1.45;overflow-wrap:anywhere;font-size:13px}
+#civilAIS .ais-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#civilAIS h2{margin:4px 0;font-size:19px}
+#civilAIS small,#civilAIS p{color:#b4cbe0;font-size:12px;margin:6px 0}
+#civilAIS .ais-kicker{color:#80e7d4;text-transform:uppercase;letter-spacing:1.4px;font-size:11px;font-weight:650}
+#civilAIS #civilState{border:1px solid currentColor;color:#ffcf74;padding:3px 8px;border-radius:20px;font-size:12px}
+#civilAIS #civilState[data-ready=true]{color:#79e5ba}
+#civilCount{font-size:30px;font-weight:700;line-height:1.25;color:#effaff;margin-right:6px}
+#civilAIS button{color:#bdeffb;font-size:13px;padding:7px;min-height:44px;background:#10293e;border:1px solid #355875;border-radius:10px;cursor:pointer}
+#civilAIS button:disabled{opacity:.55;cursor:default}
+#civilTypes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:10px 0}
+#civilTypes button{display:flex;justify-content:space-between;align-items:center;gap:5px}
+#civilTypes button:before{content:'';border-radius:50%;background:var(--ship);height:9px;width:9px}
+#civilTypes button[aria-pressed=false]{opacity:.64;text-decoration:line-through}
+#civilTypes button b{margin-left:auto}
+#civilAIS summary{color:#92e9ff;font-weight:600;cursor:pointer;padding:9px 0}
+#civilAIS details{border-top:1px solid #324c65}
+#civilAIS a{color:#9ce7ff}
+#civilAIS dl{display:grid;grid-template-columns:1fr 1.15fr;gap:6px;font-size:12px}
+#civilAIS dd{margin:0;text-align:right}
+#civilHistory{display:flex;gap:5px;align-items:flex-end;text-align:center;font-size:11px}
+#civilHistory>div{flex:1}
+#civilHistory span{display:block;background:#57c7ba;border-radius:3px;margin:4px 0;min-height:2px}
+</style>
+<section class="card" id="civilAIS" aria-label="Maritime Dashboard">
+ <div class="ais-kicker">Gulf of Finland · AIS pilot</div>
+ <div class="ais-top"><h2>Maritime Dashboard</h2><strong id="civilState" role="status">Waiting</strong></div>
+ <div class="ais-top"><div><span id="civilCount">—</span>selected positions</div><button id="civilZoom" type="button" disabled>View map</button></div>
+ <p id="civilTime">Awaiting staging cache</p>
+ <div id="civilTypes"></div>
+ <p id="civilScope"></p>
+ <p id="civilCredit">© Fintraffic / <a href="https://www.digitraffic.fi/en/marine-traffic/" target="_blank" rel="noopener noreferrer">Digitraffic</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · filtered &amp; rounded</p>
+ <details><summary>History, coverage &amp; quota</summary>
+   <div id="civilHistory"></div>
+   <p id="civilCaption"></p>
+   <dl id="civilMetrics"></dl>
+   <p>One recent transmission per vessel ID. Selected AIS type codes only. No independent identity or position verification. Reception and type data may be incomplete. Missing data cannot establish inactivity.</p>
+   <p>Deduplicated and rounded to 0.01°. Provided as is, unsuitable for navigation.</p>
+ </details>
+</section>

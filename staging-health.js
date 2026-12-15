@@ -176,8 +176,9 @@
       record(data,r?.status,true,start);
     }
   };
-  const names=new Map([['api.gdeltproject.org','GDELT'],...['event-feed','infra-watch','maritime'].map((x,i)=>
-    ['nordicwatch-'+x+'.rospiggen.workers.dev',['Event feed','Infrastructure','Fintraffic'][i]])]);
+  const names=new Map([['api.gdeltproject.org','GDELT'],...['event-feed','infra-watch'].map((x,i)=>
+    ['nordicwatch-'+x+'.rospiggen.workers.dev',['Event feed','Infrastructure'][i]])]);
+  names.set('nordicwatch-ais-staging.rospiggen.workers.dev','Fintraffic');
   document.addEventListener('securitypolicyviolation',e=>{
     if(e.effectiveDirective!=='connect-src'||e.disposition!=='enforce')return;
     let key;
@@ -186,7 +187,10 @@
       sources.set(key,'Blocked by staging');log(key+' · staging policy');render();
     }
   });
-  window.NWHealth={tracked,snapshot};
+  window.NWHealth={tracked,snapshot,ais(label){
+    if(label===sources.get('Fintraffic'))return;
+    sources.set('Fintraffic',label);log('Fintraffic · '+label);render();
+  }};
   render();
   // Refresh only the visible clock between normal health renders. Never poll a feed here.
   setInterval(()=>{

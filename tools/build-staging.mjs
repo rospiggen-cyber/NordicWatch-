@@ -28,24 +28,24 @@ for(const file of files){
     const original=data.toString().replace('content="strict-origin-when-cross-origin"','content="strict-origin"');
     if(original.split(flag).length!==3)throw Error('Review staging mode gates');
     data=original.replaceAll(flag,'true')
-      .replaceAll('v1.2 · ADS-B STAGING','v2.0 STAGING · '+commit.slice(0,7))
-      .replaceAll('NORDIC OSINT SITUATIONAL AWARENESS · v2.0 STAGING','v2.0 STAGING')
-      .replace('NORDIC OSINT SITUATIONAL AWARENESS · v1.2','v2.0 STAGING · '+commit.slice(0,7))
-      .replace('<title>NordicWatch v1.2</title>','<title>NordicWatch v2.0 STAGING</title>')
+      .replaceAll('v1.2 · ADS-B STAGING','v2.1 STAGING · '+commit.slice(0,7))
+      .replaceAll('NORDIC OSINT SITUATIONAL AWARENESS · v2.1 STAGING','v2.1 STAGING')
+      .replace('NORDIC OSINT SITUATIONAL AWARENESS · v1.2','v2.1 STAGING · '+commit.slice(0,7))
+      .replace('<title>NordicWatch v1.2</title>','<title>NordicWatch v2.1 STAGING</title>')
       .replace('ADS-B STAGING · CACHED 5-MIN SNAPSHOTS · PARTIAL SENSOR COVERAGE','TEST DATA & CACHED ADS-B · PARTIAL COVERAGE');
     data=inject(data,'<button id="morningBrief">','<button id="showDashboard" type="button">Dashboard</button><button id="morningBrief">');
     const archive='<button id="showInsights" type="button">Insights</button><button id="reportArchive" type="button">Archive</button>';
     data=inject(data,'<button id="intelligenceHistory">',archive+'<button id="intelligenceHistory">');
-    data=inject(data,'NORDICWATCH DAILY BRIEF · v1.2','NORDICWATCH DAILY BRIEF · v2.0 STAGING');
+    data=inject(data,'NORDICWATCH DAILY BRIEF · v1.2','NORDICWATCH DAILY BRIEF · v2.1 STAGING');
     const card='<div class="card" id="adsbStagingCard"';
-    data=inject(data,card,readFileSync('tools/staging-health.html','utf8')+card);
+    data=inject(data,card,readFileSync('tools/staging-health.html','utf8')+readFileSync('tools/ais-panel.html','utf8')+card);
     const script='<script src="adsb-staging-panel.js"></script>';
     data=inject(data,script,script+'<script src="staging-health.js"></script>');
     data=inject(data,'NordicWatchADSBStagingPanel?.createReader()',
       'NordicWatchADSBStagingPanel?.createReader(window.NWHealth?.tracked)');
     data=inject(data,'</head>',readFileSync('tools/map-layout.html','utf8')+readFileSync('tools/staging-style.html','utf8')+readFileSync('tools/brief-layout.html','utf8')+'</head>');
     data=inject(data,'</body>',readFileSync('tools/map-controls.html','utf8')+
-      '<script src="staging-map.js"></script><script src="staging-outlines.js"></script><script src="staging-geographic.js"></script><script src="staging-insights.js"></script><script src="staging-dashboard.js"></script><script src="staging-brief.js"></script></body>');
+      '<script src="staging-map.js"></script><script src="staging-outlines.js"></script><script src="staging-geographic.js"></script><script src="staging-insights.js"></script><script src="staging-dashboard.js"></script><script src="staging-brief.js"></script><script src="staging-ais.js"></script></body>');
     if(!data.includes(commit.slice(0,7)))throw Error('Missing build marker');
   }
   if(['index.html','situation-ui.js','infrastructure-watch.js','collector-swarm.js','maritime-core.js'].includes(file)){
@@ -55,6 +55,7 @@ for(const file of files){
   if(file==='sw.js'){
     data=data.toString().replace('const CACHE="nordicwatch-', 'const CACHE="nordicwatch-staging-'+commit+'-')
       .replace('APP_SHELL.push(', 'APP_SHELL.push("./strategic-review.html","./adsb-staging-panel.js","./adsb-staging-geo.js","./staging-dashboard.js","./staging-geographic.js","./staging-outlines.js","./staging-insights.js","./staging-brief.js","./staging-trace.js","./staging-health.js","./staging-map.js",');
+    data=inject(data,'"./fintraffic-ais.js?v=2"','"./staging-ais.js"');
     const start=data.indexOf('self.addEventListener("fetch"');
     const end=data.indexOf('self.addEventListener("notificationclick"',start);
     if(start<0||end<=start)throw Error('Review staging offline adapter');
@@ -80,5 +81,5 @@ writeFileSync(join(out,'_headers'),`/*
   Permissions-Policy: camera=(), microphone=()
   X-Robots-Tag: noindex, nofollow
   X-Content-Type-Options: nosniff
-  Content-Security-Policy: default-src 'self'; connect-src 'self' https://nordicwatch-adsb-cache-staging.rospiggen.workers.dev; img-src 'self' data: blob: https://tile.openstreetmap.org; script-src 'self' ${[...scripts].join(' ')}; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'
+  Content-Security-Policy: default-src 'self'; connect-src 'self' https://nordicwatch-adsb-cache-staging.rospiggen.workers.dev https://nordicwatch-ais-staging.rospiggen.workers.dev/ais; img-src 'self' data: blob: https://tile.openstreetmap.org; script-src 'self' ${[...scripts].join(' ')}; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'
 `);
