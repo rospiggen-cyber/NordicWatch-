@@ -1,0 +1,57 @@
+name: NordicWatch staging UI
+on:
+  push:
+    branches: [feature/adsb-staging-map-panel-20261211]
+permissions:
+  contents: read
+concurrency:
+  group: nordicwatch-staging-51
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'rospiggen-cyber/NordicWatch-'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run regression suite
+        run: node --test tests/*.test.js tests/*.test.mjs
+      - name: Package staging assets
+        run: |
+          node tools/build-staging.mjs "$RUNNER_TEMP/nw-staging"
+          cd "$RUNNER_TEMP"
+          cat > wrangler.json <<'CONFIG'
+          {
+            "name": "nordicwatch-staging-51",
+            "compatibility_date": "2026-09-02",
+            "workers_dev": true,
+            "preview_urls": false,
+            "assets": { "directory": "./nw-staging", "html_handling": "auto-trailing-slash" }
+          }
+          CONFIG
+          npm install --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/cli" wrangler@4.173.1
+      - name: Publish isolated static assets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID || '87bb63fea0d987f93dfc1fd28880307a' }}
+        run: |
+          set -eu
+          test -n "$CLOUDFLARE_API_TOKEN"
+          cd "$RUNNER_TEMP"
+          ./cli/node_modules/.bin/wrangler deploy --config wrangler.json
+      - name: Verify published revision
+        run: |
+          base=https://nordicwatch-staging-51.rospiggen.workers.dev
+          for i in {1..10}; do
+            if curl -fsS --max-time 10 "$base/version.json" | jq -e --arg sha "$GITHUB_SHA" '.environment == "staging" and .commit == $sha' && curl -fsS "$base/" | grep -q "${GITHUB_SHA:0:7}"; then
+              echo "[$GITHUB_SHA]($base/)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 6
+          done
+          exit 1
