@@ -24,13 +24,34 @@
   }[role]||role);
   // Only an explicit cache code identifies the failing component. A generic
   // gateway status cannot establish whether the provider or KV failed.
-  class SourceError extends Error {}
+  function quotaLabel(q) {
+    const count=x=>Number.isSafeInteger(x)&&x>=0;
+    if(!count(q?.requests)||!Number.isFinite(Date.parse(q?.observedSince)))
+      return "ADS-B quota · daily limit unknown · awaiting first metered request";
+    const p=q.provider;
+    const daily=p?.window==="DAY" && count(p.limit) && p.limit>0;
+    const limit=daily?"daily limit "+p.limit:"daily limit unknown";
+    const reported=count(p?.limit)&&p.limit>0?
+      (daily?"":" · unspecified window "+p.limit)+(count(p.remaining)?" · "+p.remaining+" remaining":"")+
+      (p.status==="WARNING"?" · warning ≥70%":p.status==="HIGH"?" · usage ≥90%":""):"";
+    const volume=count(q.decodedBytes)?" · "+(q.decodedBytes/1000000).toFixed(2)+" MB decoded":"";
+    const missing=count(q.unmeasured)&&q.unmeasured?" · "+q.unmeasured+" unmeasured":"";
+    const stop=q.retrySource==="DAILY_SAFETY_STOP"?" · daily safety pause":"";
+    return "ADS-B quota · "+limit+reported+stop+". Staging since "+
+      new Date(q.observedSince).toLocaleString()+" (up to 24 h) · "+q.requests+" requests"+
+      (count(q.rateLimited)?" · "+q.rateLimited+" rate limited":"")+volume+missing+
+      (Number.isFinite(Date.parse(q.lastAttemptAt))?" · last attempt "+new Date(q.lastAttemptAt).toLocaleString():"");
+  }
+  class SourceError extends Error {
+    constructor(message,quota){super(message);this.quota=quota;}
+  }
   function createReader(request=fetch,now=Date.now){
-    let retryAt=0,reason="Cache unavailable";
+    let retryAt=0,quota=null,reason="Cache unavailable";
     return async function read(url){
-      if(now()<retryAt)throw new SourceError(reason+" · Cooldown until "+new Date(retryAt).toISOString());
+      if(now()<retryAt)throw new SourceError(reason+" · Cooldown until "+new Date(retryAt).toISOString(),quota);
       const response=await request(url,{cache:"no-store",signal:AbortSignal.timeout(9000)});
       const body=await response.json().catch(()=>null);
+      quota=body?.quota;
       const code=body?.error?.code??body?.code??body?.error;
       const header=response.headers.get("Retry-After");
       const seconds=body?.retryAfterSeconds;
@@ -44,12 +65,13 @@
         reason="Cache unavailable";
         if(["KV_ERROR","KV_READ_FAILED","KV_WRITE_FAILED","KV_QUOTA_EXCEEDED","INTERNAL_STORAGE"].includes(code))
           reason="Internal storage error";
+        else if(code==="QUOTA_PAUSED")reason="Provider quota safety pause";
         else if(code==="UPSTREAM_RATE_LIMITED")reason="Provider rate limited (429)";
         else if(["UPSTREAM_ERROR","UPSTREAM_TIMEOUT","UPSTREAM_HTTP_ERROR"].includes(code))
           reason="Upstream error";
         else if(response.status===429)reason="Rate limited";
         else if(["STALE_POSITIONS","STALE_SNAPSHOT"].includes(body?.status))reason="Cached observation expired";
-        throw new SourceError(reason+" (HTTP "+response.status+")"+(cooling?" · Cooldown until "+new Date(retryAt).toISOString():""));
+        throw new SourceError(reason+" (HTTP "+response.status+")"+(cooling?" · Cooldown until "+new Date(retryAt).toISOString():""),quota);
       }
       if(!body||body.test===true||body.demo===true||body.mock===true||body.synthetic===true||
          now()-Date.parse(body.snapshotAt)>MAX_AGE_SECONDS*1000)
@@ -212,6 +234,7 @@
       container.appendChild(el);
       return el;
     }
+    const quotaLine=ensureField("data-adsb-stage-quota");
     const historyLine=ensureField("data-adsb-stage-history");
     const trendLine=ensureField("data-adsb-stage-trend");
     const patternLine=ensureField("data-adsb-stage-pattern");
@@ -223,6 +246,7 @@
       render(payload){
         try {
           const next=summarise(payload,classifier);
+          setText(quotaLine,quotaLabel(payload.quota));
           const result=addHistory(history,next,now());
           if(result.reason==="out_of_order"||result.reason==="out_of_window")
             throw new Error("Out-of-order or untrusted cached staging timestamp");
@@ -269,6 +293,7 @@
         }catch(error){this.failure(error);return null;}
       },
       failure(error){
+        setText(quotaLine,error instanceof SourceError?quotaLabel(error.quota):"ADS-B quota · monitoring unavailable");
         status("UNAVAILABLE / DEGRADED · No current verified snapshot");
         setText(time,"Source health: "+(error instanceof SourceError?error.message:"Unavailable or unverified response"));
         setText(count,"—");
@@ -281,5 +306,5 @@
     };
   }
   return Object.freeze({HISTORY_KEY,HISTORY_WINDOW_MS,MAX_HISTORY_SAMPLES,
-    createReader,summarise,changeSince,asSample,normalizeHistory,readHistory,addHistory,historyStats,createPanel});
+    quotaLabel,createReader,summarise,changeSince,asSample,normalizeHistory,readHistory,addHistory,historyStats,createPanel});
 });

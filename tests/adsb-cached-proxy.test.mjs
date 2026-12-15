@@ -195,3 +195,81 @@ test("storage errors are sanitized, and production bindings cannot trigger colle
   const result=await refreshSnapshot(env({ADSB_ENVIRONMENT:"production"}),{nowMs:NOW,fetcher:assert.fail});
   assert.equal(result.status,"DISABLED_OR_UNAUTHORIZED");
 });
+
+const readQuota=async(e,now=NOW)=> (await (await serveCached(req("/health"),e,now)).json()).quota;
+
+test("usage starts unknown, meters scheduled attempts, never counts cache reads or skipped runs",async()=>{
+  const e=env();
+  assert.equal((await readQuota(e)).requests,null);
+  const bytes=new TextEncoder().encode(JSON.stringify(aircraft)).length;
+  await refreshSnapshot(e,{nowMs:NOW,fetcher:async()=>upstream(aircraft)});
+  const before=await readQuota(e);
+  assert.equal(before.requests,1);
+  assert.equal(before.decodedBytes,bytes);
+  assert.equal(before.provider,null);
+  for(let i=0;i<5;i++)assert.deepEqual((await (await serveCached(req(),e,NOW)).json()).quota,before);
+  assert.equal((await refreshSnapshot(e,{nowMs:NOW+1000,fetcher:assert.fail})).status,"COOLDOWN");
+  assert.deepEqual(await readQuota(e),before);
+  assert.equal(e.ADSB_CACHE.puts.length,3);
+  await refreshSnapshot(e,{nowMs:NOW+300000,fetcher:async()=>{throw Error("fixture-private")}});
+  const after=await readQuota(e,NOW+300000);
+  assert.equal(after.requests,2);
+  assert.equal(after.unmeasured,1);
+  assert.equal(after.decodedBytes,bytes);
+  assert.equal((await readQuota(e,NOW+86400000)).requests,1);
+});
+
+test("429 accounting retains numeric hints only and distinguishes Retry-After from fallback",async()=>{
+  for(const [retry,expected] of [["1800","RETRY_AFTER"],["not valid","FALLBACK_24H"]]){
+    const e=env();
+    await refreshSnapshot(e,{nowMs:NOW,fetcher:async()=>upstream("fixture-private",{status:429,headers:{
+      "retry-after":retry,"x-ratelimit-limit":"60","x-ratelimit-remaining":"0","x-api-key":"fixture-private"}})});
+    const q=await readQuota(e);
+    assert.equal(q.rateLimited,1);
+    assert.equal(q.retrySource,expected);
+    assert.equal(q.provider.window,"UNSPECIFIED");
+    assert.equal(q.provider.remaining,0);
+    assert.equal(q.decodedBytes,null);
+    assert.doesNotMatch(JSON.stringify([...e.ADSB_CACHE.map]),/fixture-private/);
+    const unavailable=await (await serveCached(req(),e,NOW)).json();
+    assert.deepEqual(unavailable.quota,q);
+  }
+});
+
+test("daily warnings and safety pause require explicit matching daily readings",async()=>{
+  for(const [remaining,status] of [["31","OK"],["30","WARNING"],["10","HIGH"],["101","UNKNOWN"],["invalid","UNKNOWN"]]){
+    const e=env();
+    await refreshSnapshot(e,{nowMs:NOW,fetcher:async()=>upstream(aircraft,{headers:{
+      "x-ratelimit-limit-day":"100","x-ratelimit-remaining-day":remaining}})});
+    const q=await readQuota(e);
+    assert.equal(q.provider.status,status);
+    assert.equal(q.provider.window,"DAY");
+    const paused=status==="HIGH";
+    assert.equal(q.retrySource==="DAILY_SAFETY_STOP",paused);
+    const next=await refreshSnapshot(e,{nowMs:NOW+900000,fetcher:async()=>upstream({...aircraft,now:NOW+900000})});
+    assert.equal(next.status,paused?"COOLDOWN":"OK");
+    if(paused){
+      const response=await serveCached(req(),e,NOW+900000);
+      assert.equal((await response.json()).code,"QUOTA_PAUSED");
+      assert.equal((await readQuota(e,NOW+900000)).requests,1);
+    }
+  }
+});
+
+test("daily safety logic cannot shorten an extended provider pause",async()=>{
+  const e=env();
+  await refreshSnapshot(e,{nowMs:NOW,fetcher:async()=>upstream("",{status:429,headers:{
+    "x-ratelimit-limit-day":"100","x-ratelimit-remaining-day":"0","retry-after":"172800"}})});
+  const r=await serveCached(req(),e,NOW);
+  assert.equal(r.headers.get("retry-after"),"172800");
+});
+
+test("a daily limit without a daily balance cannot trigger a stop from a burst balance",async()=>{
+  const e=env();
+  await refreshSnapshot(e,{nowMs:NOW,fetcher:async()=>upstream(aircraft,{headers:{
+    "x-ratelimit-limit-day":"500","x-ratelimit-remaining":"0"}})});
+  const q=await readQuota(e);
+  assert.equal(q.provider.limit,500);
+  assert.equal(q.provider.remaining,null);
+  assert.equal(q.retrySource,null);
+});

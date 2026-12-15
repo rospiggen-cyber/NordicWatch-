@@ -20,7 +20,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+new 
     if(url.pathname==='/mil'){
      requests++;
      if(requests===2)return route.fulfill({status:503,json:{code:'KV_READ_FAILED'}});
-     if(requests===4)return route.fulfill({status:429,json:{retryAfterSeconds:90}});
+     if(requests===4)return route.fulfill({status:429,json:{retryAfterSeconds:90,quota:{observedSince:new Date().toISOString(),requests:1,rateLimited:1}}});
      return route.fulfill({json:{source:'adsb.lol',live:false,observation:'DELAYED_CACHED_PUBLIC_ADSB',
       snapshotAt:new Date().toISOString(),snapshotAgeSeconds:0,ac:[]}});
     }
@@ -53,6 +53,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+new 
    assert.match(await air.innerText(),/\b0 /);
    await page.evaluate(async()=>{await loadMilitary();await loadMilitary()});
    assert.match(await page.innerText('#adsbStagingCard'),/Cooldown/);
+   assert.match(await page.innerText('[data-adsb-stage-quota]'),/daily limit unknown.*1 rate limited/);
    assert.equal(requests,4);
    assert.deepEqual(errors,[]);
    console.log(mobile?'Pixel 7':'desktop','synthetic staging checks passed');

@@ -89,6 +89,46 @@ export function retryDeadline(value,nowMs) {
   if(!Number.isFinite(until) || until<nowMs)return nowMs+DAY;
   return Math.max(nowMs+MIN_POLL_MS,until);
 }
+// One entry per attempted scheduled fetch. Persist in the existing gate write.
+// Times are request start times. Bytes refer to decoded bodies actually read,
+// never an estimate of the provider's billable traffic.
+function startMeter(gate,nowMs) {
+  const cutoff=nowMs-DAY;
+  const samples=(gate?.meter?.samples||[]).filter(s=>s[0]>cutoff);
+  if(samples.length>=DAY/MIN_POLL_MS)throw Error("INVALID_POLL_INTERVAL");
+  samples.push([nowMs,null,null]);
+  return {since:gate?.meter?.since??nowMs,samples,provider:null,retrySource:null};
+}
+function numberHeader(headers,name) {
+  const value=headers.get(name);
+  return /^\d{1,15}$/.test(value)?Number(value):null;
+}
+function providerWindow(headers) {
+  // Never combine a daily limit with remaining requests for a shorter window.
+  for(const suffix of ["-day","-24h","-daily",""]){
+    for(const prefix of ["x-ratelimit-","ratelimit-"]){
+      const limit=numberHeader(headers,prefix+"limit"+suffix);
+      if(!limit)continue;
+      const remaining=numberHeader(headers,prefix+"remaining"+suffix);
+      const left=remaining!==null && remaining<=limit?remaining:null;
+      const usage=left===null?null:100*(limit-left)/limit;
+      return {window:suffix?"DAY":"UNSPECIFIED",limit,remaining:left,
+        status:usage===null?"UNKNOWN":usage>=90?"HIGH":usage>=70?"WARNING":"OK"};
+    }
+  }
+  return null;
+}
+function quotaSummary(meter,nowMs) {
+  if(!meter)return {observedSince:null,requests:null,rateLimited:null,decodedBytes:null,provider:null};
+  const rows=meter.samples.filter(s=>s[0]>nowMs-DAY);
+  const measured=rows.filter(s=>s[2]!==null);
+  return {observedSince:new Date(Math.max(meter.since,nowMs-DAY)).toISOString(),
+    lastAttemptAt:new Date(meter.samples.at(-1)[0]).toISOString(),
+    requests:rows.length,rateLimited:rows.filter(s=>s[1]===429).length,
+    decodedBytes:measured.length?measured.reduce((sum,s)=>sum+s[2],0):null,
+    unmeasured:rows.length-measured.length,provider:meter.provider,retrySource:meter.retrySource};
+}
+
 async function setHealth(env, state, nowMs, extra={}) {
   if (!env.ADSB_CACHE) return;
   await env.ADSB_CACHE.put(HEALTH_KEY,
@@ -105,6 +145,8 @@ export async function refreshSnapshot(env, options={}) {
   const until=Math.max(gate?.nextAllowedAt??0,last?.nextAllowedAt??0);
   if (!Number.isFinite(until))throw Error("INVALID_GATE");
   if (until>nowMs)return {status:"COOLDOWN",nextAllowedAt:new Date(until).toISOString()};
+  const meter=startMeter(gate,nowMs);
+  const sample=meter.samples.at(-1);
   const fetcher = options.fetcher || globalThis.fetch;
   let nextAllowedAt = nowMs + MIN_POLL_MS;
   try {
@@ -119,9 +161,22 @@ export async function refreshSnapshot(env, options={}) {
       await setHealth(env, "FETCH_FAILED", nowMs);
       return {status:"FETCH_FAILED"};
     }
+    sample[1]=response.status;
+    meter.provider=providerWindow(response.headers);
     const retry=response.headers.get("retry-after");
-    if (!response.ok && (retry || response.status===429))
-      nextAllowedAt=retryDeadline(retry,options.nowMs??Date.now());
+    const receivedAt=options.nowMs??Date.now();
+    if (!response.ok && (retry || response.status===429)){
+      nextAllowedAt=retryDeadline(retry,receivedAt);
+      meter.retrySource=/^\d+$/.test(retry)||(/GMT$/i.test(retry)&&Date.parse(retry)>=receivedAt)
+        ?"RETRY_AFTER":"FALLBACK_24H";
+    }
+    // A confirmed daily window at 90% or more pauses this collector only.
+    // Preserve any longer provider deadline. Do not guess a reset at midnight.
+    if (meter.provider?.window==="DAY" && meter.provider.status==="HIGH" &&
+        nextAllowedAt<receivedAt+DAY) {
+      nextAllowedAt=receivedAt+DAY;
+      meter.retrySource="DAILY_SAFETY_STOP";
+    }
     if (response.status===429) {
       await setHealth(env,"RATE_LIMITED",nowMs,{httpStatus:429,nextAllowedAt});
       return {status:"RATE_LIMITED",httpStatus:429};
@@ -144,21 +199,26 @@ export async function refreshSnapshot(env, options={}) {
       return {status:"TOO_LARGE"};
     }
     let text;
-    try {text = await response.text();}
+    try {
+      const bytes=await response.arrayBuffer();
+      sample[2]=bytes.byteLength;
+      if(bytes.byteLength<=MAX_BYTES)text=new TextDecoder().decode(bytes);
+    }
     catch {await setHealth(env, "READ_FAILED", nowMs); return {status:"READ_FAILED"};}
-    if (text.length > MAX_BYTES) {
+    if (sample[2] > MAX_BYTES) {
       await setHealth(env, "TOO_LARGE", nowMs);
       return {status:"TOO_LARGE"};
     }
     let snapshot;
     try {snapshot=normalizeSnapshot(JSON.parse(text), nowMs);}
     catch {await setHealth(env, "INVALID_PAYLOAD", nowMs);return {status:"INVALID_PAYLOAD"};}
+    snapshot.quota=quotaSummary(meter,nowMs);
     await env.ADSB_CACHE.put(SNAPSHOT_KEY, JSON.stringify(snapshot), {expirationTtl:3600});
-    await setHealth(env, "OK", nowMs, {records:snapshot.ac.length, sourceTotal:snapshot.sourceTotal});
+    await setHealth(env, "OK", nowMs, {nextAllowedAt,records:snapshot.ac.length, sourceTotal:snapshot.sourceTotal});
     return {status:"OK",records:snapshot.ac.length};
   } finally {
-      const expirationTtl=Math.ceil((nextAllowedAt-nowMs)/1000)+86400;
-    await env.ADSB_CACHE.put(GATE_KEY,JSON.stringify({nextAllowedAt}),{expirationTtl});
+    const expirationTtl=Math.ceil((nextAllowedAt-nowMs)/1000)+86400;
+    await env.ADSB_CACHE.put(GATE_KEY,JSON.stringify({nextAllowedAt,meter}),{expirationTtl});
   }
 }
 
@@ -181,10 +241,12 @@ async function diagnostics(env,nowMs) {
   const httpStatus=last?.httpStatus;
   const rateLimited=health==="RATE_LIMITED"||httpStatus===429;
   const until=Math.max(gate?.nextAllowedAt||0,last?.nextAllowedAt||0);
-  const cooling=until>nowMs && (rateLimited || !last || health!=="OK");
+  const quota=quotaSummary(gate?.meter,nowMs);
+  const stop=until>nowMs && quota.retrySource==="DAILY_SAFETY_STOP";
+  const cooling=until>nowMs && (stop || rateLimited || !last || health!=="OK");
   const code=rateLimited?"UPSTREAM_RATE_LIMITED":health==="NO_RUN"||health==="OK"?null:"UPSTREAM_ERROR";
-  return {health,checkedAt:last?.checkedAt||null,upstreamStatus:httpStatus??null,
-    code,state:cooling?"COOLDOWN":health,
+  return {quota,health,checkedAt:last?.checkedAt||null,upstreamStatus:httpStatus??null,
+    code:stop&&!rateLimited?"QUOTA_PAUSED":code,state:cooling?"COOLDOWN":health,
     cooldownUntil:cooling?new Date(until).toISOString():null,
     retryAfterSeconds:cooling?Math.ceil((until-nowMs)/1000):null};
 }
@@ -230,7 +292,7 @@ async function respond(request, env, nowMs) {
   if(snapshot.ac.length && !ac.length)
     return json({status:"STALE_POSITIONS",ac:[],...await diagnostics(env,nowMs)},503);
   return json({
-    ac,now:epochSeconds(nowMs),total:ac.length,
+    quota:snapshot.quota??quotaSummary(null,nowMs),ac,now:epochSeconds(nowMs),total:ac.length,
     source:"adsb.lol",license:"ODbL-1.0",attributionUrl:"https://www.adsb.lol/",
     snapshotAt:snapshot.snapshotAt,snapshotAgeSeconds:age,
     observation:"DELAYED_CACHED_PUBLIC_ADSB",live:false

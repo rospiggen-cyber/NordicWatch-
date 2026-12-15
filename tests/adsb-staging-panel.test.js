@@ -246,3 +246,11 @@ test("provider cooldown remains attributed across browser polls",async()=>{
   for(let i=0;i<2;i++)await assert.rejects(read(),/Provider rate limited.*429.*Cooldown/);
   assert.equal(calls,1);
 });
+
+test("quota UI separates an unspecified provider window from a measured daily limit",()=>{
+  assert.match(panel.quotaLabel(null),/daily limit unknown/);
+  const q={observedSince:new Date().toISOString(),requests:2,rateLimited:1,provider:{window:"UNSPECIFIED",limit:60,remaining:2}};
+  assert.match(panel.quotaLabel(q),/daily limit unknown.*unspecified window 60.*2 requests.*1 rate limited/);
+  q.provider={window:"DAY",limit:1000,remaining:280,status:"WARNING"};
+  assert.match(panel.quotaLabel(q),/daily limit 1000.*280 remaining.*warning/);
+});
