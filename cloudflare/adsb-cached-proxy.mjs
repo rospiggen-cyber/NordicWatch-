@@ -71,11 +71,38 @@ export function normalizeSnapshot(data, nowMs=Date.now()) {
   };
 }
 
+// Accept the documented raw value or a pasted x-api-key header. Never
+// forward extra headers, use a query parameter or fall back to anonymous.
+function credential(value) {
+  if(typeof value!=="string"||/[\r\n]/.test(value.trim()))return null;
+  let key=value.trim().replace(/^x-api-key:[ \t]*/i,"");
+  if(/^("[^"]+"|'[^']+')$/.test(key))key=key.slice(1,-1);
+  return /^[\x21-\x7e]{8,}$/.test(key)?key:null;
+}
+
+// Only fixed categories may leave this function, even if an error echoes a key.
+async function authReason(response) {
+  const unknown="REJECTED";
+  const reader=response.body?.getReader();
+  if(!reader)return unknown;
+  try {
+    const {value}=await reader.read();
+    if(!value||value.length>4096)return unknown;
+    const text=new TextDecoder().decode(value).toLowerCase();
+    if(/expired|expiration/.test(text))return "EXPIRED";
+    if(/revoked|disabled|suspended/.test(text))return "DISABLED";
+    if(/missing (?:api[ _-]?)?key|no api key|key (?:is )?required/.test(text))return "MISSING";
+    if(/invalid (?:api[ _-]?)?key|key (?:is )?invalid|key not found|unknown api key/.test(text))return "INVALID";
+    return unknown;
+  } catch {return unknown;}
+  finally {await reader.cancel().catch(()=>{});}
+}
+
 function enabled(env) {
   return env.ADSB_ENVIRONMENT==="staging" && env.ADSB_AUTH_MODE!=="public-staging" &&
     env.ADSB_CACHE_ENABLED === "true" &&
     env.ADSB_PROVIDER_APPROVED === "true" &&
-    typeof env.ADSB_API_KEY === "string" && env.ADSB_API_KEY.length >= 8 &&
+    credential(env.ADSB_API_KEY)!==null &&
     !!env.ADSB_CACHE;
 }
 
@@ -124,7 +151,7 @@ function quotaSummary(meter,nowMs) {
   const measured=rows.filter(s=>s[2]!==null);
   return {observedSince:new Date(Math.max(meter.since,nowMs-DAY)).toISOString(),
     lastAttemptAt:new Date(meter.samples.at(-1)[0]).toISOString(),
-    requests:rows.length,rateLimited:rows.filter(s=>s[1]===429).length,
+    requests:rows.length,unauthorized:rows.filter(s=>s[1]===401).length,rateLimited:rows.filter(s=>s[1]===429).length,
     decodedBytes:measured.length?measured.reduce((sum,s)=>sum+s[2],0):null,
     unmeasured:rows.length-measured.length,provider:meter.provider,retrySource:meter.retrySource};
 }
@@ -153,7 +180,7 @@ export async function refreshSnapshot(env, options={}) {
     let response;
     try {
       response = await fetcher(UPSTREAM, {
-        headers: {accept:"application/json", "x-api-key":env.ADSB_API_KEY},
+        headers: {accept:"application/json", "x-api-key":credential(env.ADSB_API_KEY),"cache-control":"no-store"},
         redirect:"manual",
         signal:AbortSignal.timeout(12000)
       });
@@ -176,6 +203,16 @@ export async function refreshSnapshot(env, options={}) {
         nextAllowedAt<receivedAt+DAY) {
       nextAllowedAt=receivedAt+DAY;
       meter.retrySource="DAILY_SAFETY_STOP";
+    }
+    if (response.status===401) {
+      // One scheduled request only. Keep longer Retry-After or budget gates.
+      let failures=1;
+      for(let i=meter.samples.length-2;i>=0&&meter.samples[i][1]===401;i--)failures++;
+      const pause=receivedAt+Math.min(60,10*2**Math.min(3,failures-1))*60000;
+      if(pause>nextAllowedAt){nextAllowedAt=pause;meter.retrySource="AUTH_BACKOFF";}
+      const reason=await authReason(response);
+      await setHealth(env,"AUTH_REJECTED",nowMs,{httpStatus:401,nextAllowedAt,authReason:reason});
+      return {status:"AUTH_REJECTED",httpStatus:401};
     }
     if (response.status===429) {
       await setHealth(env,"RATE_LIMITED",nowMs,{httpStatus:429,nextAllowedAt});
@@ -244,8 +281,10 @@ async function diagnostics(env,nowMs) {
   const quota=quotaSummary(gate?.meter,nowMs);
   const stop=until>nowMs && quota.retrySource==="DAILY_SAFETY_STOP";
   const cooling=until>nowMs && (stop || rateLimited || !last || health!=="OK");
-  const code=rateLimited?"UPSTREAM_RATE_LIMITED":health==="NO_RUN"||health==="OK"?null:"UPSTREAM_ERROR";
-  return {quota,health,checkedAt:last?.checkedAt||null,upstreamStatus:httpStatus??null,
+  const code=httpStatus===401?"UPSTREAM_AUTH_REJECTED":rateLimited?"UPSTREAM_RATE_LIMITED":health==="NO_RUN"||health==="OK"?null:"UPSTREAM_ERROR";
+  const reason=last?.authReason;
+  const authReason=httpStatus===401&&["MISSING","EXPIRED","DISABLED","INVALID","REJECTED"].includes(reason)?reason:null;
+  return {quota,health,authReason,checkedAt:last?.checkedAt||null,upstreamStatus:httpStatus??null,
     code:stop&&!rateLimited?"QUOTA_PAUSED":code,state:cooling?"COOLDOWN":health,
     cooldownUntil:cooling?new Date(until).toISOString():null,
     retryAfterSeconds:cooling?Math.ceil((until-nowMs)/1000):null};

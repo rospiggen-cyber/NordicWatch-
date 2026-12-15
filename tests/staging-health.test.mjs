@@ -66,3 +66,9 @@ test('visual cooldown rounds up to the deadline and never assumes a reset',()=>{
   assert.equal(health.countdown(iso(86400000),now),'24:00:00');
   for(const until of [null,undefined,'invalid',iso(-1),iso(0)])assert.equal(health.countdown(until,now),'');
 });
+test('authentication failure remains distinct from rate and storage errors',()=>{
+  const d=read({code:'UPSTREAM_AUTH_REJECTED',upstreamStatus:401,cooldownUntil:iso(600000),quota:{retrySource:'AUTH_BACKOFF'}});
+  assert.equal(d.label,'401 · Authentication paused');
+  assert.equal(d.q.policy,'Authentication backoff');
+  assert.equal(read({code:'UPSTREAM_ERROR',upstreamStatus:401}).label,'401 · Authentication rejected');
+});

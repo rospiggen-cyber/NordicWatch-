@@ -67,6 +67,7 @@
           reason="Internal storage error";
         else if(code==="QUOTA_PAUSED")reason="Provider quota safety pause";
         else if(code==="UPSTREAM_RATE_LIMITED")reason="Provider rate limited (429)";
+        else if(code==="UPSTREAM_AUTH_REJECTED"||body?.upstreamStatus===401)reason="Provider authentication rejected (401)";
         else if(["UPSTREAM_ERROR","UPSTREAM_TIMEOUT","UPSTREAM_HTTP_ERROR"].includes(code))
           reason="Upstream error";
         else if(response.status===429)reason="Rate limited";

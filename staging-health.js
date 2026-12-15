@@ -3,7 +3,7 @@
   'use strict';
   const base='https://nordicwatch-adsb-cache-staging.rospiggen.workers.dev';
   const policies=new Map([['RETRY_AFTER','Provider Retry-After'],['FALLBACK_24H','Local 24 h fallback'],
-    ['DAILY_SAFETY_STOP','Daily safety stop']]);
+    ['AUTH_BACKOFF','Authentication backoff'],['DAILY_SAFETY_STOP','Daily safety stop']]);
   const count=x=>Number.isSafeInteger(x)&&x>=0;
   const number=x=>count(x)?String(x):'Unknown';
   const time=x=>typeof x==='string' && Number.isFinite(Date.parse(x))?Date.parse(x):NaN;
@@ -50,6 +50,8 @@
     if(report&&!body.configured)return {...d,label:'Access paused'};
     if(body.code==='QUOTA_PAUSED'&&active)return {...d,label:'Quota safety pause',tone:'warn'};
     if(limited)return {...d,label:active?'429 · Cooldown':'Last result 429',tone:'warn'};
+    if(body.upstreamStatus===401||body.code==='UPSTREAM_AUTH_REJECTED')
+      return {...d,label:active?'401 · Authentication paused':'401 · Authentication rejected',tone:'error'};
     if(fail)return {...d,label:active?'Upstream error · Cooldown':'Upstream error',tone:'error'};
     if(active)return {...d,label:'Cooldown',tone:'warn'};
     if(stale)return {...d,label:'Stale snapshot',tone:'warn'};

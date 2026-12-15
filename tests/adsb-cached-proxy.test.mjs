@@ -273,3 +273,49 @@ test("a daily limit without a daily balance cannot trigger a stop from a burst b
   assert.equal(q.provider.remaining,null);
   assert.equal(q.retrySource,null);
 });
+
+test("keyed staging normalizes a pasted header and rejects additional header lines",async()=>{
+  for(const key of ['  test-key-not-real\n','X-API-Key: "test-key-not-real"']){
+    const e=env({ADSB_API_KEY:key});
+    const result=await refreshSnapshot(e,{nowMs:NOW,fetcher:async(url,{headers})=>{
+      assert.equal(url,"https://api.adsb.lol/v2/mil");
+      assert.equal(headers["x-api-key"],"test-key-not-real");
+      return upstream(aircraft);
+    }});
+    assert.equal(result.status,"OK");
+  }
+  for(const key of ["         ","test-key-not-real\r\nOther: value"]){
+    const result=await refreshSnapshot(env({ADSB_API_KEY:key}),{nowMs:NOW,fetcher:()=>assert.fail()});
+    assert.equal(result.status,"DISABLED_OR_UNAUTHORIZED");
+  }
+});
+test("401 is isolated, redacted, metered and backed off until scheduled recovery",async()=>{
+  const e=env();let calls=0;
+  const fetcher=async()=>{calls++;return upstream("invalid api key test-key-not-real",{status:401});};
+  let t=NOW;
+  for(const minutes of [10,20,40,60]){
+    assert.equal((await refreshSnapshot(e,{nowMs:t,fetcher})).status,"AUTH_REJECTED");
+    const report=await (await serveCached(req("/health"),e,t)).json();
+    assert.equal(report.authReason,"INVALID");
+    assert.equal(report.quota.unauthorized,calls);
+    assert.equal(report.quota.rateLimited,0);
+    assert.equal(report.quota.retrySource,"AUTH_BACKOFF");
+    const miss=await serveCached(req(),e,t);
+    assert.equal(miss.status,503);
+    assert.equal((await miss.json()).code,"UPSTREAM_AUTH_REJECTED");
+    assert.doesNotMatch(JSON.stringify([...e.ADSB_CACHE.map,...Object.entries(report)]),/test-key-not-real/);
+    t+=minutes*60000;
+    assert.equal((await refreshSnapshot(e,{nowMs:t-1,fetcher})).status,"COOLDOWN");
+  }
+  assert.equal(calls,4);
+  await refreshSnapshot(e,{nowMs:t,fetcher:async()=>upstream({...aircraft,now:t/1000})});
+  const report=await (await serveCached(req("/health"),e,t)).json();
+  assert.equal(report.health,"OK");assert.equal(report.authReason,null);
+  assert.equal((await serveCached(req(),e,t)).status,200);
+});
+test("401 never shortens a longer provider deadline",async()=>{
+  const e=env();
+  await refreshSnapshot(e,{nowMs:NOW,fetcher:async()=>upstream("expired",{status:401,headers:{"retry-after":"7200"}})});
+  const d=await (await serveCached(req("/health"),e,NOW)).json();
+  assert.equal(d.retryAfterSeconds,7200);assert.equal(d.quota.retrySource,"RETRY_AFTER");
+});
