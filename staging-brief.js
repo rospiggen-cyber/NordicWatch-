@@ -53,7 +53,7 @@
     if(brief.newsCoverage?.status!=='SUFFICIENT')gaps.push('News · coverage incomplete or no relevant reports available.');
     if(!brief.externalEventCoverage?.checked)gaps.push('External events · collection not confirmed.');
     if(!inputs.aisChecked)gaps.push('Maritime · current feed coverage unverified.');
-    else gaps.push('Maritime · limited pilot area. Coverage outside it is unknown.');
+    else gaps.push('Maritime · partial Fintraffic selection. Current coverage of the Swedish west coast and Öresund is unconfirmed.');
     for(const d of brief.developments||[]){
       if(d.article)add('news',d.article,d.article.title);
       else if(d.event)add('event',d.event,d.event.title);
@@ -173,13 +173,13 @@
     content.append(node('p','Observed is limited to the stated measurement. Assessed is an interpretation with supporting evidence. Neither establishes a threat.','br-note'),storageNote());
   }
   function geographic(current){
-    open('Geographic Insights','NordicWatch · v2.1 STAGING');
+    open('Geographic Insights','NordicWatch · v2.2 STAGING');
     root.NWGeographic.mount({reports:history(),current,node,button,date,name,content,view,insights});
   }
   function insights(current,days=7){
     const reports=history();
     current=current||reports[0];
-    open('Intelligence & Insights','NordicWatch · v2.1 STAGING');
+    open('Intelligence & Insights','NordicWatch · v2.2 STAGING');
     const nav=node('div',undefined,'br-head br-screen');
     const windows=node('div',undefined,'ins-windows');
     for(const n of [1,7,30]){
@@ -249,7 +249,7 @@
   }
   get('showInsights').onclick=()=>insights();
   function archive(){
-    open('Report archive','NordicWatch · v2.1 STAGING');
+    open('Report archive','NordicWatch · v2.2 STAGING');
     const reports=history();
     content.append(node('p','Open a saved snapshot without generating a new report.','br-note'));
     if(!reports.length)content.append(node('p','No briefs saved here. Open Morning Brief or Evening Brief to create one.'));

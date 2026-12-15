@@ -24,3 +24,10 @@ test('failed reads and elapsed cooldowns never restore cached observations',()=>
  assert.equal(stale.history.length,1);
  assert.equal(ui.model(null,now).state,'Cache unavailable');
 });
+test('expanded samples accept northern positions and isolate legacy history',()=>{
+ const sample={...data.sample,scope:'baltic-v1',rows:[{...row,lat:64}]};
+ const result=ui.model({...data,sample,history:[...data.history,{at:now,count:1,scope:sample.scope}]},now);
+ assert.equal(result.rows.length,1);
+ assert.equal(result.history.length,1);
+ assert.equal(ui.model({...data,sample:{...sample,scope:'unexpected'}},now).rows.length,0);
+});

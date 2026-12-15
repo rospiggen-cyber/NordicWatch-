@@ -62,3 +62,27 @@ test('diagnostics do not disclose provider payloads or network exception text',a
    assert.doesNotMatch(JSON.stringify(state),/sensitive/);
  }
 });
+test('regional sampling retains sparse windows without exceeding the global cap',()=>{
+ const points=Array.from({length:310},()=>[22,60]).concat([[11,58],[12.6,55.8],[22,64],[16,55],[10,65],[18,67]]);
+ const features=points.map((coordinates,i)=>({...feature(230000001+i,now-i),geometry:{type:'Point',coordinates}}));
+ const s=select(feed(...features),features.map(f=>ship(f.mmsi)),now);
+ assert.equal(s.scope,'baltic-v1');
+ assert.equal(s.eligible,314);
+ assert.equal(s.rows.length,300);
+ assert.deepEqual(s.rows.slice(-4).map(r=>[r.lon,r.lat]),points.slice(-6,-2));
+});
+test('slightly early cron defers to the full interval and never schedules around a 429',async()=>{
+ const store=memory(),alarms=[];
+ store.setAlarm=async t=>alarms.push(t);
+ let calls=0;
+ const send=async url=>{calls++;return Response.json(url.endsWith('vessels')?[ship()]:feed(feature()));};
+ const t=now+12000;
+ await collect(store,t,send);
+ await collect(store,t+599900,send);
+ assert.equal(calls,2);
+ assert.deepEqual(alarms,[t+600000]);
+ await collect(store,t+600000,async()=>new Response(null,{status:429}));
+ await collect(store,t+600000+3599000,send);
+ assert.equal(calls,2);
+ assert.equal(alarms.length,1);
+});

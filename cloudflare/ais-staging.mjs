@@ -25,19 +25,35 @@ export function select(locations,vessels,now){
     const p=f?.properties,k=String(f?.mmsi??p?.mmsi),type=types.get(k)?.type;
     if(!type||!p||test(f)||test(p)||String(p.mmsi??k)!==k||f.geometry?.type!=='Point'||!Array.isArray(f.geometry.coordinates))continue;
     const [lon,lat]=f.geometry.coordinates,at=p.timestampExternal;
-    if(!Number.isFinite(lon)||!Number.isFinite(lat)||lon<19||lon>31||lat<58.5||lat>61.5||
+    if(!Number.isFinite(lon)||!Number.isFinite(lat)||lon<9.5||lon>31||lat<53.3||lat>66.4||(lat>59.4&&lon<16)||
       !Number.isSafeInteger(at)||at>now||now-at>1800000||unique.get(k)?.at>=at)continue;
     unique.set(k,{type,at,lat:Math.round(lat*100)/100,lon:Math.round(lon*100)/100});
   }
-  return {at:now,received:locations.features.length,eligible:unique.size,
-    rows:[...unique.values()].sort((a,b)=>b.at-a.at).slice(0,MAX)};
+  // Approximate sampling windows only. Reserve up to 20 recent rows per
+  // populated window before filling remaining slots by recency.
+  const sorted=[...unique.values()].sort((a,b)=>b.at-a.at);
+  const sizes=new Map(),selected=new Set();
+  for(const row of sorted){
+    const {lon,lat}=row;
+    const area=lon>=12&&lon<=13.3&&lat>=55.2&&lat<=56.3?'sound':
+      lon<=13.3&&lat>=56&&lat<=59.4?'west':lat>=61.5?'north':
+      lat>=58.5&&lon>=19?'finland':'other';
+    const size=sizes.get(area)||0;
+    if(size<20){selected.add(row);sizes.set(area,size+1);}
+  }
+  for(const row of sorted){
+    if(selected.size>=MAX)break;
+    selected.add(row);
+  }
+  return {scope:'baltic-v1',at:now,received:locations.features.length,eligible:unique.size,
+    rows:sorted.filter(row=>selected.has(row))};
 }
 function retry(header,now){
   const at=/^\d+$/.test(header)?now+Number(header)*1000:Date.parse(header);
   return Number.isFinite(at)&&at>now?at:0;
 }
 async function request(path,send){
-  const res=await send(base+path,{headers:{'Digitraffic-User':'NordicWatch/Staging 2.1',Accept:'application/json','Accept-Encoding':'gzip'},
+  const res=await send(base+path,{headers:{'Digitraffic-User':'NordicWatch/Staging 2.2',Accept:'application/json','Accept-Encoding':'gzip'},
     signal:AbortSignal.timeout(15000),redirect:'manual'});
   if(!res.ok)throw {status:res.status,retry:res.headers.get('Retry-After')};
   if(Number(res.headers.get('Content-Length'))>4000000)throw {status:res.status,kind:'SIZE_LIMIT'};
@@ -47,7 +63,14 @@ async function request(path,send){
 }
 export async function collect(store,now,send=(url,options)=>globalThis.fetch(url,options)){
   const state=await store.get('state')||{history:[]};
-  if(now<state.next)return;
+  if(now<state.next){
+    // A cron tick can arrive a few milliseconds early. Defer that tick,
+    // never a public read or a provider cooldown, until the full interval.
+    if(state.next-now<=60000&&['AVAILABLE','NO_SAMPLE'].includes(state.status)&&state.attempts<288){
+      await store.setAlarm(state.next);
+    }
+    return;
+  }
   if(state.day!==Math.floor(now/day)){
     state.day=Math.floor(now/day);state.attempts=0;state.limited=0;
   }
@@ -67,12 +90,10 @@ export async function collect(store,now,send=(url,options)=>globalThis.fetch(url
       }else{
         const sample=select(positions,data,now);
         state.sample=sample;
-        state.history=[...state.history,{at:now,count:sample.rows.length||null,capped:sample.eligible>MAX}].slice(-36);
+        state.history=[...state.history,{scope:sample.scope,at:now,count:sample.rows.length||null,capped:sample.eligible>MAX}].slice(-36);
         state.status=sample.rows.length?'AVAILABLE':'NO_SAMPLE';
         state.http=200;state.failures=0;state.endpoint=null;
-        // Align successful runs to the next cron slot despite trigger jitter.
-        state.next=Math.ceil((now+interval-30000)/interval)*interval;
-        if(state.next-now>interval)state.next=now+interval;
+
       }
     }catch(error){
       state.http=error.status||(error.message==='schema'?200:null);

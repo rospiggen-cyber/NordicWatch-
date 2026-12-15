@@ -22,20 +22,48 @@
 #civilHistory{display:flex;gap:5px;align-items:flex-end;text-align:center;font-size:11px}
 #civilHistory>div{flex:1}
 #civilHistory span{display:block;background:#57c7ba;border-radius:3px;margin:4px 0;min-height:2px}
+#densityControls{border-top:1px solid #324c65;padding:10px 0;display:grid;grid-template-columns:1.2fr 1fr;gap:6px}
+#densityControls>*:not(select){grid-column:1/-1}
+#densityControls select{min-width:0;width:100%;font-size:13px;border:1px solid #47677e;border-radius:8px;color:#ecf7ff;background:#0d2337;padding:5px;min-height:44px}
+#densityControls strong,#densityBadge b{color:#ffd184}
+#densityBadge{position:absolute;z-index:850;left:10px;bottom:32px;color:#d4e9f9;background:#071729f5;padding:9px;border:1px solid #49718b;border-radius:12px;font:12px/1.5 system-ui;max-width:calc(100% - 86px)}
+#densityBadge button{cursor:pointer;min-height:44px;width:100%;background:#193850;color:white;border:1px solid #638299;border-radius:7px;margin-top:5px}
+#densityBadge img{background:white;display:block;margin:4px 0}
+#densityBadge summary{cursor:pointer}
 </style>
 <section class="card" id="civilAIS" aria-label="Maritime Dashboard">
- <div class="ais-kicker">Gulf of Finland · AIS pilot</div>
+ <div class="ais-kicker">Baltic region · partial AIS</div>
  <div class="ais-top"><h2>Maritime Dashboard</h2><strong id="civilState" role="status">Waiting</strong></div>
  <div class="ais-top"><div><span id="civilCount">—</span>selected positions</div><button id="civilZoom" type="button" disabled>View map</button></div>
  <p id="civilTime">Awaiting staging cache</p>
  <div id="civilTypes"></div>
  <p id="civilScope"></p>
  <p id="civilCredit">© Fintraffic / <a href="https://www.digitraffic.fi/en/marine-traffic/" target="_blank" rel="noopener noreferrer">Digitraffic</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · filtered &amp; rounded</p>
+ <div id="densityControls">
+   <strong>Historical traffic density · 2023</strong>
+   <select id="densityRegion" aria-label="Historical map area">
+    <option value="west">Swedish west coast</option><option value="sound">Öresund</option>
+    <option value="baltic">Baltic Sea</option><option value="north">Gulf of Bothnia</option>
+    <option value="finland">Gulf of Finland</option>
+   </select>
+   <select id="densityType" aria-label="Historical vessel class">
+    <option value="09">Cargo</option><option value="10">Tanker</option>
+    <option value="08">Passenger</option><option value="01">Fishing</option>
+   </select>
+   <button id="densityShow" type="button">Show 2023 density map</button>
+   <p>No confirmed current feed for the Swedish west coast or Öresund. Historical colours show mean monthly vessel hours per km². Blank areas may reflect data gaps.</p>
+   <small>© EU · <a href="https://emodnet.ec.europa.eu/en/human-activities" target="_blank" rel="noopener noreferrer">EMODnet</a> / Cogea Srl · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · regional crop, reprojected</small>
+ </div>
+ <div id="densityBadge" hidden>
+   <b id="densityTitle" role="status"></b><br>© EU · EMODnet / Cogea · CC BY 4.0
+   <details><summary>Mean hours/km²/month</summary><img width="58" height="213" alt="Density scale, blue low to red high"></details>
+   <button type="button" id="densityClose">Close historical map</button>
+ </div>
  <details><summary>History, coverage &amp; quota</summary>
    <div id="civilHistory"></div>
    <p id="civilCaption"></p>
    <dl id="civilMetrics"></dl>
-   <p>One recent transmission per vessel ID. Selected AIS type codes only. No independent identity or position verification. Reception and type data may be incomplete. Missing data cannot establish inactivity.</p>
+   <p>Regional sample prioritises up to 20 recent positions per populated window, then fills remaining places by recency. One recent transmission per vessel ID. Selected AIS type codes only. No independent identity or position verification. Reception and type data may be incomplete. Missing data cannot establish inactivity.</p>
    <p>Deduplicated and rounded to 0.01°. Provided as is, unsuitable for navigation.</p>
  </details>
 </section>

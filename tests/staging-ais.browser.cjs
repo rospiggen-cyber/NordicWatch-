@@ -50,6 +50,29 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.click('#civilZoom');
    await page.evaluate(()=>{renderMaritimeSignals();window.NWAIS.refresh();});
    assert.equal(await page.locator('.civil-ais-point').count(),total);
+   if(mobile)await page.tap('#mobileIntel');
+   await page.route('**/data/density-09.png',route=>route.abort());
+   await page.click('#densityShow');
+   await page.waitForFunction(()=>document.querySelector('#densityTitle').textContent.includes('Map unavailable'));
+   assert.equal(await page.locator('.ais-density').count(),0);
+   assert.equal(await page.locator('.civil-ais-point').count(),0);
+   await page.click('#densityClose');
+   assert.equal(await page.locator('.civil-ais-point').count(),total);
+   await page.unroute('**/data/density-09.png');
+   if(mobile)await page.tap('#mobileIntel');
+   for(const [area,type] of [['west','09'],['sound','08'],['baltic','01'],['north','10']]){
+     await page.selectOption('#densityRegion',area);
+     await page.selectOption('#densityType',type);
+     await page.click('#densityShow');
+     await page.waitForFunction(()=>document.querySelector('.ais-density')?.naturalWidth===1600);
+     assert.match(await page.innerText('#densityTitle'),/Historical · 2023/);
+     assert.equal(await page.locator('.civil-ais-point').count(),0);
+     assert.equal(await page.locator('.ais-density').count(),1);
+     if(process.env.AIS_SCREEN&&area==='sound')await page.screenshot({path:process.env.AIS_SCREEN+'map'+mobile+'.png'});
+     await page.click('#densityClose');
+     assert.equal(await page.locator('.civil-ais-point').count(),total);
+     if(mobile)await page.tap('#mobileIntel');
+   }
    assert.equal(reads,1);
    await page.evaluate(()=>{const t=Date.now();Date.now=()=>t+2000000;document.dispatchEvent(new Event('visibilitychange'));});
    await page.waitForFunction(()=>document.querySelector('#civilState').textContent==='Stale cache');

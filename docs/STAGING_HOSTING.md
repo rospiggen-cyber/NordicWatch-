@@ -222,3 +222,45 @@ The collector sends Digitraffic-User without personal information. No higher all
   tests/staging-ais.browser.cjs. Run tests/ais-runtime.cjs with NODE_PATH pointing to the locked
   staging CLI node_modules to exercise actual workerd and SQLite with intercepted provider calls.
   Use manual redirect handling in workerd. Reject non-success status without following redirects.
+
+### v2.2 Regional civil AIS and historical density (NW-URS-059, staging only)
+
+This revision supersedes the v2.1 spatial filter. Fintraffic / Digitraffic
+[marine AIS](https://www.digitraffic.fi/en/marine-traffic/) retains the same
+traffic budget, terms, freshness rules, redaction and total cap. Accept the
+window 53.3–66.4°N, 9.5–31°E excluding the northwest corner above 59.4°N
+west of 16°E. These are selection bounds, not evidence of reception.
+Take up to 20 newest positions per populated window (Sound, west, north,
+Finland, remainder, in that priority for overlaps), then fill the remaining
+places by recency. This sample is unsuitable for estimating traffic totals.
+Keep baltic-v1 history separate from untagged Gulf pilot samples.
+
+No verified openly licensed current feed was established for the Swedish west
+coast or Öresund. Do not connect subscription feeds or assume that a publicly
+viewable map allows republication. Keep the 2023 historical layer separate
+from recent maritime markers, alerts, reports, scores and assessments.
+Blank cells and missing images cannot establish an absence of traffic.
+
+[EMODnet Human Activities](https://emodnet.ec.europa.eu/en/human-activities),
+Vessel Density, metadata ID 0f2f3ff1-30ef-49e1-96e7-8ca78d58a07c.
+This data was downloaded from the EMODnet Portal (https://emodnet.ec.europa.eu/en/).
+The data originator is Cogea Srl. This data product was created by EMODnet,
+is owned by the EU and licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+See [terms of use](https://emodnet.ec.europa.eu/en/terms-use-emodnet-online-services-data-and-data-products).
+Mean vessel hours per km² per month, derived from AIS, with incomplete reception
+and unquantified uncertainty. The metadata reports satellite data loss from
+June 2024. We chose 2023 to avoid that known gap. No claim of completeness.
+
+Regional crop and reprojection rendered by https://ows.emodnet-humanactivities.eu/geoserver/ows
+using WMS 1.3.0 GetMap, image/png, transparent=true, default style, EPSG:3857,
+bbox 1057535.163,7038683.744,3450904.215,9987189.931, 1600 × 1971,
+time 2023-01-01T00:00:00Z, layers emodnet:vesseldensity_NNavg.
+NN is 01 fishing, 08 passenger, 09 cargo or 10 tanker. GetLegendGraphic
+returned identical PNGs for all four layers. The browser requests local files
+on demand. No runtime WMS requests, third-party keys or additional storage
+bindings. Recheck terms, dates, scale and coverage before replacing assets.
+
+If a scheduled tick arrives up to a minute early after a successful response,
+the object defers that tick to the full ten-minute deadline using its alarm.
+The collector rechecks the budget and deadlines when the alarm fires.
+This does not create periodic polling or retry a 429 early.

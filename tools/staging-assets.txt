@@ -9,6 +9,11 @@ cascade-lab.js
 coast-guard-analysis.js
 collector-swarm.js
 data/copernicus-activations.json
+data/density-01.png
+data/density-08.png
+data/density-09.png
+data/density-10.png
+data/density-legend.png
 data/verified-event-followups.json
 data/verified-posture-reports.json
 defence-posture.js
