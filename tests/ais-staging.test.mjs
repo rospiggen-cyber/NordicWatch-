@@ -55,3 +55,10 @@ test('read-only public routes reject trigger methods and query parameters',async
  assert.equal(result.headers.get('access-control-allow-origin'),'https://nordicwatch-staging-51.rospiggen.workers.dev');
  assert.equal((await result.json()).status,'NO_SAMPLE');
 });
+test('diagnostics do not disclose provider payloads or network exception text',async()=>{
+ for(const [kind,send] of [['INVALID_JSON',async()=>new Response('sensitive')],['NETWORK',async()=>{throw Error('sensitive');}],['INVALID_SCHEMA',async()=>Response.json({})]]){
+   const store=memory();await collect(store,now,send);const state=await store.get();
+   assert.equal(state.error,kind);assert.equal(state.endpoint,'locations');
+   assert.doesNotMatch(JSON.stringify(state),/sensitive/);
+ }
+});

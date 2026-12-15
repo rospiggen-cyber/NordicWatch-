@@ -37,15 +37,15 @@ function retry(header,now){
   return Number.isFinite(at)&&at>now?at:0;
 }
 async function request(path,send){
-  const res=await send(base+path,{headers:{'Digitraffic-User':'NordicWatch/Staging 2.1',Accept:'application/json'},
-    signal:AbortSignal.timeout(12000),redirect:'error'});
+  const res=await send(base+path,{headers:{'Digitraffic-User':'NordicWatch/Staging 2.1',Accept:'application/json','Accept-Encoding':'gzip'},
+    signal:AbortSignal.timeout(15000),redirect:'manual'});
   if(!res.ok)throw {status:res.status,retry:res.headers.get('Retry-After')};
-  if(Number(res.headers.get('Content-Length'))>4000000)throw Error('size');
+  if(Number(res.headers.get('Content-Length'))>4000000)throw {status:res.status,kind:'SIZE_LIMIT'};
   const text=await res.text();
-  if(text.length>4000000)throw Error('size');
-  return JSON.parse(text);
+  if(text.length>4000000)throw {status:res.status,kind:'SIZE_LIMIT'};
+  try{return JSON.parse(text);}catch{throw {status:res.status,kind:'INVALID_JSON'};}
 }
-export async function collect(store,now,send=fetch){
+export async function collect(store,now,send=(url,options)=>globalThis.fetch(url,options)){
   const state=await store.get('state')||{history:[]};
   if(now<state.next)return;
   if(state.day!==Math.floor(now/day)){
@@ -53,11 +53,11 @@ export async function collect(store,now,send=fetch){
   }
   if(state.attempts>=288)return;
   // Reserve each attempt before I/O, including on process restart.
-  state.checked=now;state.next=now+interval;state.status='UPDATING';state.http=null;
+  state.checked=now;state.next=now+interval;state.status='UPDATING';state.http=null;state.error=null;state.endpoint=null;
   let positions;
   for(const path of ['locations','vessels']){
     if(state.attempts>=288){state.status='DAILY_PAUSE';state.next=(state.day+1)*day;break;}
-    state.attempts++;
+    state.attempts++;state.endpoint=path;
     await store.put('state',state);
     try{
       const data=await request(path,send);
@@ -69,13 +69,20 @@ export async function collect(store,now,send=fetch){
         state.sample=sample;
         state.history=[...state.history,{at:now,count:sample.rows.length||null,capped:sample.eligible>MAX}].slice(-36);
         state.status=sample.rows.length?'AVAILABLE':'NO_SAMPLE';
-        state.http=200;state.failures=0;
+        state.http=200;state.failures=0;state.endpoint=null;
         // Align successful runs to the next cron slot despite trigger jitter.
         state.next=Math.ceil((now+interval-30000)/interval)*interval;
         if(state.next-now>interval)state.next=now+interval;
       }
     }catch(error){
-      state.http=error.status||null;state.failures=(state.failures||0)+1;
+      state.http=error.status||(error.message==='schema'?200:null);
+      state.error=(['SIZE_LIMIT','INVALID_JSON'].includes(error.kind)?error.kind:null)|| (error.status?'HTTP':error.message==='schema'?'INVALID_SCHEMA':
+        ['TimeoutError','AbortError'].includes(error.name)?'TIMEOUT':
+        /illegal invocation/i.test(error.message)?'RUNTIME_BINDING':
+        /dns|resolve/i.test(error.message)?'DNS':
+        /certificate|tls/i.test(error.message)?'TLS':
+        /not supported|not a function/i.test(error.message)?'UNSUPPORTED_RUNTIME':'NETWORK');
+      state.failures=(state.failures||0)+1;
       if(state.http===429)state.limited++;
       state.status=state.http===429?'RATE_LIMITED':'UPSTREAM_ERROR';
       const floor=state.http===429?3600000:interval*Math.pow(2,Math.min(state.failures-1,4));
