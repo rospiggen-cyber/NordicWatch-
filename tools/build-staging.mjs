@@ -1,5 +1,6 @@
 import {execFileSync} from 'node:child_process';
 import {mkdirSync,readFileSync,writeFileSync,lstatSync} from 'node:fs';
+import {addTrace} from './trace-build.mjs';
 import {dirname,join} from 'node:path';
 
 const out=process.argv[2];
@@ -34,10 +35,13 @@ for(const file of files){
       '<script src="staging-map.js"></script></body>');
     if(!data.includes(commit.slice(0,7)))throw Error('Missing build marker');
   }
+  if(['index.html','situation-ui.js','infrastructure-watch.js','collector-swarm.js','maritime-core.js'].includes(file)){
+    data=addTrace(file,data.toString());
+  }
   // Retire cached staging pages containing the withdrawn test report.
   if(file==='sw.js'){
-    data=data.toString().replace('const CACHE="nordicwatch-', 'const CACHE="nordicwatch-staging-map1-')
-      .replace('APP_SHELL.push(', 'APP_SHELL.push("./staging-health.js","./staging-map.js",');
+    data=data.toString().replace('const CACHE="nordicwatch-', 'const CACHE="nordicwatch-staging-trace1-')
+      .replace('APP_SHELL.push(', 'APP_SHELL.push("./staging-trace.js","./staging-health.js","./staging-map.js",');
   }
   if(file==='manifest.webmanifest'){
     data=JSON.stringify({...JSON.parse(data),name:'NordicWatch Staging',short_name:'NW Staging'});

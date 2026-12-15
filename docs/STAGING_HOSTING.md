@@ -59,3 +59,15 @@ The staging builder adds the map controls and styles. Full map expands within th
 The mobile dock offers Views, Legend, Reports and Intel. Close Intel with its button, Escape or a downward swipe on the sheet header. The layer panel keeps its existing Back handling. A failed background tile can leave overlays visible. The warning describes basemap availability only.
 
 Run CHROMIUM_PATH=/usr/bin/chromium node tests/staging-map.browser.cjs OUTPUT_DIR on the generated staging directory. External requests are intercepted, including tiles. Verify on a physical phone separately before production acceptance.
+
+## Data quality and traceability (NW-URS-051)
+
+Open Data quality below Source Health for the key. Expand the status on supported map features, source reports and evidence rows for source, UTC timestamp and its meaning, data quality, uncertainty, gaps and the basis of any positive label. The three labels are alternatives, not an escalation scale.
+
+- **Observed** applies only to a dated sample or position through the validated staging path. A position time is estimated from cache response time minus the already aged position field. A vessel import cannot acquire feed provenance from its name alone. Restored imports lack the in-memory feed reference and remain unknown. ADS-B and AIS freshness checks use ten and thirty minutes respectively at render time.
+- **Assessed** applies to article relevance or a geographic match with a dated source and a supported reason. It never certifies the underlying event. No threat level is inferred.
+- **Unknown** covers insufficient evidence, unverified imports, scheduled events, expired data and undated context. Test data and bundled examples carry a separate flag. A source label or a confidence score alone cannot promote a record.
+
+Uncertainty describes evidence limitations. High marks incomplete timing, missing provenance or stale measurements. Elevated indicates indirect interpretation. An explicit source level is identified as such. Otherwise the panel shows unknown or not quantified. These qualitative labels have no statistical calibration. Source URLs are represented by HTTPS hosts without paths, parameters or credentials. Existing source links remain separate.
+
+The staging-only build adapters fail on changed integration anchors. Recheck them when editing a legacy renderer. Views are evaluated when rendered. A saved report, screenshot or already open popup is not a continuous freshness check. Existing scores, alerts and data collection are unchanged. Run tests/staging-trace.test.mjs using Node and tests/staging-trace.browser.cjs with the generated output directory using Chromium. Browser tests use isolated fixtures.
