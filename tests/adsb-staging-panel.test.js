@@ -206,3 +206,32 @@ test("semantic scan cards never translate legacy scores into threat or measured 
   assert.equal(S.describe({...card,health:{checked:false,ok:true,available:true}}).source,"Not checked");
   assert.equal(S.describe({...card,collectorId:"high-north"}).source,"Partial sources");
 });
+
+test("cache diagnostics require explicit provenance and never echo provider text",async()=>{
+  for(const [code,label] of [["KV_WRITE_FAILED",/Internal storage/],["UPSTREAM_ERROR",/Upstream/],["fixture-private",/^Error: Cache unavailable \(HTTP 503\)$/]]){
+    const read=panel.createReader(async()=>Response.json({code,message:"fixture-private"},{status:503}));
+    await assert.rejects(read(),label);
+  }
+  for(const flag of ["mock","test","demo","synthetic"]){
+    const read=panel.createReader(async()=>Response.json({...payload(),[flag]:true}),()=>Date.parse(payload().snapshotAt));
+    await assert.rejects(read(),/test/);
+  }
+});
+
+test("cache cooldown suppresses requests through Retry-After then allows recovery",async()=>{
+  let now=Date.parse(payload().snapshotAt),calls=0;
+  const read=panel.createReader(async()=>++calls===1?
+    new Response("fixture-private",{status:429,headers:{"Retry-After":"120"}}):Response.json(payload()),()=>now);
+  await assert.rejects(read(),/Rate limited.*Cooldown/);
+  now+=119999;
+  await assert.rejects(read(),/Cooldown/);
+  assert.equal(calls,1);
+  now++;
+  assert.deepEqual(await read(),payload());
+  now+=600001;
+  await assert.rejects(read(),/stale/);
+});
+
+test("malformed position cannot turn a nonempty snapshot into verified zero",()=>{
+  assert.throws(()=>panel.summarise(payload(undefined,[{lat:null,lon:9}]),classifier),/position/);
+});

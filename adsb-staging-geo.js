@@ -167,7 +167,7 @@
     function failure(error){
       write(status,"DEGRADED / NO VERIFIED CURRENT ZONE SNAPSHOT");
       empty();
-      write(footer,"History retained for review, not current activity. "+String(error?.message||""));
+      write(footer,"History retained for review, not current activity.");
     }
     write(status,"Waiting for cached observation");
     return {render(payload){

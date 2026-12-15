@@ -22,6 +22,39 @@
     MARITIME_PATROL:"Maritime patrol",FIGHTER:"Fighter",
     TRANSPORT:"Transport",HELICOPTER:"Helicopter",OTHER:"Other / role unknown"
   }[role]||role);
+  // Only an explicit cache code identifies the failing component. A generic
+  // gateway status cannot establish whether the provider or KV failed.
+  class SourceError extends Error {}
+  function createReader(request=fetch,now=Date.now){
+    let retryAt=0;
+    return async function read(url){
+      if(now()<retryAt)throw new SourceError("Cooldown until "+new Date(retryAt).toISOString());
+      const response=await request(url,{cache:"no-store",signal:AbortSignal.timeout(9000)});
+      const body=await response.json().catch(()=>null);
+      const code=body?.error?.code??body?.code??body?.error;
+      const header=response.headers.get("Retry-After");
+      const seconds=body?.retryAfterSeconds;
+      const deadline=/^\d+$/.test(header)?now()+Number(header)*1000:Date.parse(header);
+      const candidates=[deadline,Date.parse(body?.cooldownUntil),
+        Number.isFinite(seconds)&&seconds>0?now()+seconds*1000:0];
+      if(response.status===429||code==="COOLDOWN")candidates.push(now()+60000);
+      retryAt=Math.max(0,...candidates.filter(t=>Number.isFinite(+new Date(t))));
+      const cooling=retryAt>now();
+      if(!response.ok||code||cooling||body?.degraded||body?.ok===false){
+        let reason="Cache unavailable";
+        if(["KV_ERROR","KV_READ_FAILED","KV_WRITE_FAILED","KV_QUOTA_EXCEEDED","INTERNAL_STORAGE"].includes(code))
+          reason="Internal storage error";
+        else if(["UPSTREAM_ERROR","UPSTREAM_TIMEOUT","UPSTREAM_HTTP_ERROR","UPSTREAM_RATE_LIMITED"].includes(code))
+          reason="Upstream error";
+        else if(response.status===429)reason="Rate limited";
+        throw new SourceError(reason+" (HTTP "+response.status+")"+(cooling?" · Cooldown until "+new Date(retryAt).toISOString():""));
+      }
+      if(!body||body.test===true||body.demo===true||body.mock===true||body.synthetic===true||
+         now()-Date.parse(body.snapshotAt)>MAX_AGE_SECONDS*1000)
+        throw new SourceError("Invalid, test or stale cache response");
+      return body;
+    };
+  }
   function summarise(payload,classifier){
     if(!payload||payload.source!==SOURCE||payload.live!==false||
        payload.observation!=="DELAYED_CACHED_PUBLIC_ADSB"||
@@ -36,7 +69,8 @@
     const identitySet=new Set();
     let military=0,other=0;
     for(const a of payload.ac){
-      if(!a||!Number.isFinite(Number(a.lat))||!Number.isFinite(Number(a.lon)))continue;
+      if(!Number.isFinite(a?.lat)||!Number.isFinite(a?.lon)||Math.abs(a.lat)>90||Math.abs(a.lon)>180)
+        throw new Error("Invalid staging position");
       const classification=classifier.classifyAircraft(a);
       if(classification.base==="MILITARY"){
         military++;
@@ -234,7 +268,7 @@
       },
       failure(error){
         status("UNAVAILABLE / DEGRADED · No current verified snapshot");
-        setText(time,"Source health: "+String(error?.message||"unknown issue"));
+        setText(time,"Source health: "+(error instanceof SourceError?error.message:"Unavailable or unverified response"));
         setText(count,"—");
         setText(change,"Current change detection unavailable; no inference of quiet conditions.");
         setText(roleList,"No verified current observation.");
@@ -245,5 +279,5 @@
     };
   }
   return Object.freeze({HISTORY_KEY,HISTORY_WINDOW_MS,MAX_HISTORY_SAMPLES,
-    summarise,changeSince,asSample,normalizeHistory,readHistory,addHistory,historyStats,createPanel});
+    createReader,summarise,changeSince,asSample,normalizeHistory,readHistory,addHistory,historyStats,createPanel});
 });

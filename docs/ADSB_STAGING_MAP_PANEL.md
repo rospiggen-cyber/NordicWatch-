@@ -67,3 +67,7 @@ Acceptance criteria:
 - Source status is not sensor coverage; mixed collectors with some available records do not imply all sources are operational.
 - No new upstream fetches, alerts or production release. The normal view without the staging flag retains its existing renderer.
 - Run the staging panel test suite and verify layout and detail drawer in a browser at desktop and mobile widths.
+
+## Development baseline
+
+See [PR #51 regression results and requirement mapping](STAGING_BASELINE.md) for tested revisions, browser fixtures, Source Health codes, cooldown behavior, and remaining acceptance checks.

@@ -59,3 +59,7 @@ test('healthy catalog with no local hits never claims absence of flooding',()=>{
  assert.equal(r.counts.local,0);assert.equal(r.sourceHealth.status,'AVAILABLE');
  assert.match(r.limitations[0],/without activations/);
 });
+
+test('explicit catalogue offsets are preserved',()=>{
+ assert.equal(EO.normalize(base({activationTime:'2020-01-01T12:00:00+02:00'})).activationAt,'2020-01-01T10:00:00.000Z');
+});
