@@ -47,8 +47,15 @@ jobs:
       - name: Verify published revision
         run: |
           base=https://nordicwatch-staging-51.rospiggen.workers.dev
+          verify() {
+            curl -fsS --max-time 10 "$base/version.json" | jq -e --arg sha "$GITHUB_SHA" '.environment == "staging" and .commit == $sha' || return 1
+            for file in index.html adsb-staging-panel.js adsb-staging-geo.js scan-cards.js vendor/leaflet/leaflet.js external-report-core.mjs; do
+              curl -fsS --max-time 10 "$base/${file#index.html}" -o "$RUNNER_TEMP/check-asset" || return 1
+              cmp "$RUNNER_TEMP/nw-staging/$file" "$RUNNER_TEMP/check-asset" || return 1
+            done
+          }
           for i in {1..10}; do
-            if curl -fsS --max-time 10 "$base/version.json" | jq -e --arg sha "$GITHUB_SHA" '.environment == "staging" and .commit == $sha' && curl -fsS "$base/" | grep -q "${GITHUB_SHA:0:7}"; then
+            if verify; then
               echo "[$GITHUB_SHA]($base/)" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
