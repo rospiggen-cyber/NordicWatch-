@@ -315,3 +315,40 @@ marks truncation. No regional history or vessel tracks are retained. The
 display makes no new provider calls, writes or operational assessments.
 Run tests/staging-ais.test.mjs and tests/staging-ais.browser.cjs for coverage,
 filtering, expiry, historical comparison, map transitions and request counts.
+
+## v2.4 Data Source & License Manager · NW-URS-061
+
+Open the manager below Source Health in the side panel or mobile Intel sheet.
+The nine public records in staging-sources.js describe the dashboard's main
+sources and groups. Individual imported records, linked apps and publisher
+agreements still need their own checks. The review date records a project
+review. A missing expiry does not establish perpetual permission.
+
+- Open identifies an open licence with applicable service terms. Review
+  identifies outstanding questions. Only the existing keyed ADS-B cache
+  reader retains a staging exception in that category. No commercial launch
+  is approved. Paused and Test only have no remote grant.
+- ADS-B, AIS, historical images and base tiles each have a separate browser
+  permission. A user can pause a display in session storage and reload this
+  tab. Resume removes only that preference. It cannot grant other access.
+  Read-only Source Health checks remain available. No provider request is
+  initiated by the manager. A reload runs the usual unpaused page reads.
+- For a dated grant set expires to a canonical ISO UTC timestamp with
+  milliseconds. An invalid or elapsed date denies new guarded loads. Review
+  changes through staging tests and a versioned build. This client policy
+  cannot revoke previously downloaded material, enforce access on public
+  endpoints or stop scheduled Workers. Configure provider-side controls and
+  approved server-side expiry before enabling any time-limited agreement.
+- Counts are last reported by the normal browser readers. API windows and
+  local budgets are distinct. A daily limit is shown only for DAY telemetry.
+  Plan examples use [sponsor pricing](https://www.adsb.lol/sponsor) reviewed
+  2026-12-16. At five minutes, one call per interval is 288 calls per day.
+  The example excludes transfer and hosting charges. Account costs, actual
+  entitlements and the cause of intermittent 401 responses remain unverified.
+- The paused aviation provider has one register label. The build test still
+  rejects its data, URLs and integrations. Export includes only the public
+  static register, excluding telemetry, storage preferences and credentials.
+
+Run tests/staging-sources.test.mjs, tests/opensky-staging.test.mjs and
+tests/staging-health.browser.cjs with the staging build. Check the offline
+shell and mobile focus alongside expiry, policy, budget and export cases.

@@ -22,7 +22,14 @@ test('staging distribution contains no OpenSky card, report, endpoints or script
   for(const entry of readdirSync(site,{recursive:true,withFileTypes:true})){
     if(!entry.isFile()||entry.name.endsWith('.png'))continue;
     const path=join(entry.parentPath,entry.name);
-    assert.ok(!/opensky|distinct aircraft with usable positions at sample time/i.test(entry.name+readFileSync(path,'utf8')),path);
+    let source=readFileSync(path,'utf8');
+    // NW-URS-061 allows exactly one paused inventory label, never a data path.
+    if(path===join(site,'staging-sources.js')){
+      const label="id:'sky',name:'OpenSky Network',group:'Aviation',policy:'Paused',access:'none'";
+      assert.ok(source.includes(label));
+      source=source.replace(label,'');
+    }
+    assert.ok(!/opensky|distinct aircraft with usable positions at sample time/i.test(entry.name+source),path);
   }
   const html=readFileSync(join(site,'index.html'),'utf8');
   assert.match(html,/id="adsbStagingCard"/);

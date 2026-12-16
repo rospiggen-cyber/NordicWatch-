@@ -28,21 +28,22 @@ for(const file of files){
     const original=data.toString().replace('content="strict-origin-when-cross-origin"','content="strict-origin"');
     if(original.split(flag).length!==3)throw Error('Review staging mode gates');
     data=original.replaceAll(flag,'true')
-      .replaceAll('v1.2 · ADS-B STAGING','v2.3 STAGING · '+commit.slice(0,7))
-      .replaceAll('NORDIC OSINT SITUATIONAL AWARENESS · v2.3 STAGING','v2.3 STAGING')
-      .replace('NORDIC OSINT SITUATIONAL AWARENESS · v1.2','v2.3 STAGING · '+commit.slice(0,7))
-      .replace('<title>NordicWatch v1.2</title>','<title>NordicWatch v2.3 STAGING</title>')
+      .replaceAll('v1.2 · ADS-B STAGING','v2.4 STAGING · '+commit.slice(0,7))
+      .replaceAll('NORDIC OSINT SITUATIONAL AWARENESS · v2.4 STAGING','v2.4 STAGING')
+      .replace('NORDIC OSINT SITUATIONAL AWARENESS · v1.2','v2.4 STAGING · '+commit.slice(0,7))
+      .replace('<title>NordicWatch v1.2</title>','<title>NordicWatch v2.4 STAGING</title>')
       .replace('ADS-B STAGING · CACHED 5-MIN SNAPSHOTS · PARTIAL SENSOR COVERAGE','TEST DATA & CACHED ADS-B · PARTIAL COVERAGE');
     data=inject(data,'<button id="morningBrief">','<button id="showDashboard" type="button">Dashboard</button><button id="morningBrief">');
     const archive='<button id="showInsights" type="button">Insights</button><button id="reportArchive" type="button">Archive</button>';
     data=inject(data,'<button id="intelligenceHistory">',archive+'<button id="intelligenceHistory">');
-    data=inject(data,'NORDICWATCH DAILY BRIEF · v1.2','NORDICWATCH DAILY BRIEF · v2.3 STAGING');
+    data=inject(data,'NORDICWATCH DAILY BRIEF · v1.2','NORDICWATCH DAILY BRIEF · v2.4 STAGING');
     const card='<div class="card" id="adsbStagingCard"';
-    data=inject(data,card,readFileSync('tools/staging-health.html','utf8')+readFileSync('tools/ais-panel.html','utf8')+card);
+    data=inject(data,card,readFileSync('tools/staging-health.html','utf8')+readFileSync('tools/staging-sources.html','utf8')+readFileSync('tools/ais-panel.html','utf8')+card);
     const script='<script src="adsb-staging-panel.js"></script>';
-    data=inject(data,script,script+'<script src="staging-health.js"></script>');
+    data=inject(data,'L.tileLayer("https://tile.openstreetmap.org/', 'if(window.NWLicense?.permits("osm","tiles"))L.tileLayer("https://tile.openstreetmap.org/');
+    data=inject(data,script,'<script src="staging-sources.js"></script>'+script+'<script src="staging-health.js"></script>');
     data=inject(data,'NordicWatchADSBStagingPanel?.createReader()',
-      'NordicWatchADSBStagingPanel?.createReader(window.NWHealth?.tracked)');
+      'NordicWatchADSBStagingPanel?.createReader((...args)=>{if(!window.NWLicense?.permits("adsb","cache")||!window.NWHealth)throw Error("Staging access paused");return window.NWHealth.tracked(...args);})');
     data=inject(data,'</head>',readFileSync('tools/map-layout.html','utf8')+readFileSync('tools/staging-style.html','utf8')+readFileSync('tools/brief-layout.html','utf8')+'</head>');
     data=inject(data,'</body>',readFileSync('tools/map-controls.html','utf8')+
       '<script src="staging-map.js"></script><script src="staging-outlines.js"></script><script src="staging-geographic.js"></script><script src="staging-insights.js"></script><script src="staging-dashboard.js"></script><script src="staging-brief.js"></script><script src="staging-ais.js"></script></body>');
@@ -54,7 +55,7 @@ for(const file of files){
   // Retire cached staging pages containing the withdrawn test report.
   if(file==='sw.js'){
     data=data.toString().replace('const CACHE="nordicwatch-', 'const CACHE="nordicwatch-staging-'+commit+'-')
-      .replace('APP_SHELL.push(', 'APP_SHELL.push("./strategic-review.html","./adsb-staging-panel.js","./adsb-staging-geo.js","./staging-dashboard.js","./staging-geographic.js","./staging-outlines.js","./staging-insights.js","./staging-brief.js","./staging-trace.js","./staging-health.js","./staging-map.js",');
+      .replace('APP_SHELL.push(', 'APP_SHELL.push("./strategic-review.html","./adsb-staging-panel.js","./adsb-staging-geo.js","./staging-dashboard.js","./staging-geographic.js","./staging-outlines.js","./staging-insights.js","./staging-brief.js","./staging-trace.js","./staging-health.js","./staging-sources.js","./staging-map.js",');
     data=inject(data,'"./fintraffic-ais.js?v=2"','"./staging-ais.js"');
     const start=data.indexOf('self.addEventListener("fetch"');
     const end=data.indexOf('self.addEventListener("notificationclick"',start);

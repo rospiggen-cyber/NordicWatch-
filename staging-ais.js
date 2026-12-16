@@ -76,7 +76,7 @@
   const draw=()=>{
     const now=Date.now(),{state,rows,history,info}=model(payload,now);
     get('civilCount').textContent=rows.length||'—';
-    get('civilState').textContent=state;
+    get('civilState').textContent=root.NWLicense?.permits('ais','cache')?state:'Access paused';
     get('civilState').dataset.ready=!!rows.length;
     get('civilZoom').disabled=!rows.length;
     const time=rows.length?'Observed · position only · sample '+stamp(info.sample.at):
@@ -127,6 +127,7 @@
     root.NWHealth?.ais(state);
   };
   async function refresh(){
+    if(!root.NWLicense?.permits('ais','cache')){payload=null;draw();return;}
     if(busy||Date.now()-last<60000)return;
     busy=true;last=Date.now();
     try{
@@ -257,6 +258,7 @@
   };
   get('densityShow').onclick=()=>showDensity(true);
   function showDensity(fit){
+    if(!root.NWLicense?.permits('density','asset')){closeOverlay();return;}
     selected=null;
     beginOverlay();
     resetAreaButtons();
@@ -281,7 +283,13 @@
     const rows=model(payload,Date.now()).rows;
     if(rows.length)focusMap(rows.map(r=>[r.lat,r.lon]));
   };
-  root.NWAIS={attach:()=>layer.addTo(G.vessels),available:()=>model(payload,Date.now()).rows.length>0,refresh};
+  function metrics(){
+    const now=Date.now(),{state,info}=model(payload,now);
+    const measured=info?.day===Math.floor(now/86400000)&&count(info.attempts)&&count(info.limited);
+    return {state,checked:stamp(info?.checked),usage:measured?info.attempts+' / '+info.limited:'Unknown'};
+  }
+  root.NWAIS={metrics,attach:()=>layer.addTo(G.vessels),available:()=>model(payload,Date.now()).rows.length>0,refresh};
+  get('densityShow').disabled=!root.NWLicense?.permits('density','asset');
   const sync=get('syncFintrafficBtn');
   sync.textContent='Refresh AIS cache view';sync.onclick=()=>{draw();refresh();};
   function tick(){

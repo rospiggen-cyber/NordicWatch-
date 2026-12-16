@@ -59,6 +59,7 @@ staging-health.js
 staging-insights.js
 staging-map.js
 staging-outlines.js
+staging-sources.js
 staging-trace.js
 storage-safe.js
 strategic-early-warning.js
