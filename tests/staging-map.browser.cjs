@@ -12,9 +12,19 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    const page=await browser.newPage({...(mobile?devices['Pixel 7']:{viewport:{width:1440,height:1000}}),serviceWorkers:'block'});
    page.setDefaultTimeout(6000);
    const errors=[];
+   const stamp=Date.now();
+   let step=0;
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',route=>{
      const u=new URL(route.request().url());
+     if(u.pathname==='/mil'){
+       const age=step===0?300:0;
+       return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
+         source:'adsb.lol',live:false,observation:'DELAYED_CACHED_PUBLIC_ADSB',synthetic:step===2,
+         snapshotAt:new Date(stamp-age*1000).toISOString(),snapshotAgeSeconds:age,
+         ac:[{hex:'abc123',lat:59,lon:18+step,seen_pos:age,dbFlags:1,flight:'TEST01',t:'P8'}]
+       }});
+     }
      if(u.origin!==origin)return route.abort();
      const file=path.join(dir,u.pathname==='/'?'index.html':u.pathname);
      if(!file.startsWith(dir+path.sep)||!fs.existsSync(file))return route.abort();
@@ -42,6 +52,28 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.evaluate(()=>map.setView([57,13],10,{animate:false}));
    assert.equal(await seal.count(),0);
    await page.evaluate(([pos,z])=>map.setView(pos,z,{animate:false}),start);
+   await page.waitForFunction(()=>airFeedStatus==='AVAILABLE');
+   if(!await page.isVisible('#patternLabels'))await click('#layersToggle');
+   const trail='[data-l="trails"]';
+   await click(trail);
+   assert.equal(await page.inputValue('#trailWindow'),'10');
+   await page.evaluate(()=>loadMilitary());
+   assert.equal(await page.evaluate(()=>G.trails.getLayers().length),0);
+   step=1;
+   await page.evaluate(()=>loadMilitary());
+   assert.match(await page.textContent('#trailNote'),/1 trail/);
+   await click('#patternLabels');
+   assert.match(await page.textContent('.trail-label'),/Position changed.*2 fixes/);
+   await click(trail);
+   assert.equal(await page.isChecked('#patternLabels'),false);
+   assert.equal(await page.inputValue('#trailWindow'),'0');
+   await click('#patternLabels');
+   assert.equal(await page.isChecked(trail),true);
+   step=2;
+   await page.evaluate(()=>loadMilitary());
+   assert.match(await page.textContent('#trailNote'),/Waiting for fresh/);
+   await page.selectOption('#trailWindow','0');
+   await click('#layersClose');
    await page.locator('#tileStatus').waitFor({state:'visible'});
    await click('#mapLegend');
    assert.match(await page.innerText('#legendPane'),/synthetic/);

@@ -42,8 +42,14 @@ for(const file of files){
     const accepted='rawAircraft=aircraft.filter(nordic);airFeedStatus="AVAILABLE";';
     data=inject(data,accepted,accepted+`
      window.NWAirSummary=[j,...aircraft].some(x=>!x||x.demo||x.mock||x.synthetic||x.test||x.traceTest||x.fixture)
-       ?null:{at:Date.parse(j.snapshotAt),count:rawAircraft.length};
+       ?null:{at:Date.parse(j.snapshotAt),count:rawAircraft.length,age:j.snapshotAgeSeconds};
+     window.NWSessionTrails?.receive(window.NWAirSummary?j:null,rawAircraft);
      document.dispatchEvent(new Event('nw-situation'));`);
+    // Separate from the persistent trail engine and its assessment pipeline.
+    data=inject(data,'control.disabled=true;control.title="Aircraft trails unavailable in cached staging";','control.disabled=false;');
+    data=inject(data,'function renderAircraftTrails(){','function renderAircraftTrails(){if(ADSB_STAGING_MODE)return;');
+    data=inject(data,'document.getElementById("adsbStatus").textContent=ADSB_STAGING_MODE', 'window.NWSessionTrails?.filter(ac);document.getElementById("adsbStatus").textContent=ADSB_STAGING_MODE');
+    data=inject(data,'rawAircraft=[];airFeedStatus="UNAVAILABLE";G.military.clearLayers();','window.NWAirSummary=null;window.NWSessionTrails?.receive(null,[]);rawAircraft=[];airFeedStatus="UNAVAILABLE";G.military.clearLayers();');
     const scanRender="SC.render(document.getElementById('scanCards'),cards,{onOpen:openScanCard,semantic:STAGING_MAP_UX});";
     data=inject(data,scanRender,scanRender+"window.NWPublicationScan?.(cards);");
     data=inject(data,'<div id="scanCards" class="scan-grid">',readFileSync('tools/staging-scan.html','utf8')+'<div id="scanCards" class="scan-grid">');
@@ -65,7 +71,7 @@ for(const file of files){
       'NordicWatchADSBStagingPanel?.createReader((...args)=>{if(!window.NWLicense?.permits("adsb","cache")||!window.NWHealth)throw Error("Staging access paused");return window.NWHealth.tracked(...args);})');
     data=inject(data,'</head>',readFileSync('tools/map-layout.html','utf8')+readFileSync('tools/staging-style.html','utf8')+readFileSync('tools/brief-layout.html','utf8')+'</head>');
     data=inject(data,'</body>',readFileSync('tools/map-controls.html','utf8')+
-      '<script src="staging-map.js"></script><script src="staging-outlines.js"></script><script src="staging-geographic.js"></script><script src="staging-insights.js"></script><script src="staging-dashboard.js"></script><script src="staging-brief.js"></script><script src="staging-watch.js"></script><script src="staging-baseline.js"></script><script src="staging-ais.js"></script><script src="staging-news.js"></script><script src="staging-command.js"></script><script src="staging-changes.js"></script><script src="staging-briefing.js"></script></body>');
+      '<script src="staging-trails.js"></script><script src="staging-map.js"></script><script src="staging-outlines.js"></script><script src="staging-geographic.js"></script><script src="staging-insights.js"></script><script src="staging-dashboard.js"></script><script src="staging-brief.js"></script><script src="staging-watch.js"></script><script src="staging-baseline.js"></script><script src="staging-ais.js"></script><script src="staging-news.js"></script><script src="staging-command.js"></script><script src="staging-changes.js"></script><script src="staging-briefing.js"></script></body>');
     if(!data.includes(commit.slice(0,7)))throw Error('Missing build marker');
   }
   if(['index.html','situation-ui.js','infrastructure-watch.js','collector-swarm.js','maritime-core.js'].includes(file)){

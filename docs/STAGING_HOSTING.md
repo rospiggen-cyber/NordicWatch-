@@ -700,3 +700,16 @@ verified the inherited bindings and unchanged five-minute schedule. The single-u
 release workflow has been removed. The beta gate is independent. A protected
 asset returning 401 only verifies anonymous denial. Verify /beta/login separately
 (200 when ready, 503 during owner setup). The UI workflow checks both states.
+
+### Staging flight trail controls
+
+The protected staging build enables opt-in trails in the current tab. The
+unbuilt legacy preview keeps its disabled controls. Selecting Pattern labels
+also enables trails. The only active window is ten minutes, matching the
+staging freshness ceiling. At most three samples per aircraft are held in
+memory and cleared on opt-out, page exit, missing aircraft or failed data.
+Repeated cache timestamps do not add points. No extra requests, stored tracks,
+alerts, scores or exports are enabled. Dashes connect observations and cannot
+establish an actual route. Labels describe reported position changes with the
+sample count and elapsed time. They do not infer intent or flight manoeuvres.
+Validate the built site with tests/staging-map.browser.cjs using local fixtures.
