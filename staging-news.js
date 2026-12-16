@@ -275,6 +275,7 @@
   for(const [id,target] of [['scanCivil','civilAIS'],['bulletinAirLink','nwHealth'],['bulletinSeaLink','civilAIS']]){
     get(id).onclick=()=>{
       const card=get(target);
+      if(target==='nwHealth'&&root.NWSystemHealth)return root.NWSystemHealth();
       if(target==='nwHealth')card.open=true;
       card.scrollIntoView({block:'start'});card.tabIndex=-1;card.focus({preventScroll:true});
     };

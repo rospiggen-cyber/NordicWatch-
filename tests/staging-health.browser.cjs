@@ -39,6 +39,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.goto(origin+'/');
    if(mobile)await page.click('#mobileIntel');
    await page.waitForFunction(()=>document.querySelector('#nwState')?.textContent.includes('429'));
+   await page.click('#ccStatus');
    await page.click('#licenseOpen');
    assert.match(await page.innerText('#licenseLive'),/429 · Cooldown/);
    assert.match(await page.innerText('#licenseLive'),/500/);
@@ -64,7 +65,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.keyboard.press('Escape');
    assert.equal(await page.isVisible('#licenseDialog'),false);
    assert.equal(await page.evaluate(()=>document.activeElement.id),'licenseOpen');
-   await page.click('#nwHealth summary');
+   assert.equal(await page.isVisible('#nwCache'),true);
    await page.waitForFunction(()=>document.querySelector('#nwSources').textContent.includes('Blocked by staging'));
    assert.equal(checks,0);
    assert.equal(reads,1);
@@ -83,7 +84,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await Promise.all([page.waitForEvent('load'),page.click('#licenseToggle')]);
    assert.equal(await page.evaluate(()=>NWLicense.permits('adsb','cache')),false);
    assert.equal(reads,1);
-   if(mobile)await page.click('#mobileIntel');
+   await page.waitForSelector('#ccSystem[open]');
    await page.click('#licenseOpen');
    assert.match(await page.textContent('#licenseToggle'),/Resume/);
    await Promise.all([page.waitForEvent('load'),page.click('#licenseToggle')]);

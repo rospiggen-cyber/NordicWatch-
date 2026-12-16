@@ -510,3 +510,31 @@ OpenSky stays paused. Source onboarding awaits a confirmed API or license.
 
 Tests: tests/staging-command.test.mjs, tests/staging-visual.browser.cjs,
 tests/staging-map.browser.cjs and tests/staging-offline.browser.cjs.
+
+## v3.1 STAGING — Current Situation and System Health (NW-URS-068)
+
+Command Center starts with five analytical cards. Select a card for scope,
+timestamps, counts and limitations. The new card order uses a separate local
+key, nw.staging.command.v2. The old technical layout is left untouched.
+The persistent coverage strip opens the dedicated `/#system-health` view.
+It contains existing cache diagnostics, provider failures, quota, KV, cooldown,
+specialist gaps, publication status and licensing controls. Opening this view
+does not initiate a manual provider or cache check.
+
+Significant changes and areas requiring attention reuse the v2.9 AIS median
+review rule described above. A pattern also requires three consecutive changes
+in the same direction as the qualifying deviation. Capped, missing, stale or
+incomparable samples cannot trigger these assessments. Area counts at capture
+can still be displayed as context. The regional breakdown at collection can
+differ from the number of positions still fresh on the map.
+
+Confidence concerns only the maritime trend. It is unknown without current
+observations, insufficient without a comparable baseline and limited even
+with one because only a single partial source supports the comparison.
+Latest verified observations means source and freshness checks on accepted
+staging samples. It does not imply independent confirmation. Dated titles,
+demo layers and activity scores do not feed these findings. No threat score,
+new API, additional feed requests or license change.
+
+Tests: tests/staging-command.test.mjs, tests/staging-ais.test.mjs,
+tests/staging-health.browser.cjs and tests/staging-visual.browser.cjs.

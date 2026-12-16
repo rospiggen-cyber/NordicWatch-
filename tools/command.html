@@ -33,6 +33,23 @@
 #ccRegions button{font-size:13px;white-space:normal}
 #ccRegions button:disabled{opacity:.55}
 @media(max-width:360px){#ccGrid button{padding:7px}#ccGrid strong{font-size:16px}#commandCenter h2{font-size:17px}}
+#ccGrid button{grid-column:1/-1;gap:3px;border:0;border-left:2px solid #315773;border-radius:4px 10px 10px 4px;padding:9px 12px}
+#ccGrid button[data-tone=warn]{border-color:#ffca76}
+#ccGrid button[data-tone=ok]{border-color:#6ad9bb}
+#ccGrid strong{font-size:16px}
+#ccGrid span{color:#8bcfe7;font-weight:600}
+#commandCenter #ccStatus{margin-top:8px;display:flex;align-items:center;text-align:left;justify-content:space-between;width:100%;gap:8px;color:#99dff7}
+#ccAvailability{font-weight:500;color:#ffd69a}
+#ccStatus b{flex:none}
+.cc-page{box-sizing:border-box;margin:auto;width:min(760px,95vw);max-width:96vw;max-height:92dvh;background:#09192b;color:#e3effb;border:1px solid #3a617a;border-radius:16px;padding:0 16px 16px;overflow:auto;overscroll-behavior:contain;color-scheme:dark;font:14px/1.5 system-ui}
+.cc-page::backdrop{background:#010916ca;backdrop-filter:blur(5px)}
+.cc-page>div:first-child{position:sticky;top:0;background:#09192b;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;z-index:1}
+.cc-page h2{margin:0;font:700 21px system-ui}
+.cc-page>div:first-child button{background:#13324b;color:#d4f1ff;min-height:44px;border:1px solid #396785;border-radius:9px;padding:8px 14px;cursor:pointer}
+#ccTechnical,#ccFinding{border-left:3px solid #79dded;background:#132c43;padding:12px;color:#cbf5ff}
+#ccProof p{overflow-wrap:anywhere}
+#ccProof small{color:#b4cadf}
+#ccSystem #nwHealth{margin:10px 0;border:1px solid #35516b;border-radius:12px}
 </style>
 <section class="card" id="commandCenter" aria-labelledby="ccHeading" hidden>
  <div class="cc-head">
@@ -44,11 +61,24 @@
   <section id="ccOptions"></section>
   <div><button id="ccReset" type="button">Reset layout</button><p id="ccFeedback" role="status"></p></div>
  </div>
+ <div class="cc-kicker">CURRENT SITUATION</div>
  <div id="ccGrid"></div>
- <p>Partial coverage · includes test layers. Missing data does not establish inactivity.</p>
+ <p>Partial coverage · test layers excluded from analysis. No threat assessment. Select a finding for evidence.</p>
+ <button type="button" id="ccStatus" aria-haspopup="dialog"><span id="ccAvailability"></span><b>System Health ›</b></button>
  <div class="cc-actions">
   <button type="button" id="ccOverview">Dashboard</button>
   <button type="button" id="ccMap">Map views</button>
   <button type="button" id="ccLicense">Licenses</button>
  </div>
 </section>
+
+<dialog id="ccSystem" class="cc-page" aria-labelledby="ccSystemTitle">
+ <div><h2 id="ccSystemTitle">System Health</h2><button type="button" id="ccReturn">Close</button></div>
+ <p id="ccTechnical"></p>
+ <div id="ccDiagnostics"></div>
+</dialog>
+<dialog id="ccProof" class="cc-page" aria-labelledby="ccProofTitle">
+ <div><h2 id="ccProofTitle"></h2><button type="button" id="ccProofClose">Close</button></div>
+ <p id="ccFinding"></p><div id="ccBasis"></div>
+ <small>Partial coverage · missing reports do not establish inactivity. Selection changes cannot establish traffic volume, intent or threats.</small>
+</dialog>

@@ -57,7 +57,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    if(mobile){
      await click('#showReports');await click('#morningBrief');
      await page.locator('#briefDrawer').waitFor({state:'visible'});await click('#briefClose');
-     await click('#mobileIntel');await click('#nwHealth summary');await click('#mobileIntelClose');
+     await click('#mobileIntel');await click('#ccStatus');await click('#ccReturn');await click('#mobileIntelClose');
      await click('#mobileIntel');
      const handle=await page.locator('.mobile-sheet-head').boundingBox();
      const cdp=await page.context().newCDPSession(page);

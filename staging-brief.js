@@ -173,13 +173,13 @@
     content.append(node('p','Observed is limited to the stated measurement. Assessed is an interpretation with supporting evidence. Neither establishes a threat.','br-note'),storageNote());
   }
   function geographic(current){
-    open('Geographic Insights','NordicWatch · v3.0 STAGING');
+    open('Geographic Insights','NordicWatch · v3.1 STAGING');
     root.NWGeographic.mount({reports:history(),current,node,button,date,name,content,view,insights});
   }
   function insights(current,days=7){
     const reports=history();
     current=current||reports[0];
-    open('Intelligence & Insights','NordicWatch · v3.0 STAGING');
+    open('Intelligence & Insights','NordicWatch · v3.1 STAGING');
     const nav=node('div',undefined,'br-head br-screen');
     const windows=node('div',undefined,'ins-windows');
     for(const n of [1,7,30]){
@@ -249,7 +249,7 @@
   }
   get('showInsights').onclick=()=>insights();
   function archive(){
-    open('Report archive','NordicWatch · v3.0 STAGING');
+    open('Report archive','NordicWatch · v3.1 STAGING');
     const reports=history();
     content.append(node('p','Open a saved snapshot without generating a new report.','br-note'));
     if(!reports.length)content.append(node('p','No briefs saved here. Open Morning Brief or Evening Brief to create one.'));
@@ -272,7 +272,7 @@
     refreshDashboard=root.NWDashboard.mount({reports:history(),content,node,button,date,name,archive,view,insights,geographic,storageNote});
   };
   window.addEventListener('load',()=>{
-    if(storage.getItem('nw.staging.home')==='dashboard'&&!drawer.classList.contains('show'))get('showDashboard').click();
+    if(location.hash!=='#system-health'&&storage.getItem('nw.staging.home')==='dashboard'&&!drawer.classList.contains('show'))get('showDashboard').click();
   });
   for(const event of ['nw-health-render','nw-situation'])document.addEventListener(event,()=>{
     if(drawer.classList.contains('show'))refreshDashboard?.();

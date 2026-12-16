@@ -107,26 +107,43 @@
       p.at-previous.at<300000||p.at-previous.at>900000)return null;
     return [previous,p].map(item=>(100*item.bins[area]/item.n).toFixed(1)+'%');
   }
-  function compareSeries(points,index,area){
+  function comparison(points,index,area){
     const current=points[index],n=value(current,area);
-    if(!n)return 'Unknown · no usable count for this selection.';
-    if(current.capped)return 'Selection capped at 300 · comparisons withheld because coverage may shift.';
-    const prior=[];
+    const result={n,prior:[],times:[],reason:''};
+    if(!n)return {...result,reason:'Unknown · no usable count for this selection.'};
+    if(current.capped)return {...result,capped:true,reason:'Selection capped at 300 · comparisons withheld because coverage may shift.'};
+    const {prior,times}=result;
     for(let i=index-1;i>=0&&prior.length<6;i--){
       const p=points[i],elapsed=points[i+1].at-p.at,v=value(p,area);
       if(!v||p.capped||elapsed>900000||elapsed<300000)break;
-      prior.push(v);
+      prior.push(v);times.push(p.at);
     }
-    if(!prior.length)return 'No adjacent comparable sample · need uncapped counts 5–15 min apart.';
-    const signed=x=>x>0?'+'+x:String(x);
-    const change='Previous '+prior[0]+' · change '+signed(n-prior[0])+'. ';
-    if(prior.length<3)return change+'Median needs 3 prior comparable samples ('+prior.length+' available).';
+    if(!prior.length)return {...result,reason:'No adjacent comparable sample · need uncapped counts 5–15 min apart.'};
+    if(prior.length<3)return {...result,reason:'Median needs 3 prior comparable samples ('+prior.length+' available).'};
     const base=median(prior),threshold=Math.max(5,Math.ceil(base*.25),Math.ceil(3*median(prior.map(x=>Math.abs(x-base)))));
     const diff=n-base;
-    return change+'Median '+base+' over '+prior.length+' prior samples · difference '+signed(diff)+
-      ' · review threshold ±'+threshold+'. '+(Math.abs(diff)>=threshold?'Selection change for review.':'Below review threshold.');
+    const direction=Math.sign(diff);
+    const sequence=[n,...prior.slice(0,3)];
+    const flag=Math.abs(diff)>=threshold;
+    const pattern=flag&&sequence.slice(1).every((v,i)=>Math.sign(sequence[i]-v)===direction);
+    return {...result,base,threshold,diff,flag,pattern};
   }
-  if(typeof module==='object'&&module.exports){module.exports={model,coverage,timeline,collect,series,compareSeries,sharePair};return;}
+  function compareSeries(points,index,area){
+    const {prior,reason,base,threshold,diff,flag,n}=comparison(points,index,area);
+    const signed=x=>x>0?'+'+x:String(x);
+    const change=prior.length?'Previous '+prior[0]+' · change '+signed(n-prior[0])+'. ':'';
+    if(reason)return change+reason;
+    return change+'Median '+base+' over '+prior.length+' prior samples · difference '+signed(diff)+
+      ' · review threshold ±'+threshold+'. '+(flag?'Selection change for review.':'Below review threshold.');
+  }
+  function review(points,at){
+    const index=points.length-1;
+    if(!at||points[index]?.at!==at||!points[index].bins)return null;
+    const overall=comparison(points,index,-1);
+    const regional=windows.map(([,name],area)=>({...comparison(points,index,area),name}));
+    return {at,overall,regional};
+  }
+  if(typeof module==='object'&&module.exports){module.exports={model,coverage,timeline,collect,series,compareSeries,sharePair,review};return;}
   const get=id=>document.getElementById(id);
   if(!get('civilAIS')||!root.L||!get('map')?.classList.contains('leaflet-container'))return;
   const layer=L.layerGroup().addTo(G.vessels);
@@ -416,7 +433,7 @@
     return {state:allowed?state:'Access paused',count:allowed&&rows.length||null,
       sampleAt:allowed&&rows.length?info.sample.at:null,checked:stamp(info?.checked),usage:measured?info.attempts+' / '+info.limited:'Unknown'};
   }
-  root.NWAIS={metrics,attach:()=>layer.addTo(G.vessels),available:()=>model(payload,Date.now()).rows.length>0,refresh};
+  root.NWAIS={metrics,review:()=>review(points,activeAt),attach:()=>layer.addTo(G.vessels),available:()=>model(payload,Date.now()).rows.length>0,refresh};
   get('densityShow').disabled=!root.NWLicense?.permits('density','asset');
   const sync=get('syncFintrafficBtn');
   sync.textContent='Refresh AIS cache view';sync.onclick=()=>{draw();refresh();};

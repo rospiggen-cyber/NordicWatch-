@@ -2,36 +2,109 @@
 (function(root){
   'use strict';
   const definitions=[
-    ['air','ADS-B health','M2 14l8-5V4a2 2 0 0 1 4 0v5l8 5v2l-8-2v5l2 2H8l2-2v-5l-8 2z'],
-    ['sea','Civil AIS','M3 12l9-4 9 4-3 6M6 18l-3-6M7 10V5h10v5M12 5V2M2 21l5-2 5 2 5-2 5 2'],
-    ['news','Publications','M4 3h16v18H4zM8 8h8M8 12h8M8 16h5'],
-    ['gaps','Data gaps','M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17h6'],
-    ['topics','My topics','M6 3h12v18l-6-4-6 4z'],
-    ['quota','ADS-B quota','M3 18a10 10 0 1 1 18 0M12 15l5-6M5 19h14']
+    ['changes','Significant changes','M3 17l6-6 4 4 8-10M14 5h7v7'],
+    ['patterns','Emerging patterns','M2 12h5l3-8 4 16 3-8h5'],
+    ['areas','Areas requiring attention','M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
+    ['confidence','Confidence level','M4 19v-4m5 4v-8m5 8V7m5 12V3'],
+    ['latest','Latest verified observations','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2']
   ];
+  const utc=t=>new Date(t).toISOString().slice(5,16).replace('T',' ')+' UTC';
+  function situation(now,health,air,sea,review){
+    const fresh=(at,age)=>Number.isSafeInteger(at)&&at<=now&&now-at<=age;
+    const hasAir=health?.d?.tone==='ok'&&fresh(air?.at,600000)&&Number.isSafeInteger(air.count)&&air.count>=0;
+    const hasSea=sea?.state==='Cached · partial'&&fresh(sea.sampleAt,1200000)&&
+      Number.isInteger(sea.count)&&sea.count>0&&sea.count<=300;
+    const observations=[];
+    if(hasSea)observations.push({at:sea.sampleAt,text:sea.count+' civil AIS positions',source:'Fintraffic / Digitraffic · CC BY 4.0 · filtered, rounded'});
+    if(hasAir)observations.push({at:air.at,text:air.count+' aircraft in selection',source:'ADSB.lol · delayed Nordic sample'});
+    observations.sort((a,b)=>b.at-a.at);
+    const sample=hasSea&&review?.at===sea.sampleAt?review:null;
+    const total=sample?.overall;
+    const regions=sample?.regional||[];
+    const ranked=regions.filter(r=>r.n&&r.name!=='Other areas').sort((a,b)=>b.n-a.n);
+    const largest=ranked[0];
+    const context=largest?'Selected at capture · '+largest.name+' '+largest.n+' of '+total.n+'.':'Insufficient regional history.';
+    const flags=regions.filter(r=>r.flag);
+    const usable=regions.filter(r=>!r.reason);
+    const comparable=total&&!total.reason;
+    const reason=total?.reason||'No comparable current AIS sample.';
+    const limited=total?.capped;
+    const why=limited?'AIS selection reached 300.':reason;
+    const evidence=r=>r.reason||('Selected '+r.n+' · median '+r.base+' · threshold ±'+r.threshold+
+      '. Earlier counts, newest first: '+r.prior.map((n,i)=>n+' ('+utc(r.times[i])+')').join(', ')+'.');
+    const rule='Review only. The difference must reach the largest of 5, 25% of the median or 3 median absolute deviations, rounded up. Requires 3–6 uncapped prior samples 5–15 minutes apart.';
+    const label=sample?'Fintraffic / Digitraffic · '+utc(sample.at)+' · all types at collection.':'Civil AIS · coverage unknown.';
+    const notes=[label,total?evidence(total):why,rule];
+    const availability=[!hasAir?'Air data missing':'',!hasSea?'Civil AIS missing':''].filter(Boolean).join(' · ')||'Partial air and maritime coverage';
+    const cards={
+      changes:[comparable?(total.flag?'AIS change for review':'Below review threshold'):'Not assessable',
+        comparable?total.n+' selected vs median '+total.base+' · ±'+total.threshold:why,notes,total?.flag],
+      patterns:[comparable?(total.pattern?(total.diff>0?'Rising selection':'Falling selection'):'No qualifying sequence'):'Not assessable',
+        comparable?[...total.prior.slice(0,3).reverse(),total.n].join(' → ')+' selected':'Needs four comparable samples.',
+        [...notes,'Three successive changes in one direction must also meet the review threshold. This describes the sample only.']],
+      areas:[flags.length?flags.map(r=>r.name).join(' · '):usable.length?'Below regional thresholds':'Review unavailable',
+        usable.length?usable.length+' of '+regions.length+' areas comparable':context,
+        [label,'Region counts show the partial selection at capture. A large share does not by itself warrant attention.',
+          ...regions.map(r=>r.name+' · '+(r.n?r.n+' selected. ':'')+evidence(r)),rule],!!flags.length],
+      confidence:[!observations.length?'Unknown':comparable?'Limited':'Insufficient for trends',
+        !observations.length?'No current validated samples.':comparable?'One partial AIS series.':limited?'Selection bias limits trend analysis.':why,
+        [availability+'.','Qualitative confidence in the AIS trend only. A partial single-source series cannot support high confidence. Air data and publications do not corroborate vessel activity.',...notes]],
+      latest:[observations[0]?.text||'No current sample',observations.length?'Sample '+utc(observations[0].at)+(observations[1]?' · '+observations[1].text+' · '+utc(observations[1].at):''):'Observation coverage unknown.',
+        ['Observed · source and freshness checks only. Counts refer to selections. Positions are not independently confirmed.',
+          ...observations.map(o=>o.text+' · '+utc(o.at)+' · '+o.source),availability+'.']]
+    };
+    return {cards,availability};
+  }
   const ids=definitions.map(d=>d[0]);
   function layout(raw){
     const unique=list=>[...new Set(Array.isArray(list)?list.filter(x=>ids.includes(x)):[])];
     const order=unique(raw?.order),off=unique(raw?.off);
     return {order:[...order,...ids.filter(k=>!order.includes(k))],off:off.length===ids.length?[]:off};
   }
-  if(typeof module==='object'&&module.exports){module.exports={layout};return;}
+  if(typeof module==='object'&&module.exports){module.exports={layout,situation};return;}
   const get=id=>document.getElementById(id),center=get('commandCenter');
   if(!center||!document.body.classList.contains('nw-layout'))return;
-  const store=root.NordicWatchStorage,key='nw.staging.command.v1';
+  const store=root.NordicWatchStorage,key='nw.staging.command.v2';
   let prefs=layout();
   try{prefs=layout(JSON.parse(store.getItem(key)));}catch{/* Defaults remain usable. */}
   function button(text,run){
     const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=run;return b;
   }
   const closeMobile=()=>{if(get('mobileIntelPanel').classList.contains('mobile-open'))get('mobileIntelClose').click();};
+  const system=get('ccSystem'),proof=get('ccProof'),health=get('nwHealth');
+  document.body.append(system,proof);
+  get('ccDiagnostics').append(health,get('licenseOpen'));
+  health.open=true;
+  const route=()=>{
+    if(location.hash==='#system-health'){
+      if(!system.open)system.showModal();
+      system.scrollTop=0;
+    }else if(system.open)system.close();
+  };
+  function openHealth(){
+    if(location.hash!=='#system-health')location.hash='system-health';
+    route();
+  }
+  root.NWSystemHealth=openHealth;
+  get('ccStatus').onclick=openHealth;
+  get('ccReturn').onclick=()=>system.close();
+  system.onclose=()=>{
+    if(location.hash==='#system-health')history.replaceState(null,'',location.pathname+location.search);
+  };
+  addEventListener('hashchange',route);
+  for(const dialog of [system,proof])dialog.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation();});
+  get('ccProofClose').onclick=()=>proof.close();
+  let selected;
+  function showEvidence(cards){
+    const [headline,,lines]=cards[selected];
+    get('ccProofTitle').textContent=definitions.find(d=>d[0]===selected)[1];
+    get('ccFinding').textContent=headline;
+    get('ccBasis').replaceChildren(...lines.map(text=>{
+      const p=document.createElement('p');p.textContent=text;return p;
+    }));
+  }
   function jump(id){
-    if(id==='news'||id==='topics'){get(id==='news'?'bulletinOpen':'watchOpen').click();return;}
-    const target=get(id==='sea'?'civilAIS':id==='gaps'?'specialistFilter':'nwHealth');
-    if(id==='gaps')target.querySelector('[data-mode="gaps"]').click();
-    if(target.id==='nwHealth')target.open=true;
-    const dest=id==='quota'?get('nwQuota'):target;
-    dest.scrollIntoView({block:'start'});dest.tabIndex=-1;dest.focus({preventScroll:true});
+    selected=id;showEvidence(refresh());proof.showModal();proof.scrollTop=0;
   }
   function returnHome(){
     get('mobileIntelPanel').scrollTop=0;
@@ -59,15 +132,21 @@
     b.querySelector('strong').textContent=value;b.querySelector('small').textContent=note;
   }
   function refresh(){
-    if(document.hidden)return;
     const h=root.NWHealth?.snapshot(),a=root.NWAIS?.metrics(),p=root.NWPublicationMetrics?.(),q=h?.q;
+    const {cards,availability}=situation(Date.now(),h,root.NWAirSummary,a,root.NWAIS?.review());
     get('ccClock').textContent=new Date().toISOString().slice(11,16)+' UTC';
-    display('air',h?.d.label||'Unknown',h?.d.cache||'Open diagnostics',h?.d.tone==='ok'?'ok':'warn');
-    display('sea',a?.count?a.count+' positions':'Unknown',a?.state||'Awaiting cache',a?.count?'ok':'warn');
-    display('news',p?.count?p.count+' titles':'Unknown',p?.state||'Static selection');
-    display('gaps',p?.total===10?p.gaps+' / 10':'Unknown','Specialist checks',p?.gaps?'warn':'');
-    display('topics',!p?.count?'Unknown':p.following?p.unread+' unread':'Choose topics','Local reading list');
-    display('quota',q?.daily?q.limit:'Unknown','Daily limit · ADSB.lol');
+    get('ccAvailability').textContent=availability;
+    get('ccTechnical').textContent=[
+      'Civil AIS · '+(a?.state||'Unknown'),
+      'Publication index · '+(p?.state||'Unknown'),
+      'Specialist gaps · '+(p?.total===10?p.gaps+' / 10':'Unknown'),
+      'ADS-B daily limit · '+(q?.daily?q.limit:'Unknown')
+    ].join('   /   ');
+    for(const [id,[value,note,,flag]] of Object.entries(cards)){
+      display(id,value,note,flag?'warn':id==='latest'&&value!=='No current sample'?'ok':'');
+    }
+    if(proof.open)showEvidence(cards);
+    return cards;
   }
   function save(focus){
     get('ccFeedback').textContent=store.setItem(key,JSON.stringify(prefs))?'Saved locally':'Session only';
@@ -110,7 +189,7 @@
   get('ccOverview').onclick=()=>{closeMobile();get('showDashboard').click();};
   get('ccMap').onclick=()=>{closeMobile();get('mapViews').click();};
   get('ccLicense').onclick=()=>get('licenseOpen').click();
-  render();center.hidden=false;
+  render();center.hidden=false;route();
   for(const event of ['nw-health-render','nw-situation','visibilitychange'])document.addEventListener(event,refresh);
   new MutationObserver(refresh).observe(get('specialistFilter'),{subtree:true,childList:true});
   get('bulletinDialog').addEventListener('close',refresh);
