@@ -568,3 +568,13 @@ six-hour selections cannot reconstruct the pre-cap population.
   score changes or new provider permissions.
 
 Tests: tests/staging-baseline.test.mjs and tests/staging-ais.browser.cjs.
+
+## v3.3 STAGING — What Changed? 2.0 (NW-URS-070)
+
+Open What Changed? from the toolbar or Command Center. Save review explicitly replaces one local checkpoint with the displayed selection. Refresh view reads existing app state without requesting data. Neither opening nor refreshing advances the checkpoint. Stored report changes opens the previous event comparison with its independent read state.
+
+The browser stores the review time, aggregate counts and sample times, public document IDs with revision dates, and a count of missing specialist inputs under `nw.staging.review.v1`. No tracks or positions are saved by this feature. Clear this key to forget the checkpoint. Storage failures limit persistence to this session.
+
+Compare eligible Baltic civil AIS positions before the 300-position map limit and Nordic cached ADS-B counts only when each sample was valid at review time (20 and 10 minutes respectively) and the second is newer. A verified empty air sample can count as zero. Missing coverage, repeated timestamps and mixed staging checks never establish activity changes. Document differences describe the curated index, including archived material. A removed entry is not a retraction. The AIS-only day and week options need a local sample for the same UTC hour one or seven days earlier. No backfill.
+
+Verification uses tests/staging-changes.test.mjs and tests/staging-ais.browser.cjs with isolated fixtures on desktop and mobile.

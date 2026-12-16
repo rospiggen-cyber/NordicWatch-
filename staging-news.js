@@ -291,6 +291,7 @@
   const filters=get('specialistFilter').querySelectorAll('button');
   let mode='all';
   const groups=new Map();
+  root.NWPublicationIndex=()=>snapshot().rows.map(r=>({key:revision(r),title:r.title,url:r.url,publisher:r.publisher,date:r.date}));
   root.NWPublicationMetrics=()=>{
     const {rows,dates,state}=snapshot();
     return {state,count:rows.length||null,oldest:rows.length?Math.min(...Object.values(dates)):null,

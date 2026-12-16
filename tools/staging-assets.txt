@@ -55,6 +55,7 @@ special-mission-analysis.js
 staging-ais.js
 staging-brief.js
 staging-baseline.js
+staging-changes.js
 staging-command.js
 staging-dashboard.js
 staging-geographic.js

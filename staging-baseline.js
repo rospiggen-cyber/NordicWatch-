@@ -105,7 +105,10 @@
     render();
   };
   setInterval(()=>{if(dialog.open&&!document.hidden)render();},30000);
-  root.NWBaseline={observe,regions(names){
+  root.NWBaseline={observe,selection(days=0){
+    if(!current||!root.NWLicense?.permits('ais','cache'))return null;
+    return days?saved.find(p=>slot(p.at)===slot(current.at)-days*24):current;
+  },regions(names){
     names.forEach((name,i)=>get('baselineArea').add(new Option(name,String(i))));
   }};
 })(globalThis);
