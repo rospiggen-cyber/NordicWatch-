@@ -19,7 +19,7 @@ function mac(key,env,id,purpose,signature){
 }
 function headers(extra={}){
   return {'cache-control':'private, no-store','x-content-type-options':'nosniff',
-    'referrer-policy':'no-referrer','x-robots-tag':'noindex, nofollow',
+    'referrer-policy':'same-origin','x-robots-tag':'noindex, nofollow',
     'x-frame-options':'DENY','x-nw-staging':BUILD_REVISION,...extra};
 }
 function page(label,body,status=200,script=''){

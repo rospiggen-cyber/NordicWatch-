@@ -42,6 +42,7 @@ test('closed beta gates static routes before assets even with no owner configure
 });
 test('owner can retrieve ten separate codes, revoked slots lose access and rotation ends all sessions',async()=>{
   const {env,get,post,login}=setup();
+  assert.equal((await get('/beta/login')).headers.get('referrer-policy'),'same-origin');
   const owner=await login(env.BETA_OWNER);
   assert.equal((await post('/beta/invite',{slot:'11'},owner)).status,400);
   const codes=new Set(),sessions=[];
