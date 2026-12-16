@@ -1,0 +1,37 @@
+<style>
+#commandCenter #baselineOpen{width:100%;margin-top:7px;text-align:left;color:#99f2d9}
+#baselineDialog select{background:#102c43;color:#ddf4ff;border:1px solid #406580;border-radius:8px;min-height:44px;padding:6px;max-width:100%}
+#baselineDialog .base-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#baselineDialog label{display:flex;gap:5px;align-items:center;min-height:44px}
+#baselineDialog input{accent-color:#70ecd2;width:18px;height:18px}
+#baselineDialog .base-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#baselineDialog .base-stats div{background:#102c43;border-radius:10px;padding:10px;color:#b4d2e8;font-size:12px}
+#baselineDialog strong{display:block;color:#81efda;font-size:21px;overflow-wrap:anywhere}
+#baselineResult{border-left:3px solid #6adbc9;padding:10px;background:#10293e}
+#baselineGraph{display:flex;align-items:end;gap:1px;height:78px;background:repeating-linear-gradient(#20374c 0 1px,transparent 1px 19px)}
+#baselineGraph i{flex:1;background:#60809c}
+#baselineGraph [data-state=observed]{background:#69dbc4}
+#baselineGraph [data-state=cap]{background:#ffc473}
+#baselineDialog small,#baselineDialog p{color:#c3d6e8}
+#baselineDialog summary{cursor:pointer;color:#88e5ff;padding:11px 0}
+#baselineList{max-height:180px;overflow:auto;list-style:none;padding:0}
+#baselineDialog a{color:#8edff1}
+</style>
+<dialog id="baselineDialog" class="cc-page" aria-labelledby="baselineHeading">
+ <div><h2 id="baselineHeading">Historical baseline</h2><button id="baselineClose" type="button">Close</button></div>
+ <div class="base-controls">
+  <select id="baselineArea" aria-label="Baseline area"><option value="-1">Baltic selection · all areas</option></select>
+  <select id="baselineDays" aria-label="Prior days"><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select>
+  <label><input id="baselineWeek" type="checkbox">Same weekday · 30/90 days</label>
+ </div>
+ <p id="baselineSource"></p>
+ <div class="base-stats"><div>Current<strong id="baselineNow"></strong></div><div>Median<strong id="baselineMedian"></strong></div><div>MAD<strong id="baselineMad"></strong></div></div>
+ <p id="baselineResult" role="status"></p>
+ <p id="baselineCoverage"></p>
+ <div id="baselineGraph" aria-hidden="true"></div>
+ <small id="baselineRange"></small><br><small>Teal · count &nbsp; Amber · capped region &nbsp; Grey · unknown</small>
+ <details><summary>Evidence by date</summary><ul id="baselineList" tabindex="0"></ul></details>
+ <p id="baselineLocal"></p>
+ <small>Latest valid sample per UTC hour. MAD is the median absolute deviation. Review threshold is the largest of 5, 25% of the median or 3 MAD, rounded up. Missing counts remain unknown. Changes may reflect reception or selection. No traffic or threat assessment.</small>
+ <p>© Fintraffic / <a href="https://www.digitraffic.fi/en/marine-traffic/" target="_blank" rel="noopener noreferrer">Digitraffic</a> · CC BY 4.0 · filtered aggregates</p>
+</dialog>

@@ -149,6 +149,7 @@
   const layer=L.layerGroup().addTo(G.vessels);
   const hidden=new Set(),buttons=new Map();
   let payload,busy=false,last=0,displayKey;
+  root.NWBaseline?.regions(windows.map(w=>w[1]));
   const regionalKey='nw.staging.civil.baltic.v1',store=root.NordicWatchStorage;
   let stored=[],persistent=true,points=[],cursor=null,activeAt=null;
   try{stored=JSON.parse(store.getItem(regionalKey))||[];}catch{stored=[];}
@@ -196,6 +197,7 @@
     const allowed=root.NWLicense?.permits('ais','cache');
     const entry=allowed?collect(info,now):null;
     activeAt=entry?.at??null;
+    root.NWBaseline?.observe(entry,entry?info.sample.eligible:null);
     points=series(allowed?info?.history:null,stored,entry,now);
     const next=points.filter(p=>p.bins);
     if(JSON.stringify(next)!==JSON.stringify(stored)){

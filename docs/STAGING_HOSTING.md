@@ -538,3 +538,33 @@ new API, additional feed requests or license change.
 
 Tests: tests/staging-command.test.mjs, tests/staging-ais.test.mjs,
 tests/staging-health.browser.cjs and tests/staging-visual.browser.cjs.
+
+## v3.2 STAGING — Historical baseline (NW-URS-069)
+
+Command Center → Historical baseline compares civil Baltic AIS snapshots.
+This view is separate from the six-hour timeline, saved briefs and Command
+Center review flags. It uses no additional requests. The browser starts a
+new history when it receives complete validated baltic-v1 samples. Earlier
+six-hour selections cannot reconstruct the pre-cap population.
+
+* All areas uses the eligible civil count supplied before selection of up to
+  300 rows. This count can exceed the map count. It reflects partial reception
+  and provider filters. Regional counts are kept only for uncapped samples.
+  Zero regional matches have unknown coverage and are excluded.
+* Local key nw.staging.baseline.baltic.v1 holds the latest valid aggregate per
+  UTC hour for today and the preceding 90 UTC dates, up to 2,184 entries.
+  Fields are sample time, eligible count and seven counts or null. No vessel
+  IDs, coordinates or raw observations. Pruning runs on use. A dormant browser
+  can retain older entries until reopened. Storage failure limits new history
+  to the session. Background collection is not guaranteed.
+* Compare the current sample (maximum age 20 minutes) to the same UTC hour
+  on prior dates. Require 5/7, 15/30 or 45/90 dates. Same weekday restricts
+  the 30/90-day choices to 4/12 dates and requires 3/8 respectively. One
+  sample represents a snapshot within an hour, never an hourly traffic total.
+* Report median, median absolute deviation and signed count difference only
+  with sufficient evidence. Review if absolute difference reaches the largest
+  of 5, 25% of median and 3 MAD, rounded up. This exploratory rule cannot
+  distinguish coverage changes from activity. No alerts, threat inference,
+  score changes or new provider permissions.
+
+Tests: tests/staging-baseline.test.mjs and tests/staging-ais.browser.cjs.

@@ -42,6 +42,19 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    assert.equal(await page.evaluate(()=>maritimeRecords.filter(isFintraffic).length),0);
    assert.match(await page.textContent('#nwSources'),/Cached · partial/);
    if(!process.env.AIS_FILE){
+     await page.click('#baselineOpen');
+     assert.equal(await page.textContent('#baselineNow'),'4');
+     assert.equal(await page.textContent('#baselineMedian'),'—');
+     await page.selectOption('#baselineDays','90');
+     assert.equal(await page.locator('#baselineGraph i').count(),90);
+     await page.check('#baselineWeek');
+     assert.equal(await page.locator('#baselineGraph i').count(),12);
+     await page.selectOption('#baselineArea','0');
+     assert.equal(await page.textContent('#baselineNow'),'—');
+     assert.ok(await page.locator('#baselineDialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+     await page.click('#baselineClose');
+     const hourly=await page.evaluate(()=>JSON.parse(localStorage.getItem('nw.staging.baseline.baltic.v1')));
+     assert.deepEqual(Object.keys(hourly[0]),['at','total','bins']);
      assert.match(await page.textContent('#seaReason'),/Previous 7/);
      await page.click('#seaPrev');
      assert.match(await page.textContent('#seaValue'),/7 selected/);
