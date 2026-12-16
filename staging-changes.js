@@ -37,12 +37,17 @@
   const key='nw.staging.review.v1',legacy=get('changed').onclick;
   const el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
   let temporary=false,displayed;
-  function card(name,title,detail,lines,gap=false){
+  function card(name,title,detail,lines,gap,model){
     const row=el('article',''),proof=el('details','');
     row.dataset.gap=String(gap);
     proof.append(el('summary','Evidence & limits'));
     for(const text of lines)proof.append(el('p',text));
     row.append(el('h3',name),el('strong',title),el('p',detail),proof);
+    const button=el('button','Evidence Panel ›');
+    button.type='button';button.setAttribute('aria-haspopup','dialog');
+    button.onclick=()=>root.NWEvidence({topic:name,headline:title,detail,lines:[...lines,...model.notes],
+      links:proof.querySelectorAll('a'),...model});
+    row.append(button);
     get('deltaCards').append(row);
     return proof;
   }
@@ -67,6 +72,7 @@
     get('deltaCards').replaceChildren();
     get('deltaStamp').textContent='Viewed '+stamp(now)+(prior?' · compared with '+stamp(prior.at):'')+
       (days?' · same UTC hour':' · '+(temporary?'Session only':'This browser'));
+    const snapshot={at:now,notes:['Viewed · '+stamp(now),prior?'Reference · '+stamp(prior.at):'Reference unavailable.']};
     let changes=0,unavailable=0;
     for(const [id,title,source] of [
       ['sea','Civil AIS · Baltic selection','© Fintraffic / Digitraffic · CC BY 4.0 · eligible positions before the map limit of 300. Reception varies.'],
@@ -77,7 +83,11 @@
       if(result.changed)changes++;
       if(result.changed===undefined)unavailable++;
       card(title,result.title,(b?b.total+' now · ':'')+result.detail,
-        [source,'Before · '+(a?a.total+' · '+stamp(a.at):'Unknown'),'Current · '+(b?b.total+' · '+stamp(b.at):'Unknown')],result.gap);
+        [source,'Before · '+(a?a.total+' · '+stamp(a.at):'Unknown'),'Current · '+(b?b.total+' · '+stamp(b.at):'Unknown')],result.gap,{
+          ...snapshot,source,kind:result.gap?'Unknown':result.changed===undefined?'Observed':'Assessed',
+          quality:(id==='sea'?'20':'10')+' min freshness limit at each review. '+(days?'Matched by UTC hour.':'Local reference.'),
+          uncertainty:result.changed===undefined?'Unknown · no distinct comparable pair.':'Limited · count difference only. Reception varies.',
+          gaps:result.gap?result.detail:'Activity outside the selection is unknown.'});
     }
     if(!days){
       const delta=publications(prior?.docs,current.docs);
@@ -86,7 +96,12 @@
       else if(added.length||delta.removed.length)changes++;
       const proof=card('Publication index',delta?added.length+' added · '+delta.removed.length+' removed':'No comparison',
         (current.docs?.length??'Unknown')+' in curated selection · '+(root.NWPublicationMetrics?.().state||'Unknown'),
-        ['Sveriges riksdag and European Commission. Changes refer to document ID and date. Removed titles may have left the selection. Publication is not confirmation of an event.'],!delta);
+        ['Sveriges riksdag and European Commission. Changes refer to document ID and date. Removed titles may have left the selection. Publication is not confirmation of an event.'],!delta,{
+          ...snapshot,kind:delta?'Observed':'Unknown',source:'Sveriges riksdag · European Commission',
+          quality:'Curated document revisions. Only additions have links below.',
+          uncertainty:'Event verification unknown. A document records a publication only.',
+          gaps:delta?'The index is selective. Removed entries may still exist.':'Two valid document selections required.',
+          notes:[...snapshot.notes,...(delta?.removed||[]).map(id=>'Left selection · '+id)]});
       for(const doc of added){
         const link=el('a',doc.date+' · '+doc.publisher+' · '+doc.title);link.href=doc.url;
         link.target='_blank';link.rel='noopener noreferrer';proof.append(link);
@@ -94,7 +109,11 @@
       const a=prior?.gaps,b=current.gaps;
       card('Coverage · mixed staging checks',a!=null&&b!=null?a+' → '+b+' gaps':'No comparison',
         b==null?'Current coverage unknown':b+' of 10 without current counts',
-        ['Includes staging test layers. A gap describes a missing count. It is not a change in activity.'],a==null||b==null);
+        ['Includes staging test layers. A gap describes a missing count. It is not a change in activity.'],a==null||b==null,{
+          ...snapshot,kind:'Mixed test data',source:'NordicWatch · staging Scan Cards',
+          quality:'Diagnostic counts include test layers.',
+          uncertainty:'Unknown · excluded from activity assessments.',
+          gaps:b==null?'No complete diagnostic run.':b+' of 10 checks without current counts.'});
     }
     get('deltaSummary').textContent=
       !prior?(days?(current.sea?'No matching sample in local history.':'Current AIS sample unavailable.'):

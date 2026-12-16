@@ -1,6 +1,7 @@
 <style>
 #commandCenter #baselineOpen{width:100%;margin-top:7px;text-align:left;color:#99f2d9}
-#baselineDialog select{background:#102c43;color:#ddf4ff;border:1px solid #406580;border-radius:8px;min-height:44px;padding:6px;max-width:100%}
+#baselineProof{cursor:pointer;padding:9px 14px}
+#baselineProof,#baselineDialog select{background:#102c43;color:#ddf4ff;border:1px solid #406580;border-radius:8px;min-height:44px;padding:6px;max-width:100%}
 #baselineDialog .base-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #baselineDialog label{display:flex;gap:5px;align-items:center;min-height:44px}
 #baselineDialog input{accent-color:#70ecd2;width:18px;height:18px}
@@ -28,6 +29,7 @@
  <div class="base-stats"><div>Current<strong id="baselineNow"></strong></div><div>Median<strong id="baselineMedian"></strong></div><div>MAD<strong id="baselineMad"></strong></div></div>
  <p id="baselineResult" role="status"></p>
  <p id="baselineCoverage"></p>
+ <button id="baselineProof" type="button" aria-haspopup="dialog">Evidence Panel ›</button>
  <div id="baselineGraph" aria-hidden="true"></div>
  <small id="baselineRange"></small><br><small>Teal · count &nbsp; Amber · capped region &nbsp; Grey · unknown</small>
  <details><summary>Evidence by date</summary><ul id="baselineList" tabindex="0"></ul></details>

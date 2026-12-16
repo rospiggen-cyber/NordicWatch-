@@ -43,6 +43,12 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    assert.match(await page.textContent('#nwSources'),/Cached · partial/);
    if(!process.env.AIS_FILE){
      await page.waitForFunction(()=>window.NWPublicationIndex?.().length===11);
+     await page.click('#ccGrid [data-module=latest]');
+     assert.equal(await page.innerText('#ccKind'),'Observed');
+     assert.match(await page.innerText('#ccOrigin'),/Fintraffic/);
+     assert(await page.locator('#ccProof').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+     if(process.env.PROOF_SCREEN)await page.screenshot({path:process.env.PROOF_SCREEN+mobile+'.png'});
+     await page.click('#ccProofClose');
      await page.click('#deltaOpen');
      assert.equal(await page.locator('#deltaCards article').count(),4);
      assert.match(await page.innerText('#deltaSummary'),/No saved review/);
@@ -63,6 +69,14 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
      await page.click('#deltaRefresh');
      assert.match(await page.innerText('#deltaCards'),/\+1 position$/m);
      assert.match(await page.innerText('#deltaCards'),/1 added/);
+     for(const [i,kind] of ['Assessed','Unknown','Observed','Mixed test data'].entries()){
+       await page.locator('#deltaCards button').nth(i).click();
+       assert.equal(await page.innerText('#ccKind'),kind);
+       if(i===2)assert.equal(await page.locator('#ccBasis a').count(),1);
+       await page.keyboard.press('Escape');
+       await page.waitForSelector('#ccProof',{state:'hidden'});
+       assert(await page.isVisible('#deltaDesk'));
+     }
      if(process.env.DELTA_SCREEN)await page.screenshot({path:process.env.DELTA_SCREEN+mobile+'.png'});
      await page.selectOption('#deltaPeriod','7');
      assert.equal(await page.locator('#deltaCards article').count(),1);
@@ -73,6 +87,10 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
      await page.click('#baselineOpen');
      assert.equal(await page.textContent('#baselineNow'),'4');
      assert.equal(await page.textContent('#baselineMedian'),'—');
+     await page.click('#baselineProof');
+     assert.equal(await page.innerText('#ccKind'),'Unknown');
+     assert.match(await page.innerText('#ccGaps'),/7 of 7/);
+     await page.click('#ccProofClose');
      await page.selectOption('#baselineDays','90');
      assert.equal(await page.locator('#baselineGraph i').count(),90);
      await page.check('#baselineWeek');

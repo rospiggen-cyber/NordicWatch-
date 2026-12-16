@@ -578,3 +578,11 @@ The browser stores the review time, aggregate counts and sample times, public do
 Compare eligible Baltic civil AIS positions before the 300-position map limit and Nordic cached ADS-B counts only when each sample was valid at review time (20 and 10 minutes respectively) and the second is newer. A verified empty air sample can count as zero. Missing coverage, repeated timestamps and mixed staging checks never establish activity changes. Document differences describe the curated index, including archived material. A removed entry is not a retraction. The AIS-only day and week options need a local sample for the same UTC hour one or seven days earlier. No backfill.
 
 Verification uses tests/staging-changes.test.mjs and tests/staging-ais.browser.cjs with isolated fixtures on desktop and mobile.
+
+## v3.4 STAGING — Evidence Panel (NW-URS-071)
+
+Select any Current Situation card, or open Evidence Panel in What Changed? or Historical baseline. The dialog freezes the displayed finding, UTC snapshot time, source, quality, uncertainty, gaps and method. Reopen after refreshing the underlying view to inspect a newer result. Escape returns to the underlying view. No new storage or data requests are needed.
+
+Observed describes validated source selections or document index changes. Assessed describes supported comparisons within the selected sample. Unknown covers insufficient or inconsistent evidence. Mixed test data labels specialist diagnostics separately. A verified zero aircraft count is valid. Missing reports cannot establish inactivity. Partial single-source counts do not establish intent or threats. The short-term Command Center comparison uses the map selection and requires uncapped history. The Baltic baseline and What Changed? use eligible totals before the map limit.
+
+Tests cover supporting series, timestamp and count mismatches, missing and flagged data, document links, nested dialog navigation and responsive layout in tests/staging-command.test.mjs and tests/staging-ais.browser.cjs.

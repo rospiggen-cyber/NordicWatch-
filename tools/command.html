@@ -47,7 +47,22 @@
 .cc-page h2{margin:0;font:700 21px system-ui}
 .cc-page>div:first-child button{background:#13324b;color:#d4f1ff;min-height:44px;border:1px solid #396785;border-radius:9px;padding:8px 14px;cursor:pointer}
 #ccTechnical,#ccFinding{border-left:3px solid #79dded;background:#132c43;padding:12px;color:#cbf5ff}
-#ccProof p{overflow-wrap:anywhere}
+#ccProof{width:min(720px,95vw);overflow-wrap:anywhere;font:14px/1.5 system-ui}
+#ccProof h3{margin:8px 0;font-size:17px}
+#ccProof p{margin:6px 0}
+#ccProof .proof-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:#b6cbe1;font-size:12px}
+#ccKind{padding:4px 10px;border-radius:20px;background:#163d40;color:#81f1cf;font-weight:700}
+#ccKind[data-kind="Unknown"],#ccKind[data-kind="Mixed test data"]{background:#403523;color:#ffda8b}
+#ccKind[data-kind="Assessed"]{background:#243c60;color:#bcd8ff}
+#ccProof #ccFinding{font-size:19px;font-weight:700;border-radius:0 10px 10px 0}
+#ccProof dl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+#ccProof dl div{border:1px solid #2e506b;border-radius:10px;padding:10px;background:#0e2236}
+#ccProof dt,#ccProof h4{font:bold 12px system-ui;letter-spacing:.07em;color:#8cdff6;text-transform:uppercase;margin:0 0 5px}
+#ccProof dd{margin:0}
+#ccBasis{border-left:1px solid #395775;margin:10px 5px 16px;padding-left:16px}
+#ccBasis p:before{content:"";display:inline-block;width:7px;height:7px;background:#83d6ec;border-radius:50%;margin:0 13px 1px -20px}
+#ccBasis a{display:block;color:#9be6fa;padding:7px 0}
+@media(max-width:550px){#ccProof dl{grid-template-columns:1fr}}
 #ccProof small{color:#b4cadf}
 #ccSystem #nwHealth{margin:10px 0;border:1px solid #35516b;border-radius:12px}
 </style>
@@ -63,7 +78,7 @@
  </div>
  <div class="cc-kicker">CURRENT SITUATION</div>
  <div id="ccGrid"></div>
- <p>Partial coverage · test layers excluded from analysis. No threat assessment. Select a finding for evidence.</p>
+ <p>Partial coverage · test layers excluded from analysis. No threat assessment. Select a finding to open the Evidence Panel.</p>
  <button type="button" id="ccStatus" aria-haspopup="dialog"><span id="ccAvailability"></span><b>System Health ›</b></button>
  <button type="button" id="deltaOpen" aria-haspopup="dialog">What Changed? · Review evidence</button>
  <button type="button" id="baselineOpen" aria-haspopup="dialog">Historical baseline · Civil AIS</button>
@@ -80,7 +95,15 @@
  <div id="ccDiagnostics"></div>
 </dialog>
 <dialog id="ccProof" class="cc-page" aria-labelledby="ccProofTitle">
- <div><h2 id="ccProofTitle"></h2><button type="button" id="ccProofClose">Close</button></div>
- <p id="ccFinding"></p><div id="ccBasis"></div>
+ <div><h2 id="ccProofTitle">Evidence Panel</h2><button type="button" id="ccProofClose">Close</button></div>
+ <div class="proof-meta"><span id="ccKind"></span><time id="ccAsOf"></time></div>
+ <h3 id="ccTopic"></h3><p id="ccFinding"></p><p id="ccExplanation"></p>
+ <dl>
+  <div><dt>Source</dt><dd id="ccOrigin"></dd></div>
+  <div><dt>Data quality</dt><dd id="ccQuality"></dd></div>
+  <div><dt>Uncertainty</dt><dd id="ccUncertainty"></dd></div>
+  <div><dt>Coverage gaps</dt><dd id="ccGaps"></dd></div>
+ </dl>
+ <h4>Evidence &amp; method</h4><div id="ccBasis"></div>
  <small>Partial coverage · missing reports do not establish inactivity. Selection changes cannot establish traffic volume, intent or threats.</small>
 </dialog>

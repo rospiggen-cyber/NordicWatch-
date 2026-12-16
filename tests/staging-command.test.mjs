@@ -35,3 +35,28 @@ test('fresh source checks required, even when an air aggregate remains',()=>{
  assert.match(command.situation(at,{d:{tone:'ok'}},air).cards.latest[0],/0 aircraft/);
  assert.equal(command.situation(at,{d:{tone:'warn'}},air).cards.latest[0],'No current sample');
 });
+test('panel labels only supported counts and assessments',()=>{
+ const now=Date.now(),sea={state:'Cached · partial',sampleAt:now,count:20};
+ const history=[8,9,10,20].map((n,i)=>({n,at:now-(3-i)*600000,bins:[n,0,0,0,0,0,0],capped:false}));
+ const review=ais.review(history,now);
+ const {panels}=command.situation(now,null,null,sea,review);
+ assert.equal(panels.latest.kind,'Observed');
+ for(const id of ['areas','changes','patterns','confidence']){
+   assert.equal(panels[id].kind,'Assessed');
+   assert.match(panels[id].source,/Fintraffic/);
+   assert.match(panels[id].uncertainty,/Limited/);
+   assert.ok(panels[id].gaps);
+   assert.match(panels[id].lines.join(' '),/median 9/);
+ }
+ for(const changed of [{...sea,count:19},{...sea,test:true},{...sea,sampleAt:now-1200001}]){
+   assert.equal(command.situation(now,null,null,changed,review).panels.changes.kind,'Unknown');
+ }
+});
+test('unavailable sources and test inputs never support findings',()=>{
+ const at=Date.now();
+ for(const air of [null,{at,count:4,traceTest:true},{at:at+10,count:1},{at:at-600001,count:20}]){
+   const {panels}=command.situation(at,{d:{tone:'ok'}},air);
+   for(const p of Object.values(panels))assert.equal(p.kind,'Unknown');
+ }
+ assert.equal(command.situation(at,{d:{tone:'ok'}},{at,count:0}).panels.latest.kind,'Observed');
+});

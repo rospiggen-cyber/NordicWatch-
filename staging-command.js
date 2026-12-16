@@ -8,17 +8,18 @@
     ['confidence','Confidence level','M4 19v-4m5 4v-8m5 8V7m5 12V3'],
     ['latest','Latest verified observations','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2']
   ];
-  const utc=t=>new Date(t).toISOString().slice(5,16).replace('T',' ')+' UTC';
+  const utc=t=>new Date(t).toISOString().slice(0,19).replace('T',' ')+' UTC';
   function situation(now,health,air,sea,review){
+    const marked=x=>x&&(x.demo||x.fixture||x.test||x.synthetic||x.traceTest||x.mock);
     const fresh=(at,age)=>Number.isSafeInteger(at)&&at<=now&&now-at<=age;
-    const hasAir=health?.d?.tone==='ok'&&fresh(air?.at,600000)&&Number.isSafeInteger(air.count)&&air.count>=0;
-    const hasSea=sea?.state==='Cached · partial'&&fresh(sea.sampleAt,1200000)&&
+    const hasAir=!marked(air)&&health?.d?.tone==='ok'&&fresh(air?.at,600000)&&Number.isSafeInteger(air.count)&&air.count>=0;
+    const hasSea=!marked(sea)&&sea?.state==='Cached · partial'&&fresh(sea.sampleAt,1200000)&&
       Number.isInteger(sea.count)&&sea.count>0&&sea.count<=300;
     const observations=[];
     if(hasSea)observations.push({at:sea.sampleAt,text:sea.count+' civil AIS positions',source:'Fintraffic / Digitraffic · CC BY 4.0 · filtered, rounded'});
     if(hasAir)observations.push({at:air.at,text:air.count+' aircraft in selection',source:'ADSB.lol · delayed Nordic sample'});
     observations.sort((a,b)=>b.at-a.at);
-    const sample=hasSea&&review?.at===sea.sampleAt?review:null;
+    const sample=hasSea&&!marked(review)&&!marked(review?.overall)&&review?.overall?.n===sea.count&&review.at===sea.sampleAt?review:null;
     const total=sample?.overall;
     const regions=sample?.regional||[];
     const ranked=regions.filter(r=>r.n&&r.name!=='Other areas').sort((a,b)=>b.n-a.n);
@@ -53,7 +54,22 @@
         ['Observed · source and freshness checks only. Counts refer to selections. Positions are not independently confirmed.',
           ...observations.map(o=>o.text+' · '+utc(o.at)+' · '+o.source),availability+'.']]
     };
-    return {cards,availability};
+    const panels={};
+    for(const [id,topic] of definitions){
+      const [headline,detail,lines]=cards[id];
+      const latest=id==='latest',regional=id==='areas';
+      const supported=latest?observations.length>0:regional?usable.length>0:!!comparable;
+      panels[id]={topic,headline,detail,lines,at:now,
+        kind:!supported?'Unknown':latest?'Observed':'Assessed',
+        source:latest?observations.map(o=>o.source).join(' · ')||'Civil AIS and ADS-B unavailable':'Fintraffic / Digitraffic · CC BY 4.0 · civil AIS',
+        quality:latest?'Freshness limits · AIS 20 min, ADS-B 10 min. Valid sources · '+observations.length:
+          (sample?total.n+' selected · '+utc(sample.at):'No matching validated series.')+
+          (regional?' '+usable.length+' of '+regions.length+' areas comparable.':sample?' '+total.prior.length+' comparable earlier samples.':''),
+        uncertainty:!supported?'Unknown · insufficient evidence.':latest?'Partial coverage · independent confirmation unavailable.':'Limited confidence · one partial series. Reception can change the count.',
+        gaps:latest?availability:regional&&regions.length?regions.length-usable.length+' areas without a comparison. See regional evidence.':
+          !supported?why:'Coverage outside the sampled selection is unknown.'};
+    }
+    return {cards,availability,panels};
   }
   const ids=definitions.map(d=>d[0]);
   function layout(raw){
@@ -94,18 +110,25 @@
   addEventListener('hashchange',route);
   for(const dialog of [system,proof])dialog.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation();});
   get('ccProofClose').onclick=()=>proof.close();
-  let selected;
-  function showEvidence(cards){
-    const [headline,,lines]=cards[selected];
-    get('ccProofTitle').textContent=definitions.find(d=>d[0]===selected)[1];
-    get('ccFinding').textContent=headline;
-    get('ccBasis').replaceChildren(...lines.map(text=>{
+  // Freeze the evidence with the finding. Background updates only update the tiles.
+  function showEvidence(model){
+    const {topic,headline,detail,kind,source,quality,uncertainty,gaps,at,lines,links=[]}=model;
+    for(const [key,value] of Object.entries({Topic:topic,Finding:headline,Explanation:detail,Kind:kind,
+      Origin:source,Quality:quality,Uncertainty:uncertainty,Gaps:gaps,AsOf:'Snapshot · '+utc(at)})){
+      get('cc'+key).textContent=value;
+    }
+    get('ccKind').dataset.kind=kind;
+    get('ccAsOf').dateTime=new Date(at).toISOString();
+    const basis=get('ccBasis');
+    basis.replaceChildren(...lines.map(text=>{
       const p=document.createElement('p');p.textContent=text;return p;
     }));
+    for(const link of links)basis.append(link.cloneNode(true));
+    proof.showModal();proof.scrollTop=0;
   }
-  function jump(id){
-    selected=id;showEvidence(refresh());proof.showModal();proof.scrollTop=0;
-  }
+  root.NWEvidence=showEvidence;
+  let panels;
+  function jump(id){showEvidence(panels[id]);}
   function returnHome(){
     get('mobileIntelPanel').scrollTop=0;
     get('ccHeading').focus({preventScroll:true});
@@ -133,7 +156,7 @@
   }
   function refresh(){
     const h=root.NWHealth?.snapshot(),a=root.NWAIS?.metrics(),p=root.NWPublicationMetrics?.(),q=h?.q;
-    const {cards,availability}=situation(Date.now(),h,root.NWAirSummary,a,root.NWAIS?.review());
+    const {cards,availability,panels:next}=situation(Date.now(),h,root.NWAirSummary,a,root.NWAIS?.review());
     get('ccClock').textContent=new Date().toISOString().slice(11,16)+' UTC';
     get('ccAvailability').textContent=availability;
     get('ccTechnical').textContent=[
@@ -145,7 +168,7 @@
     for(const [id,[value,note,,flag]] of Object.entries(cards)){
       display(id,value,note,flag?'warn':id==='latest'&&value!=='No current sample'?'ok':'');
     }
-    if(proof.open)showEvidence(cards);
+    panels=next;
     return cards;
   }
   function save(focus){

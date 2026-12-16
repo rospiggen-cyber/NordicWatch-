@@ -81,6 +81,17 @@
     text('Coverage',r.used+' / '+r.history.length+' prior dates comparable · minimum '+r.required+
       ' · '+(same?'same weekday · ':'')+new Date(r.ref).toISOString().slice(11,13)+':00–59 UTC');
     text('Local',(temporary?'Session only':'This browser')+' · '+saved.length+' hourly samples. History grows while staging is open.');
+    const evidence={at:Date.now(),topic:'Historical baseline · '+get('baselineArea').selectedOptions[0].textContent,
+      headline:get('baselineResult').textContent,detail:get('baselineCoverage').textContent,
+      kind:r.reason?'Unknown':'Assessed',source:'Fintraffic / Digitraffic · CC BY 4.0 · civil AIS',
+      quality:days+' days · '+(area<0?'eligible positions before map limit':'uncapped regional counts')+' · local history.',
+      uncertainty:r.reason?'Unknown · '+r.reason:'Limited · changes in reception can affect the median.',
+      gaps:(r.history.length-r.used)+' of '+r.history.length+' prior dates without comparable evidence.',
+      lines:[get('baselineSource').textContent+' · count '+(r.current??'unknown'),
+        'Median '+(r.base??'unknown')+' · median absolute deviation '+(r.mad??'unknown')+'.',
+        'Threshold · largest of 5, 25% of median or 3 median absolute deviations, rounded up.',
+        ...r.history.slice().reverse().map(h=>(h.n?stamp(h.at):stamp(h.at).slice(0,10))+' · '+(h.reason||h.n))]};
+    get('baselineProof').onclick=()=>root.NWEvidence(evidence);
     const graph=get('baselineGraph'),list=get('baselineList');
     graph.replaceChildren();list.replaceChildren();
     const max=Math.max(1,...r.history.map(h=>h.n??0));
