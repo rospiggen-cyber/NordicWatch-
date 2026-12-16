@@ -34,3 +34,12 @@ test('median absolute deviation limits flags on noisy input',()=>{
  const x=api.compare([5,10,20,30,50].map((n,i)=>entry(i+1,n)),entry(0,42),now,7);
  assert.equal(x.mad,10);assert.equal(x.threshold,30);assert.equal(x.flag,false);
 });
+test('versioned full counts survive capped map samples without upgrading legacy history',()=>{
+ const complete=i=>({...entry(i),total:420,regionalVersion:1,bins:[400,20,0,0,0,0,0]});
+ const past=Array.from({length:7},(_,i)=>complete(i+1));
+ assert.equal(api.compare(past,complete(0),now,7,0).base,400);
+ assert.equal(api.compare(past,complete(0),now,7,1).current,20);
+ assert.equal(api.compare(past,complete(0),now,7,2).current,null);
+ assert.equal(api.compare(past.map(p=>({...p,regionalVersion:undefined})),complete(0),now,7,0).used,0);
+ assert.equal(api.merge([{...complete(0),bins:[300,0,0,0,0,0,0]}],null,now).length,0);
+});

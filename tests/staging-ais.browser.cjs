@@ -18,6 +18,11 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    const data={stage:'ais-staging',status:'AVAILABLE',source:'Fintraffic / Digitraffic',license:'CC BY 4.0',
      checked:now,http:200,day:Math.floor(now/86400000),attempts:2,limited:0,sample,history:[{scope:sample.scope,at:sample.at-600000,count:7,capped:false},
        {scope:sample.scope,at:sample.at,count:sample.rows.length,capped:sample.eligible>300}]};
+   if(!process.env.AIS_FILE){
+     sample.regionalV1=[0,0,0,3,0,1,0];
+     Object.assign(data.history[0],{eligible:7,regionalV1:[0,0,0,5,0,2,0]});
+     Object.assign(data.history[1],{eligible:4,regionalV1:sample.regionalV1});
+   }
    let reads=0;
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',route=>{
@@ -42,6 +47,22 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    assert.equal(await page.evaluate(()=>maritimeRecords.filter(isFintraffic).length),0);
    assert.match(await page.textContent('#nwSources'),/Cached · partial/);
    if(!process.env.AIS_FILE){
+     await page.click('#aqShortcut');
+     assert.equal(await page.locator('#aqRows button').count(),7);
+     assert.equal(await page.innerText('#aqEligible'),'4');
+     assert.equal(await page.innerText('#aqExcluded'),'0');
+     assert.equal(await page.locator('#aqRows .aq-known').first().innerText(),'-2');
+     assert(await page.locator('#aqDesk').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+     if(process.env.AQ_SCREEN)await page.screenshot({path:process.env.AQ_SCREEN+mobile+'.png'});
+     await page.locator('#aqRows button').nth(3).click();
+     assert.equal(await page.innerText('#ccKind'),'Assessed');
+     assert.match(await page.innerText('#ccBasis'),/Previous .*5/);
+     await page.click('#ccProofClose');
+     await page.click('#aqBaseline');
+     await page.selectOption('#baselineArea','3');
+     assert.equal(await page.innerText('#baselineNow'),'3');
+     await page.selectOption('#baselineArea','-1');
+     await page.click('#baselineClose');
      await page.waitForFunction(()=>window.NWPublicationIndex?.().length===11);
      assert.equal(await page.locator('#watchOpen').count(),1);
      await page.click('#personalWatchOpen');

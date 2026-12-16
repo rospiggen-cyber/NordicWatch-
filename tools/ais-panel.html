@@ -79,6 +79,7 @@
  <p id="civilTime">Awaiting staging cache</p>
  <div id="civilTypes"></div>
  <p id="civilScope"></p>
+ <button type="button" id="aqOpen" aria-haspopup="dialog">AIS Coverage &amp; Data Quality</button>
  <p id="civilCredit">© Fintraffic / <a href="https://www.digitraffic.fi/en/marine-traffic/" target="_blank" rel="noopener noreferrer">Digitraffic</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · filtered &amp; rounded</p>
  <section id="seaIntel" aria-label="Maritime Intelligence">
   <div class="ais-kicker">Maritime Intelligence · 6 h</div>
@@ -146,3 +147,30 @@
    <p>Deduplicated and rounded to 0.01°. Provided as is, unsuitable for navigation.</p>
  </details>
 </section>
+<style>
+#commandCenter #aqShortcut,#civilAIS #aqOpen{width:100%;margin-top:8px;text-align:left;background:#133349;color:#9be7fa;padding:10px;border:1px solid #335571;border-radius:9px;min-height:44px;cursor:pointer}
+#aqDesk{font:14px/1.5 system-ui}
+#aqDesk p,#aqDesk small{color:#bbd1e6}
+#aqStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#aqStats div{background:#10283d;border:1px solid #31516a;padding:10px;border-radius:10px;overflow-wrap:anywhere}
+#aqStats b{display:block;color:#89ead6;font-size:23px}
+#aqStats div:last-child b{color:#ffd590}
+#aqDesk .aq-head,#aqRows button{display:grid;grid-template-columns:minmax(0,1fr) 68px 65px;align-items:center;text-align:right;gap:4px;padding:8px}
+#aqDesk .aq-head{color:#afcfe5;font-size:12px}
+#aqDesk span:first-child{text-align:left}
+#aqRows button,#aqBaseline{position:relative;width:100%;background:#10253a;color:#def1ff;min-height:46px;border:1px solid #2f516c;border-radius:8px;font:14px system-ui;margin-bottom:6px;cursor:pointer}
+#aqRows button:hover,#aqBaseline:hover{background:#1b3c58}
+#aqRows i{position:absolute;height:3px;bottom:0;left:0;background:#62c7e4;border-radius:4px}
+#aqRows .aq-known{color:#92e7d4}
+</style>
+<dialog id="aqDesk" class="cc-page" aria-labelledby="aqTitle">
+ <div><h2 id="aqTitle">AIS Coverage &amp; Data Quality</h2><button id="aqClose">Close</button></div>
+ <div id="aqStats"><div>Eligible<b id="aqEligible">—</b></div><div>Map sample<b id="aqSelected">—</b></div><div>Outside map sample<b id="aqExcluded">—</b></div></div>
+ <p id="aqStatus" role="status"></p>
+ <small>Counts before the 300-position map limit. Select a region for evidence. Bars compare eligible counts within this snapshot.</small>
+ <div class="aq-head"><span>Region</span><span>Eligible</span><span>Change</span></div>
+ <div id="aqRows"></div>
+ <p>— Comparison unavailable. Zero matches cannot establish inactivity. Personal circles still use the map selection.</p>
+ <button type="button" id="aqBaseline">Historical baseline ›</button>
+ <small>© Fintraffic / Digitraffic · CC BY 4.0 · filtered and rounded civil AIS. Partial reception. The map sample fraction measures selection, not receiver coverage.</small>
+</dialog>

@@ -78,6 +78,29 @@
     return {at:sample.at,n:rows.length,capped:sample.eligible>300,
       bins:coverage(rows).areas.map(a=>a.total)};
   }
+  // regionalV1 uses the seven display windows in first-match order.
+  function validBins(raw,total){
+    return count(total)&&total>0&&total<=10000000&&Array.isArray(raw)&&raw.length===7&&
+      raw.every(count)&&raw.reduce((a,b)=>a+b,0)===total;
+  }
+  function quality(entry,info,now){
+    const sample=info?.sample;
+    if(!entry||!sample||sample.at!==entry.at||entry.at>now||now-entry.at>1200000)return null;
+    const total=sample.eligible;
+    const bins=sample.regionalV1===undefined&&!entry.capped?entry.bins:sample.regionalV1;
+    const valid=validBins(bins,total)&&bins.every((n,i)=>n>=entry.bins[i]);
+    const result={total,selected:entry.n,at:entry.at,bins:valid?bins:null,previous:null};
+    if(!valid||!Array.isArray(info.history))return result;
+    // Never bridge an intervening invalid or legacy snapshot.
+    const end=info.history.at(-1),p=info.history.at(-2);
+    if(!end||end.count!==entry.n||end.capped!==entry.capped||end.at!==entry.at||fixture(end)||end.scope!=='baltic-v1'||end.eligible!==total||
+      !validBins(end.regionalV1,total)||end.regionalV1.some((n,i)=>n!==bins[i]))return result;
+    if(p&&!fixture(p)&&p.scope==='baltic-v1'&&count(p.at)&&entry.at-p.at>=300000&&entry.at-p.at<=900000&&
+      validBins(p.regionalV1,p.eligible)&&p.count===Math.min(p.eligible,300)&&p.capped===(p.eligible>300)){
+      result.previous={at:p.at,bins:p.regionalV1};
+    }
+    return result;
+  }
   function series(history,stored,entry,now){
     const points=new Map();
     const recent=t=>count(t)&&t<=now&&now-t<=horizon;
@@ -143,7 +166,7 @@
     const regional=windows.map(([,name],area)=>({...comparison(points,index,area),name}));
     return {at,overall,regional};
   }
-  if(typeof module==='object'&&module.exports){module.exports={model,coverage,timeline,collect,series,compareSeries,sharePair,review};return;}
+  if(typeof module==='object'&&module.exports){module.exports={model,coverage,timeline,collect,series,compareSeries,sharePair,review,quality};return;}
   const get=id=>document.getElementById(id);
   if(!get('civilAIS')||!root.L||!get('map')?.classList.contains('leaflet-container'))return;
   const layer=L.layerGroup().addTo(G.vessels);
@@ -193,11 +216,64 @@
     get('seaLocal').textContent=(persistent?'Local':'Session only')+' · '+points.filter(x=>x.bins).length+
       ' regional samples. '+(p?.bins?'Shares of selection only. '+(points[index-1]?.bins?'Previous '+stamp(points[index-1].at)+' → selected time.':'No adjacent regional sample.'):'Regional history starts when this browser receives a sample.');
   }
+  const desk=get('aqDesk');
+  document.body.append(desk);
+  let latestQuality;
+  const fullStamp=t=>new Date(t).toISOString().slice(0,19).replace('T',' ')+' UTC';
+  function drawQuality(){
+    const now=Date.now(),q=latestQuality&&root.NWLicense?.permits('ais','cache')&&
+      now>=latestQuality.at&&now-latestQuality.at<=1200000?latestQuality:null;
+    const rows=get('aqRows');
+    const index=[...rows.children].indexOf(document.activeElement);
+    rows.replaceChildren();
+    get('aqEligible').textContent=q?.total??'—';
+    get('aqSelected').textContent=q?.selected??'—';
+    get('aqExcluded').textContent=q?q.total-q.selected:'—';
+    get('aqStatus').textContent=!q?'No current validated civil AIS selection.':!q.bins?
+      'Regional counts unavailable. Waiting for a validated pre-limit sample.':
+      'Sample · '+fullStamp(q.at)+(q.previous?' · previous · '+fullStamp(q.previous.at):' · Awaiting adjacent comparable history.');
+    get('aqOpen').textContent='AIS Coverage & Data Quality'+(q?' · '+q.selected+' / '+q.total:' · Unknown');
+    if(!q?.bins)return;
+    const max=Math.max(...q.bins);
+    windows.forEach(([,name],i)=>{
+      const n=q.bins[i],prior=q.previous?.bins[i],canCompare=!!(n&&prior),delta=n-prior;
+      const row=document.createElement('button'),label=document.createElement('span'),count=document.createElement('b');
+      const diff=document.createElement('span'),bar=document.createElement('i');
+      row.type='button';row.setAttribute('aria-haspopup','dialog');
+      label.textContent=name;count.textContent=n;
+      diff.textContent=canCompare?(delta>0?'+':'')+delta:'—';
+      diff.className=canCompare?'aq-known':'';
+      bar.style.width=100*n/max+'%';
+      row.append(label,count,diff,bar);
+      const reason=!q.previous?'No comparable adjacent snapshot.':!canCompare?'No matches in one selection. Activity unknown.':'';
+      const detail=reason||prior+' → '+n+' · difference '+diff.textContent;
+      row.onclick=()=>root.NWEvidence({
+        topic:name+' · eligible civil AIS',headline:n+' eligible positions',detail,at:now,kind:canCompare?'Assessed':'Observed',
+        source:'Fintraffic / Digitraffic · CC BY 4.0',quality:'All eligible civil positions before map selection · rounded to 0.01°.',
+        uncertainty:'Partial reception and rounding can change regional counts.',
+        gaps:reason||'Receiver coverage is incomplete.',
+        scores:[{scope:'Regional comparison',feed:'ais',at:q.at,usable:canCompare,coverage:detail,reason}],
+        lines:['First matching display window per eligible position. All vessel types in the civil selection.',
+          'Map selection · '+q.selected+' of '+q.total+'. Map filters have no effect on these totals.',
+          'Current · '+fullStamp(q.at)+' · '+n,
+          q.previous?'Previous · '+fullStamp(q.previous.at)+' · '+prior:'Previous regional count unavailable.',
+          'Current minus previous. Requires positive counts and adjacent snapshots 5–15 minutes apart.']
+      });
+      rows.append(row);
+    });
+    if(index>=0)rows.children[index]?.focus({preventScroll:true});
+  }
+  get('aqOpen').onclick=get('aqShortcut').onclick=()=>{drawQuality();desk.showModal();desk.scrollTop=0;};
+  get('aqClose').onclick=()=>desk.close();
+  get('aqBaseline').onclick=()=>{desk.close();get('baselineOpen').click();};
+  desk.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation();});
   function updateSeries(now,info){
     const allowed=root.NWLicense?.permits('ais','cache');
     const entry=allowed?collect(info,now):null;
     activeAt=entry?.at??null;
-    root.NWBaseline?.observe(entry,entry?info.sample.eligible:null);
+    latestQuality=quality(entry,info,now);
+    drawQuality();
+    root.NWBaseline?.observe(entry,latestQuality?.total,latestQuality?.bins);
     root.NWWatch?.observe(entry,entry?info.sample.rows:[]);
     points=series(allowed?info?.history:null,stored,entry,now);
     const next=points.filter(p=>p.bins);

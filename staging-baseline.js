@@ -7,10 +7,10 @@
     if(!x||!number(x.at)||x.at>now||x.at<(Math.floor(now/day)-90)*day||
       !number(x.total)||!x.total||x.total>10000000||
       ['test','demo','mock','synthetic','traceTest','fixture'].some(k=>x[k]))return null;
-    if(x.total>300)return {at:x.at,total:x.total,bins:null};
+    if(x.total>300&&x.regionalVersion!==1)return {at:x.at,total:x.total,bins:null};
     if(!Array.isArray(x.bins)||x.bins.length!==7||!x.bins.every(number)||
       x.bins.reduce((sum,n)=>sum+n,0)!==x.total)return null;
-    return {at:x.at,total:x.total,bins:[...x.bins]};
+    return {at:x.at,total:x.total,bins:[...x.bins],...(x.total>300?{regionalVersion:1}:{})};
   }
   function merge(saved,current,now){
     const map=new Map();
@@ -36,14 +36,14 @@
     for(let i=days;i>0;i--){
       if(weekday&&i%7)continue;
       const at=ref-day*i,p=map.get(slot(at)),n=pick(p);
-      history.push({at:p?.at??at,n:n??null,reason:!p?'Missing':!n?p.total>300?'Capped':'No regional evidence':''});
+      history.push({at:p?.at??at,n:n??null,reason:!p?'Missing':!n?!p.bins?'Capped':'No regional evidence':''});
     }
     const values=history.filter(h=>h.n!==null).map(h=>h.n);
     const required=weekday?Math.max(3,Math.ceil(history.length*.6)):{7:5,30:15,90:45}[days];
     const currentCount=fresh?pick(x):null;
     const result={history,required,used:values.length,ref,current:currentCount,reason:''};
     if(!fresh)return {...result,reason:'No fresh validated sample.'};
-    if(!currentCount)return {...result,reason:x.total>300?'Regional comparison blocked · selection capped at 300.':'No current regional evidence.'};
+    if(!currentCount)return {...result,reason:!x.bins?'Regional comparison blocked · selection capped at 300.':'No current regional evidence.'};
     if(values.length<required)return {...result,reason:'Insufficient comparable dates.'};
     const base=median(values),mad=median(values.map(v=>Math.abs(v-base)));
     const threshold=Math.max(5,Math.ceil(.25*base),Math.ceil(3*mad)),delta=currentCount-base;
@@ -59,10 +59,10 @@
   function load(){
     try{return JSON.parse(store.getItem(key))||[];}catch{return [];}
   }
-  function observe(entry,total){
+  function observe(entry,total,bins){
     const now=Date.now();
     current=entry&&entry.n===Math.min(total,300)&&entry.capped===(total>300)?
-      clean({at:entry.at,total,bins:entry.bins},now):null;
+      clean({at:entry.at,total,bins:bins||entry.bins,regionalVersion:bins?1:0},now):null;
     const raw=load();
     saved=merge(raw,current,now);
     if(JSON.stringify(saved)!==JSON.stringify(raw))temporary=!store.setItem(key,JSON.stringify(saved));
@@ -73,7 +73,7 @@
     const same=get('baselineWeek').checked;
     const r=compare(saved,current,Date.now(),days,area,same);
     const text=(id,value)=>{get('baseline'+id).textContent=value;};
-    text('Source',(area<0?'Eligible civil positions before the map cap':'Regional counts · uncapped selections only')+
+    text('Source',(area<0?'Eligible civil positions before the map cap':'Regional counts · before map limit')+
       ' · '+(r.current?'sample ':'reference ')+stamp(r.ref));
     text('Now',r.current??'—');text('Median',r.base??'—');text('Mad',r.mad??'—');
     text('Result',r.reason||(r.flag?'Selection change for review':'Below review threshold')+
@@ -85,7 +85,7 @@
       coverage:get('baselineCoverage').textContent,partial:r.used<r.history.length,reason:r.reason}],at:Date.now(),topic:'Historical baseline · '+get('baselineArea').selectedOptions[0].textContent,
       headline:get('baselineResult').textContent,detail:get('baselineCoverage').textContent,
       kind:r.reason?'Unknown':'Assessed',source:'Fintraffic / Digitraffic · CC BY 4.0 · civil AIS',
-      quality:days+' days · '+(area<0?'eligible positions before map limit':'uncapped regional counts')+' · local history.',
+      quality:days+' days · '+(area<0?'eligible positions before map limit':'regional counts before map limit')+' · local history.',
       uncertainty:r.reason?'Unknown · '+r.reason:'Changes in reception can affect the median.',
       gaps:(r.history.length-r.used)+' of '+r.history.length+' prior dates without comparable evidence.',
       lines:[get('baselineSource').textContent+' · count '+(r.current??'unknown'),

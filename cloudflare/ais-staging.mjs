@@ -10,7 +10,7 @@ function category(n){
   if(n>=70&&n<80)return 'Cargo';
   if(n>=80&&n<90)return 'Tanker';
 }
-function test(x){return x&&(x.test||x.demo||x.mock||x.synthetic||x.traceTest);}
+function test(x){return x&&(x.test||x.demo||x.mock||x.synthetic||x.traceTest||x.fixture);}
 const id=x=>/^[2-7]\d{8}$/.test(String(x));
 export function select(locations,vessels,now){
   if(test(locations)||locations?.type!=='FeatureCollection'||!Array.isArray(locations.features)||!Array.isArray(vessels)||test(vessels))throw Error('schema');
@@ -23,7 +23,7 @@ export function select(locations,vessels,now){
   const unique=new Map();
   for(const f of locations.features){
     const p=f?.properties,k=String(f?.mmsi??p?.mmsi),type=types.get(k)?.type;
-    if(!type||!p||test(f)||test(p)||String(p.mmsi??k)!==k||f.geometry?.type!=='Point'||!Array.isArray(f.geometry.coordinates))continue;
+    if(!type||!p||test(f)||test(p)||test(f.geometry)||String(p.mmsi??k)!==k||f.geometry?.type!=='Point'||!Array.isArray(f.geometry.coordinates))continue;
     const [lon,lat]=f.geometry.coordinates,at=p.timestampExternal;
     if(!Number.isFinite(lon)||!Number.isFinite(lat)||lon<9.5||lon>31||lat<53.3||lat>66.4||(lat>59.4&&lon<16)||
       !Number.isSafeInteger(at)||at>now||now-at>1800000||unique.get(k)?.at>=at)continue;
@@ -32,6 +32,15 @@ export function select(locations,vessels,now){
   // Approximate sampling windows only. Reserve up to 20 recent rows per
   // populated window before filling remaining slots by recency.
   const sorted=[...unique.values()].sort((a,b)=>b.at-a.at);
+  // Same ordered display windows as staging-ais.js. Count each rounded row once.
+  const windows=[[55.2,12,56.3,13.3],[56.3,9.5,59.4,13.3],[60.5,16,66.4,26],
+    [59,23,60.5,31],[53.3,13.3,59,31],[59,13.3,60.5,23],[53.3,9.5,66.4,31]];
+  const regionalV1=windows.map(()=>0);
+  for(const {lat,lon} of sorted){
+    const i=windows.findIndex(([s,w,n,e])=>lat>=s&&lat<=n&&lon>=w&&lon<=e);
+    if(i<0)throw Error('schema');
+    regionalV1[i]++;
+  }
   const sizes=new Map(),selected=new Set();
   for(const row of sorted){
     const {lon,lat}=row;
@@ -45,7 +54,7 @@ export function select(locations,vessels,now){
     if(selected.size>=MAX)break;
     selected.add(row);
   }
-  return {scope:'baltic-v1',at:now,received:locations.features.length,eligible:unique.size,
+  return {scope:'baltic-v1',at:now,received:locations.features.length,eligible:unique.size,regionalV1,
     rows:sorted.filter(row=>selected.has(row))};
 }
 function retry(header,now){
@@ -90,7 +99,8 @@ export async function collect(store,now,send=(url,options)=>globalThis.fetch(url
       }else{
         const sample=select(positions,data,now);
         state.sample=sample;
-        state.history=[...state.history,{scope:sample.scope,at:now,count:sample.rows.length||null,capped:sample.eligible>MAX}].slice(-36);
+        state.history=[...state.history,{scope:sample.scope,at:now,count:sample.rows.length||null,capped:sample.eligible>MAX,
+          eligible:sample.eligible,regionalV1:sample.regionalV1}].slice(-36);
         state.status=sample.rows.length?'AVAILABLE':'NO_SAMPLE';
         state.http=200;state.failures=0;state.endpoint=null;
 

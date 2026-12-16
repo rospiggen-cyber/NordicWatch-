@@ -83,3 +83,19 @@ test('adjacent capped samples support composition only with matching caps and re
  assert.equal(ui.sharePair(b,{...a,at:now-1000000},0),null);
  assert.match(ui.compareSeries([a,b],1,0),/withheld/);
 });
+test('regional comparisons use validated pre-limit counts, never infer omitted regions',()=>{
+ const scope='baltic-v1',bins=[0,0,0,300,0,0,0],regionalV1=[0,0,0,320,0,5,0];
+ const entry={at:now,n:300,capped:true,bins};
+ const sample={scope,at:now,eligible:325,regionalV1};
+ const end={...sample,count:300,capped:true},prev={...end,at:now-600000};
+ const read=(s=sample,p=prev,t=now)=>ui.quality(entry,{sample:s,history:[p,end]},t);
+ assert.deepEqual(read().bins,regionalV1);
+ assert.deepEqual(read().previous.bins,regionalV1);
+ for(const invalid of [undefined,bins,[0,0,0,299,26,0,0],[0,0,0,326,-1,0,0],[325]]){
+   assert.equal(read({...sample,regionalV1:invalid}).bins,null);
+ }
+ for(const change of [{at:now},{at:now-900001},{fixture:true},{scope:'old'},{regionalV1:undefined},{count:200}]){
+   assert.equal(read(sample,{...prev,...change}).previous,null);
+ }
+ assert.equal(read(sample,prev,now+1200001),null);
+});

@@ -86,3 +86,21 @@ test('slightly early cron defers to the full interval and never schedules around
  assert.equal(calls,2);
  assert.equal(alarms.length,1);
 });
+test('seven pre-limit windows include each eligible position once and match the UI boundaries',async()=>{
+ const {default:ui}=await import('../staging-ais.js');
+ const coords=[[12,55.2],[13.3,56.3],[13.3,59.4],[16,60.5],[23,60.5],[23,59],[18,59],[20,59.2],[30,65],[10,54],[31,66.4]];
+ const features=Array.from({length:351},(_,i)=>({...feature(230000001+i,now-i),geometry:{type:'Point',coordinates:coords[i%coords.length]}}));
+ const vessels=features.map(f=>ship(f.mmsi));
+ const sample=select(feed(...features,features[0]),vessels,now);
+ assert.equal(sample.rows.length,300);
+ assert.equal(sample.eligible,351);
+ const expected=ui.coverage(features.map(f=>({lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],type:'Cargo'}))).areas.map(a=>a.total);
+ assert.deepEqual(sample.regionalV1,expected);
+ assert.equal(sample.regionalV1.reduce((a,b)=>a+b),351);
+ const store=memory();
+ await collect(store,now,async url=>Response.json(url.endsWith('locations')?feed(...features):vessels));
+ const state=await store.get();
+ assert.deepEqual(state.history[0].regionalV1,expected);
+ assert.equal(state.history[0].eligible,351);
+ assert.doesNotMatch(JSON.stringify(state.history),/mmsi|rows|lat|lon/);
+});

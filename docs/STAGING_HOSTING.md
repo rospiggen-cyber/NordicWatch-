@@ -616,3 +616,13 @@ Each chart uses its own vertical scale and a six-hour UTC time axis with up to 3
 The signed change is the current selection minus the preceding count or the median of exactly three or six preceding counts. The six-sample median averages the two middle values after sorting. Missing current data, gaps, caps, zero matches or too few samples block the comparison. No skipping across gaps, interpolation, backfill, additional persistence or provider calls. Evidence Panel lists reference samples and limitations. Differences describe the selected counts only.
 
 Verification uses tests/staging-watch.test.mjs and tests/staging-ais.browser.cjs with synthetic adjacent, capped and missing data on desktop and mobile.
+
+## v3.8 STAGING — AIS Coverage & Data Quality (NW-URS-075)
+
+Open AIS Coverage & Data Quality from Command Center or Maritime Dashboard. Eligible counts include all qualifying deduplicated civil AIS positions in the Baltic sample. The map still selects up to 300 before local type filters. The difference is the number omitted from the map sample. This ratio says nothing about total maritime traffic or receiver coverage.
+
+The isolated staging collector adds seven anonymous `regionalV1` counts to each sample and its existing 36-entry history. Rounded positions enter the first matching display window in order (Öresund, Kattegat and west coast, Gulf of Bothnia, Gulf of Finland, Baltic proper, Central Sweden and Åland, remainder). The distinct map sampling windows and provider request policy are unchanged.
+
+The UI validates lengths, nonnegative integers, sums and regional lower bounds from the selected rows. Full counts on capped snapshots require the new field. An uncapped older snapshot can supply all counts directly from validated rows. A signed regional change requires two adjacent versioned positive samples 5–15 minutes apart. Select a region to inspect timestamps, evidence and limitations. Only newly validated counts can enter the local regional baseline above the cap. Earlier capped entries remain gaps. No reconstruction of individual locations or personal circles. Map-based comparisons keep their existing limits.
+
+Verification includes tests/ais-staging.test.mjs, tests/ais-runtime.cjs, tests/staging-ais.test.mjs, tests/staging-baseline.test.mjs and tests/staging-ais.browser.cjs. Deployment does not trigger a provider refresh. Allow two normal successful collections for the first regional differences.
