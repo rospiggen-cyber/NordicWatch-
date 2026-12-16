@@ -284,9 +284,9 @@
     if(rows.length)focusMap(rows.map(r=>[r.lat,r.lon]));
   };
   function metrics(){
-    const now=Date.now(),{state,info}=model(payload,now);
+    const now=Date.now(),{state,info,rows}=model(payload,now);
     const measured=info?.day===Math.floor(now/86400000)&&count(info.attempts)&&count(info.limited);
-    return {state,checked:stamp(info?.checked),usage:measured?info.attempts+' / '+info.limited:'Unknown'};
+    return {state:root.NWLicense?.permits('ais','cache')?state:'Access paused',count:rows.length||null,checked:stamp(info?.checked),usage:measured?info.attempts+' / '+info.limited:'Unknown'};
   }
   root.NWAIS={metrics,attach:()=>layer.addTo(G.vessels),available:()=>model(payload,Date.now()).rows.length>0,refresh};
   get('densityShow').disabled=!root.NWLicense?.permits('density','asset');

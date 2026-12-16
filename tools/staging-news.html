@@ -1,0 +1,68 @@
+<style>
+#scanCards .scan-card[hidden]{display:none!important}
+#specialistFilter button[aria-pressed=true]{background:#86e6fa;color:#061827}
+#specialistFilter,#scanContext{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+#specialistFilter button,#scanContext button{flex:1;min-width:120px;padding:8px;min-height:44px;background:#103244;border:1px solid #34708a;border-radius:10px;font:600 13px system-ui;color:#98f0ff;cursor:pointer}
+#bulletinDesk{border-left:3px solid #6bddff}
+#bulletinDesk button,#bulletinLegacy,#bulletinDialog :is(button,input,select){background:#10263b;color:#d9edff;border:1px solid #34516a;border-radius:9px;font:600 13px system-ui;min-height:44px;padding:8px 10px;cursor:pointer}
+#bulletinDesk button:hover,#bulletinLegacy:hover,#bulletinDialog button:hover{border-color:#6eddf3;background:#15394a}
+#bulletinDesk #bulletinOpen{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;gap:6px;flex-wrap:wrap;font-size:16px;background:transparent;border:0;padding:0}
+#bulletinCount{color:#7ce6fa;font-size:13px}
+#bulletinDesk p,#bulletinDialog p{color:#b4cadf;font:12px/1.5 system-ui;margin:6px 0}
+#bulletinCards,.bulletinLinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+#bulletinCards button,.bulletinLinks button{display:grid;text-align:left;gap:3px;font-size:12px;overflow-wrap:anywhere;align-items:center}
+#bulletinCards button{grid-template-columns:1fr auto;border-top:2px solid #5997c0}
+#bulletinCards strong{font:700 19px/1.1 system-ui;color:#79e7ff}
+#bulletinCards small,#bulletinCards span,.bulletinLinks span{grid-column:1/-1;color:#bad0e4;font:12px/1.45 system-ui}
+#bulletinCards span{font-size:11px;color:#90b3cb}
+#bulletinLegacy{width:100%;margin:8px 0}
+#bulletinDialog{margin:auto;padding:0;width:min(820px,94vw);max-width:96vw;height:min(800px,92dvh);max-height:94dvh;color:#e5f2ff;color-scheme:dark;background:#091828;border:1px solid #375973;border-radius:16px;overflow:hidden;font:14px/1.5 system-ui}
+#bulletinDialog[open]{display:flex;flex-direction:column}
+#bulletinDialog::backdrop{background:#010810bb;backdrop-filter:blur(4px)}
+#bulletinDialog .bulletinHead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px 6px}
+#bulletinDialog h2{margin:0;font:700 21px system-ui}
+#bulletinDialog .bulletinForm{display:grid;grid-template-columns:1.45fr 1fr 1fr 1fr auto;gap:6px;padding:10px 18px}
+#bulletinDialog .bulletinForm>*{min-width:0;width:100%;box-sizing:border-box}
+#bulletinDialog input{cursor:text}
+#bulletinDialog #bulletinResult{color:#8ce5ff;margin:0;padding:0 18px 8px}
+#bulletinList{overflow:auto;overscroll-behavior:contain;flex:1;padding:0 18px 12px;overflow-wrap:anywhere}
+#bulletinList article{padding:14px;margin-bottom:8px;background:#102338;border:1px solid #274460;border-radius:12px}
+#bulletinList article>div{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:12px;color:#b9cede}
+#bulletinList time{margin-left:auto}
+#bulletinList b,#bulletinDialog a{color:#80e7ff}
+#bulletinList article>a{display:block;color:#f0f8ff;text-decoration:none;font-size:16px;font-weight:650;margin:6px 0}
+#bulletinList article>a:hover{text-decoration:underline}
+#bulletinList small,#bulletinDialog footer{color:#bacfe4;font-size:12px}
+#bulletinList summary{cursor:pointer;color:#86e2dd;font-size:13px;padding:6px 0}
+#bulletinDialog footer{padding:10px 18px;border-top:1px solid #334964}
+@media(max-width:680px){
+ #bulletinDialog .bulletinForm{grid-template-columns:1fr 1fr;padding:6px 12px}
+ #bulletinDialog .bulletinForm input{grid-column:1/-1}
+ #bulletinList{padding:0 12px}
+ #bulletinDialog footer{padding:8px 12px}
+}
+</style>
+<section class="card" id="bulletinDesk" aria-label="News Intelligence">
+ <div class="eye">Publication scan cards · SE / EU</div>
+ <button type="button" id="bulletinOpen" aria-haspopup="dialog">News Intelligence <span id="bulletinCount">Loading</span></button>
+ <p id="bulletinSummary"></p>
+ <div id="bulletinCards" aria-label="Publication scan cards"></div>
+ <p>Documents by topic · curated selection, no live feed. Counts do not establish incidents or threats.</p>
+ <div class="bulletinLinks">
+   <button id="bulletinSeaLink" type="button">Civil AIS ↗<span id="bulletinSea"></span></button>
+   <button id="bulletinAirLink" type="button">ADS-B health ↗<span id="bulletinAir"></span></button>
+ </div>
+</section>
+<dialog id="bulletinDialog" aria-labelledby="bulletinTitle">
+ <div class="bulletinHead"><h2 id="bulletinTitle">News Intelligence</h2><button type="button" id="bulletinClose" autofocus>Close</button></div>
+ <div class="bulletinForm">
+  <input id="bulletinSearch" aria-label="Search publications" type="search" placeholder="Search titles &amp; sources">
+  <select id="bulletinTopic" aria-label="Topic"><option value="">All topics</option></select>
+  <select id="bulletinSource" aria-label="Publisher"><option value="">All sources</option><option value="se">Sveriges riksdag</option><option value="eu">EU Commission</option></select>
+  <select id="bulletinDays" aria-label="Publication dates"><option value="0">All dates</option><option value="3">3 days</option><option value="7">7 days</option><option value="30">30 days</option></select>
+  <button type="button" id="bulletinReset">Clear</button>
+ </div>
+ <p id="bulletinResult" role="status"></p>
+ <div id="bulletinList" tabindex="0"></div>
+ <footer>Partial release snapshot · dates in UTC when available. Questions and statements are unverified as events. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> applies to EU items.</footer>
+</dialog>

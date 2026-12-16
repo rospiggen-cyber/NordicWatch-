@@ -28,17 +28,31 @@ for(const file of files){
     const original=data.toString().replace('content="strict-origin-when-cross-origin"','content="strict-origin"');
     if(original.split(flag).length!==3)throw Error('Review staging mode gates');
     data=original.replaceAll(flag,'true')
-      .replaceAll('v1.2 · ADS-B STAGING','v2.4 STAGING · '+commit.slice(0,7))
-      .replaceAll('NORDIC OSINT SITUATIONAL AWARENESS · v2.4 STAGING','v2.4 STAGING')
-      .replace('NORDIC OSINT SITUATIONAL AWARENESS · v1.2','v2.4 STAGING · '+commit.slice(0,7))
-      .replace('<title>NordicWatch v1.2</title>','<title>NordicWatch v2.4 STAGING</title>')
+      .replaceAll('v1.2 · ADS-B STAGING','v2.5 STAGING · '+commit.slice(0,7))
+      .replaceAll('NORDIC OSINT SITUATIONAL AWARENESS · v2.5 STAGING','v2.5 STAGING')
+      .replace('NORDIC OSINT SITUATIONAL AWARENESS · v1.2','v2.5 STAGING · '+commit.slice(0,7))
+      .replace('<title>NordicWatch v1.2</title>','<title>NordicWatch v2.5 STAGING</title>')
       .replace('ADS-B STAGING · CACHED 5-MIN SNAPSHOTS · PARTIAL SENSOR COVERAGE','TEST DATA & CACHED ADS-B · PARTIAL COVERAGE');
     data=inject(data,'<button id="morningBrief">','<button id="showDashboard" type="button">Dashboard</button><button id="morningBrief">');
     const archive='<button id="showInsights" type="button">Insights</button><button id="reportArchive" type="button">Archive</button>';
     data=inject(data,'<button id="intelligenceHistory">',archive+'<button id="intelligenceHistory">');
-    data=inject(data,'NORDICWATCH DAILY BRIEF · v1.2','NORDICWATCH DAILY BRIEF · v2.4 STAGING');
+    data=inject(data,'NORDICWATCH DAILY BRIEF · v1.2','NORDICWATCH DAILY BRIEF · v2.5 STAGING');
     const card='<div class="card" id="adsbStagingCard"';
-    data=inject(data,card,readFileSync('tools/staging-health.html','utf8')+readFileSync('tools/staging-sources.html','utf8')+readFileSync('tools/ais-panel.html','utf8')+card);
+    data=inject(data,card,readFileSync('tools/staging-health.html','utf8')+readFileSync('tools/staging-sources.html','utf8')+readFileSync('tools/staging-news.html','utf8')+readFileSync('tools/ais-panel.html','utf8')+card);
+    const scanRender="SC.render(document.getElementById('scanCards'),cards,{onOpen:openScanCard,semantic:STAGING_MAP_UX});";
+    data=inject(data,scanRender,scanRender+"window.NWPublicationScan?.(cards);");
+    data=inject(data,'<div id="scanCards" class="scan-grid">',readFileSync('tools/staging-scan.html','utf8')+'<div id="scanCards" class="scan-grid">');
+    data=inject(data,'<div id="news"></div>','<button id="bulletinLegacy" type="button">View dated official publications ↗</button><div id="news"></div>');
+    data=inject(data,'<h2>Nordic–Baltic news</h2>','<h2>Stored regional reporting</h2>');
+    data=inject(data,'Loading current news…</div></div><span class="live">●</span>','Remote feeds paused</div></div>');
+    // Keep local archive routing without attempting the blocked production or GDELT queries.
+    const newsStart=data.indexOf('async function loadNews(){');
+    const newsEnd=data.indexOf(',successful=results.filter(',newsStart);
+    if(newsStart<0||newsEnd<newsStart)throw Error('Review staging news adapter');
+    data=data.slice(0,newsStart)+`async function loadNews(){
+ const status=document.getElementById('newsStatus');
+ const results=[]`+data.slice(newsEnd);
+    data=inject(data,"const c=selection.counters;document.getElementById('newsDebug')","status.textContent='GDELT and event feed paused · stored reports only';const c=selection.counters;document.getElementById('newsDebug')");
     const script='<script src="adsb-staging-panel.js"></script>';
     data=inject(data,'L.tileLayer("https://tile.openstreetmap.org/', 'if(window.NWLicense?.permits("osm","tiles"))L.tileLayer("https://tile.openstreetmap.org/');
     data=inject(data,script,'<script src="staging-sources.js"></script>'+script+'<script src="staging-health.js"></script>');
@@ -46,7 +60,7 @@ for(const file of files){
       'NordicWatchADSBStagingPanel?.createReader((...args)=>{if(!window.NWLicense?.permits("adsb","cache")||!window.NWHealth)throw Error("Staging access paused");return window.NWHealth.tracked(...args);})');
     data=inject(data,'</head>',readFileSync('tools/map-layout.html','utf8')+readFileSync('tools/staging-style.html','utf8')+readFileSync('tools/brief-layout.html','utf8')+'</head>');
     data=inject(data,'</body>',readFileSync('tools/map-controls.html','utf8')+
-      '<script src="staging-map.js"></script><script src="staging-outlines.js"></script><script src="staging-geographic.js"></script><script src="staging-insights.js"></script><script src="staging-dashboard.js"></script><script src="staging-brief.js"></script><script src="staging-ais.js"></script></body>');
+      '<script src="staging-map.js"></script><script src="staging-outlines.js"></script><script src="staging-geographic.js"></script><script src="staging-insights.js"></script><script src="staging-dashboard.js"></script><script src="staging-brief.js"></script><script src="staging-ais.js"></script><script src="staging-news.js"></script></body>');
     if(!data.includes(commit.slice(0,7)))throw Error('Missing build marker');
   }
   if(['index.html','situation-ui.js','infrastructure-watch.js','collector-swarm.js','maritime-core.js'].includes(file)){
@@ -55,7 +69,7 @@ for(const file of files){
   // Retire cached staging pages containing the withdrawn test report.
   if(file==='sw.js'){
     data=data.toString().replace('const CACHE="nordicwatch-', 'const CACHE="nordicwatch-staging-'+commit+'-')
-      .replace('APP_SHELL.push(', 'APP_SHELL.push("./strategic-review.html","./adsb-staging-panel.js","./adsb-staging-geo.js","./staging-dashboard.js","./staging-geographic.js","./staging-outlines.js","./staging-insights.js","./staging-brief.js","./staging-trace.js","./staging-health.js","./staging-sources.js","./staging-map.js",');
+      .replace('APP_SHELL.push(', 'APP_SHELL.push("./strategic-review.html","./adsb-staging-panel.js","./adsb-staging-geo.js","./staging-dashboard.js","./staging-geographic.js","./staging-outlines.js","./staging-insights.js","./staging-brief.js","./staging-trace.js","./staging-health.js","./staging-sources.js","./staging-news.js","./data/staging-bulletins.json","./staging-map.js",');
     data=inject(data,'"./fintraffic-ais.js?v=2"','"./staging-ais.js"');
     const start=data.indexOf('self.addEventListener("fetch"');
     const end=data.indexOf('self.addEventListener("notificationclick"',start);

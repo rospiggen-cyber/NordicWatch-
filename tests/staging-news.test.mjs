@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import api from '../staging-news.js';
+const snapshot=JSON.parse(readFileSync('data/staging-bulletins.json','utf8'));
+const now=Date.parse('2026-12-16T12:00Z');
+const empty={topic:'',source:'',days:0,query:''};
+test('dated publications preserve source, link, precision and matching evidence',()=>{
+ const {rows}=api.parse(snapshot,now);
+ assert.equal(api.describe(snapshot,now).state,'Dated snapshot');
+ assert.equal(api.describe(snapshot,now+2*86400000).state,'Archive only');
+ assert.equal(api.describe(null,now).state,'Unavailable');
+ assert.equal(rows.length,11);
+ assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
+ for(const r of rows){
+   assert.ok(r.title.includes(r.match));
+   assert.ok(r.url.startsWith(r.source==='se'?'https://data.riksdagen.se/dokument/':'https://ec.europa.eu/commission/presscorner/detail/en/'));
+   assert.ok(r.source!=='se'||r.date.length===10);
+   assert.equal(r.score,undefined);
+ }
+ assert.equal(api.filter(rows,{...empty,topic:'energy',source:'se',days:3}).length,2);
+ assert.equal(api.filter(rows,{...empty,query:'BALTIC'}).length,1);
+ assert.equal(api.filter(api.parse(snapshot,now+31*86400000).rows,{...empty,days:30}).length,0);
+});
+test('reject test flags, duplicate records, future dates and untrusted links',()=>{
+ const r=snapshot.items[0];
+ const items=[r,r,...[{fixture:true},{test:true},{mock:true},{source:'constructor'},{id:'//untrusted.example'}, {title:'<b>kraftverk</b>'},{date:'2026-12-17'},{date:'2026-02-31'}].map((x,i)=>({...r,id:'HE119'+i,...x}))];
+ const {rows}=api.parse({...snapshot,items},now);
+ assert.equal(rows.length,1);
+ assert.equal(api.parse({...snapshot,demo:true},now).rows.length,0);
+ assert.equal(api.parse(snapshot,now-86400000).rows.length,0);
+ assert.equal(api.parse(null,now).rows.length,0);
+});

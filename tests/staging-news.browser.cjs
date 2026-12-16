@@ -1,0 +1,72 @@
+// Pass the freshly generated staging directory. All network traffic is intercepted.
+const {chromium,devices}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const dir=path.resolve(process.argv[2]);
+const origin='https://staging.invalid';
+const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Security-Policy: (.+)/)[1];
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+ try{
+  for(const mobile of [false,true]){
+   const page=await browser.newPage({...(mobile?devices['Pixel 7']:{viewport:{width:1440,height:1000}}),serviceWorkers:'block'});
+   page.setDefaultTimeout(6000);
+   const errors=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.route('**/*',route=>{
+     const u=new URL(route.request().url());
+     if(u.origin!==origin){
+       if(!['nordicwatch-adsb-cache-staging.rospiggen.workers.dev','nordicwatch-ais-staging.rospiggen.workers.dev','tile.openstreetmap.org'].includes(u.hostname))errors.push(u.hostname);
+       return route.abort();
+     }
+     const file=path.join(dir,u.pathname==='/'?'index.html':u.pathname);
+     if(!file.startsWith(dir+path.sep)||!fs.existsSync(file))return route.abort();
+     return route.fulfill({path:file,headers:{'content-security-policy':csp}});
+   });
+   await page.goto(origin+'/');
+   const click=selector=>mobile?page.tap(selector):page.click(selector);
+   await page.waitForFunction(()=>document.querySelector('#bulletinCount').textContent.includes('11 documents'));
+   await page.waitForFunction(()=>document.querySelector('#newsStatus').textContent.includes('paused'));
+   assert.doesNotMatch(await page.textContent('#newsSourceDiagnostics'),/FAILED/);
+   if(mobile)await click('#mobileIntel');
+   assert.equal(await page.locator('#scanCards .scan-card').count(),10);
+   const archive=await page.evaluate(()=>localStorage.getItem('NORDICWATCH_SIGNAL_ARCHIVE'));
+   await click('#bulletinCards [data-topic="energy"]');
+   assert.equal(await page.locator('#bulletinList article').count(),3);
+   await click('#bulletinList article:first-child summary');
+   assert.match(await page.innerText('#bulletinList'),/Title matched/);
+   await click('#bulletinReset');
+   await page.selectOption('#bulletinSource','eu');
+   assert.equal(await page.locator('#bulletinList article').count(),3);
+   await page.fill('#bulletinSearch','Baltic');
+   assert.equal(await page.locator('#bulletinList article').count(),1);
+   await page.fill('#bulletinSearch','unmatched-fixture');
+   assert.match(await page.innerText('#bulletinList'),/No matches/);
+   await click('#bulletinReset');
+   assert.equal(await page.locator('#bulletinList article').count(),11);
+   assert.ok(await page.locator('#bulletinDialog').evaluate(el=>el.scrollWidth<=el.clientWidth));
+   if(process.env.NEWS_SCREEN)await page.screenshot({path:process.env.NEWS_SCREEN+mobile+'.png'});
+   await page.keyboard.press('Escape');
+   assert.equal(await page.isVisible('#bulletinDialog'),false);
+   for(const mode of ['gaps','records','all']){
+     const selector='#specialistFilter [data-mode="'+mode+'"]';
+     await click(selector);
+     const n=Number((await page.textContent(selector)).match(/\d+/)[0]);
+     assert.equal(await page.locator('#scanCards .scan-card:visible').count(),n);
+     if(mode==='all')assert.equal(n,10);
+   }
+   await click('#scanPublications');
+   await click('#bulletinClose');
+   await click('#bulletinLegacy');
+   await click('#bulletinClose');
+   assert.equal(await page.evaluate(()=>localStorage.getItem('NORDICWATCH_SIGNAL_ARCHIVE')),archive);
+   await page.route('**/data/staging-bulletins.json',route=>route.abort());
+   await page.reload();
+   await page.waitForFunction(()=>document.querySelector('#bulletinCount').textContent==='Unavailable');
+   assert.equal(await page.textContent('#bulletinCards strong'),'—');
+   assert.deepEqual(errors,[]);
+   console.log(mobile?'Pixel 7 News passed':'Desktop News passed');
+   await page.close();
+  }
+ }finally{await browser.close();}
+})();

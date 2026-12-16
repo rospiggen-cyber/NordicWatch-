@@ -352,3 +352,34 @@ review. A missing expiry does not establish perpetual permission.
 Run tests/staging-sources.test.mjs, tests/opensky-staging.test.mjs and
 tests/staging-health.browser.cjs with the staging build. Check the offline
 shell and mobile focus alongside expiry, policy, budget and export cases.
+
+## v2.5 STAGING — News Intelligence and Scan Cards (NW-URS-062)
+
+The staging build includes a reviewed selection of official publication metadata in
+`data/staging-bulletins.json`. This is a static release snapshot. No scheduler,
+provider credentials, new Worker, production news feed or GDELT requests are used
+for this index. The previous stored-report view remains separate.
+
+* [Sveriges riksdag, written questions](https://data.riksdagen.se/dokumentlista/?doktyp=fr&sort=datum&sortorder=desc&utformat=json&sz=80)
+  — source credit required under the [reuse terms](https://www.riksdagen.se/sv/dokument-och-lagar/riksdagens-oppna-data/anvandarstod/anvandningsvillkor/).
+  Keep dok_id, titel and publicerad at day precision.
+* [European Commission Press Corner](https://ec.europa.eu/commission/presscorner/api/rss?language=en&pagesize=100)
+  — [EU legal notice](https://commission.europa.eu/legal-notice_en), © EU,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for eligible EU-owned content.
+  Keep the detail link ID, original title and pubDate converted to UTC.
+
+To refresh, review both licences and the selected documents, exclude exceptions,
+third-party material and personal data, and replace only the reviewed metadata.
+Record each actual retrieval time in UTC (seconds, Z). Never redate a stored file
+when rebuilding. Compare each ID, title and date against the original response.
+Update selection-specific test expectations and the reference time in
+`tests/staging-news.test.mjs` and `tests/staging-news.browser.cjs`. Run the Node suite,
+build staging and run the browser test with the generated directory as its argument.
+
+The first matching title rule assigns one topic. The detail view shows the match,
+source and publication date. Publication is the only supported claim. No automatic
+incident, alert, threat, archive signal or score results from these titles.
+The oldest capture determines archive status after 48 hours. Date filters use UTC
+calendar days. Missing data gives unknown coverage. Specialist filters reuse
+`NordicWatchScanCards.describe` to distinguish positive current records, unavailable
+counts and current zero counts (visible under All). Civil AIS is linked separately.

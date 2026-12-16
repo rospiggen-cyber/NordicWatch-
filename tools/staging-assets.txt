@@ -14,6 +14,7 @@ data/density-08.png
 data/density-09.png
 data/density-10.png
 data/density-legend.png
+data/staging-bulletins.json
 data/verified-event-followups.json
 data/verified-posture-reports.json
 defence-posture.js
@@ -58,6 +59,7 @@ staging-geographic.js
 staging-health.js
 staging-insights.js
 staging-map.js
+staging-news.js
 staging-outlines.js
 staging-sources.js
 staging-trace.js
