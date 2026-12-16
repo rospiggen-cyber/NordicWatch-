@@ -2,6 +2,20 @@
 (function(){
   'use strict';
   const base='https://nordicwatch-adsb-cache-staging.rospiggen.workers.dev';
+  const causes=new Map(Object.entries({
+    NETWORK_ERROR:'Network failure',UPSTREAM_TIMEOUT:'Provider timeout',READ_FAILED:'Response interrupted',
+    FETCH_FAILED:'Fetch failed',INVALID_PAYLOAD:'Invalid data',NOT_JSON:'Unexpected content',
+    TOO_LARGE:'Payload too large',UNEXPECTED_REDIRECT:'Redirect blocked'
+  }));
+  function monitoring(m){
+    if(m?.windowHours!==72||!count(m.attempts)||!m.attempts||!Array.isArray(m.recent))return [];
+    const labels=new Map([...causes,['OK','Success'],['INTERNAL_STORAGE','Storage failure'],
+      ['AUTH_REJECTED','Authentication rejected'],['RATE_LIMITED','Rate limited'],['UPSTREAM_ERROR','Provider error']]);
+    return [['First attempt',stamp(m.since)],['As of',stamp(m.asOf)],['Attempts',number(m.attempts)],
+      ['Success / failure',number(m.successes)+' / '+number(m.failures)],['Recoveries',number(m.recoveries)],
+      ['Gaps over 10 min',number(m.gaps)],['Last successful fetch',stamp(m.lastSuccess)],
+      ...m.recent.slice(0,6).map(x=>[stamp(x?.at),(labels.get(x?.state)||'Unknown')+(count(x?.http)?' · '+http(x.http):'')])];
+  }
   const policies=new Map([['RETRY_AFTER','Provider Retry-After'],['FALLBACK_24H','Local 24 h fallback'],
     ['AUTH_BACKOFF','Authentication backoff'],['DAILY_SAFETY_STOP','Daily safety stop']]);
   const authLabels=new Map([['INVALID','Key reported invalid'],['EXPIRED','Expiry reported'],
@@ -54,6 +68,7 @@
     if(limited)return {...d,label:active?'429 · Cooldown':'Last result 429',tone:'warn'};
     if(body.upstreamStatus===401||body.code==='UPSTREAM_AUTH_REJECTED')
       return {...d,auth:authLabels.get(body.authReason)||'No specific reason',label:active?'401 · Authentication paused':'401 · Authentication rejected',tone:'error'};
+    if(causes.has(body.health))return {...d,label:causes.get(body.health)+(active?' · Cooldown':''),tone:'error'};
     if(fail)return {...d,label:active?'Upstream error · Cooldown':'Upstream error',tone:'error'};
     if(active)return {...d,label:'Cooldown',tone:'warn'};
     if(stale)return {...d,label:'Stale snapshot',tone:'warn'};
@@ -84,7 +99,12 @@
   function rows(id,values){
     get(id).replaceChildren(...values.flatMap(([k,v])=>[node('dt',k),node('dd',v??'Unknown')]));
   }
-  let deadline;
+  const warning=node('div','');
+  warning.id='nwAirGap';
+  warning.hidden=true;
+  warning.setAttribute('role','status');
+  document.querySelector('.mapwrap')?.append(warning);
+  let deadline,air,stats=[];
   function tick(now){
     const wait=countdown(deadline,now);
     get('nwWait').hidden=!wait;
@@ -109,6 +129,12 @@
     badge.textContent=d.label;badge.dataset.tone=d.tone;
     get('nwHint').textContent=last?'ADS-B · '+(d.deadline&&time(last.body.cooldownUntil)>now?'Retry no earlier than '+d.deadline:
       'Last read '+stamp(last.at)):'ADS-B · Waiting for first response';
+    if(air){
+      warning.hidden=air.valid&&now-air.at<=600000;
+      const message='ADS-B · '+(air.valid?'Snapshot expired':air.label)+' · Air activity unknown';
+      if(warning.textContent!==message)warning.textContent=message;
+    }
+    rows('nwStability',stats.length?stats:[['Scheduled attempts','Awaiting telemetry']]);
     rows('nwCache',[
       ['Cache response',last?http(last.status):'Unknown'],['Read time',last?last.ms+' ms':'Unknown'],
       ['Snapshot',d.snapshot],['Freshness',d.cache],['Last success seen',lastSuccess],['Last source check',d.checked],
@@ -140,6 +166,8 @@
   function update(body,status,health,start){
     if(health)manual++;else calls++;
     const d=inspect(body,status,health,Date.now());
+    if(!health)air={valid:d.cache==='Within 10 min'&&status===200,at:time(body?.snapshotAt),label:d.label};
+    if(d.reads!=null)stats=monitoring(body?.stability);
     if(d.cache==='Within 10 min')lastSuccess=d.snapshot;
     if(d.reads===null)unknown++;else reads+=d.reads;
     if(!health&&status===200&&d.reads===1)hits++;

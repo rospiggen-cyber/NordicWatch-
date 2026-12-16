@@ -668,3 +668,29 @@ The staging UI workflow runs cloudflare/beta-staging.mjs before all static asset
 5. Keep the Worker gate when reverting application changes. To pause all access remove BETA_OWNER and deploy the change. Never redeploy the former assets-only workflow as a rollback. Use a fresh secret on reopening.
 
 Run node --test tests/beta-staging.test.mjs. Run tests/beta-runtime.cjs with the built staging directory and Miniflare from the pinned staging CLI on NODE_PATH. Use disposable synthetic credentials only. The deployment check verifies anonymous denial and revision headers without any login secrets. After setup confirm authenticated app access with the owner and one tester, logout and revocation before opening the beta.
+
+## v4.3 · ADS-B recovery and stability
+
+PR #51 only. The existing five-minute staging job allows one request per eligible run.
+If cron arrives up to two seconds early, it waits and checks the deadline again.
+All other early runs skip. A 22-second timeout covers fetch and body read.
+Network, timeout, response, invalid payload, authentication, rate limit and KV
+failures remain distinct. The next eligible run recovers automatically. Never
+clear a gate to test recovery. Existing provider, daily and authentication
+deadlines still take precedence. No manual or browser request triggers collection.
+
+System Health → Check cache health reads the latest /health totals. A successful
+/mil includes totals as of snapshot creation to keep the one-read fast path.
+KV propagation can briefly produce different results. A failed /mil is missing
+data. A valid empty sample only describes the selected feed. Expired samples
+leave the map after the existing freshness limit of 600 seconds.
+
+Up to 864 timestamp, outcome and HTTP status tuples share the existing gate
+write. The visible window is 72 hours, independent of the 24-hour quota meter.
+Gate TTL includes 72 hours beyond the deadline. The summary counts persisted
+attempts, failures, successes, transitions from failure to success and intervals
+over ten minutes including pauses. It shows the last six attempts. A failed
+gate write or a missed cron can leave gaps. These counts cannot establish uptime.
+A fresh snapshot may coexist with a failed subsequent fetch. No extra collection
+or KV writes are used for telemetry. A verified daily quota requires DAY and
+a positive provider limit.

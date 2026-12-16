@@ -25,6 +25,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
     if(u.origin===cache&&u.pathname==='/mil'){
       reads++;
       return route.fulfill({headers,status:503,json:{status:'NO_VERIFIED_SNAPSHOT',code:'UPSTREAM_RATE_LIMITED',
+        stability:{windowHours:72,attempts:2,successes:1,failures:1,recent:[{state:'RATE_LIMITED',http:429}]},
         upstreamStatus:429,cooldownUntil:new Date(Date.now()+3600000).toISOString(),
         quota:{requests:3,rateLimited:1,retrySource:'RETRY_AFTER',provider:{window:'DAY',limit:500,remaining:100}}}});
     }
@@ -39,6 +40,8 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.goto(origin+'/');
    if(mobile)await page.click('#mobileIntel');
    await page.waitForFunction(()=>document.querySelector('#nwState')?.textContent.includes('429'));
+   assert.match(await page.textContent('#nwAirGap'),/Air activity unknown/);
+   assert.match(await page.textContent('#nwStability'),/Rate limited · HTTP 429/);
    await page.click('#ccStatus');
    await page.click('#licenseOpen');
    assert.match(await page.innerText('#licenseLive'),/429 · Cooldown/);

@@ -1,4 +1,6 @@
 <style>
+#nwAirGap:not([hidden]){position:absolute;z-index:850;bottom:32px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 140px);padding:7px 12px;border:1px solid #ba9048;background:#101d2ef5;border-radius:10px;color:#ffda90;text-align:center;pointer-events:none;font:600 12px/1.35 system-ui}
+
 #nwHealth{padding:0;overflow:hidden;font-size:13px;line-height:1.45;color:#dbe8f5;overflow-wrap:anywhere}
 #nwHealth summary{cursor:pointer;list-style:none;padding:13px;background:linear-gradient(110deg,#102439,#0d192a)}
 #nwHealth summary::-webkit-details-marker{display:none}
@@ -26,6 +28,9 @@
   <section><h3>ADS-B · cache &amp; provider</h3><dl id="nwCache"></dl>
     <button id="nwCheck" type="button">Check cache health</button>
     <small>Reads staging only. No provider request. A retry deadline does not confirm recovery.</small>
+  </section>
+  <section><h3>ADS-B · 72 h stability</h3><dl id="nwStability"></dl>
+    <small>Rolling window · last six attempts shown. Gaps include pauses. Recovery follows a failed attempt. Scheduled retries respect all limits. Check cache health for the latest run.</small>
   </section>
   <section><h3>ADSB.lol · API quota</h3>
     <meter id="nwMeter" hidden min="0" max="100" low="70" high="90" optimum="0" aria-label="Provider quota used"></meter>

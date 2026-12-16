@@ -163,30 +163,71 @@ async function setHealth(env, state, nowMs, extra={}) {
     {expirationTtl:86400+Math.ceil(((extra.nextAllowedAt??nowMs)-nowMs)/1000)});
 }
 
+// Bounded telemetry in the existing gate write. No payload, IDs or error strings.
+const outcomes=new Set(["OK","NETWORK_ERROR","UPSTREAM_TIMEOUT","READ_FAILED","INTERNAL_STORAGE",
+  "INVALID_PAYLOAD","TOO_LARGE","NOT_JSON","UNEXPECTED_REDIRECT","UPSTREAM_ERROR","RATE_LIMITED","AUTH_REJECTED"]);
+function historyRows(gate,now){
+  if(!Array.isArray(gate?.monitor))return [];
+  return gate.monitor.slice(-864).filter(r=>Array.isArray(r)&&Number.isSafeInteger(r[0])&&
+    r[0]>now-3*DAY&&r[0]<=now&&outcomes.has(r[1])&&
+    (r[2]===null||Number.isInteger(r[2])&&r[2]>=100&&r[2]<=599));
+}
+function summary(rows,now){
+  if(!rows.length)return null;
+  const counts={};
+  let recoveries=0,lastSuccess=null,gaps=0;
+  for(const [i,[at,state]] of rows.entries()){
+    counts[state]=(counts[state]||0)+1;
+    if(i&&at-rows[i-1][0]>600000)gaps++;
+    if(state==="OK"){
+      lastSuccess=new Date(at).toISOString();
+      if(i&&rows[i-1][1]!=="OK")recoveries++;
+    }
+  }
+  if(now-rows.at(-1)[0]>600000)gaps++;
+  return {windowHours:72,since:new Date(rows[0][0]).toISOString(),asOf:new Date(now).toISOString(),
+    attempts:rows.length,successes:counts.OK||0,failures:rows.length-(counts.OK||0),
+    counts,recoveries,lastSuccess,gaps,recent:rows.slice(-6).reverse().map(([at,state,http])=>
+      ({at:new Date(at).toISOString(),state,http}))};
+}
+
 /** Refresh is callable ONLY from scheduled() and tests, never from an HTTP request. */
 export async function refreshSnapshot(env, options={}) {
-  const nowMs = options.nowMs ?? Date.now();
+  let nowMs = options.nowMs ?? Date.now();
   if (!enabled(env)) return {status:"DISABLED_OR_UNAUTHORIZED"};
   const [gate,last]=await Promise.all([GATE_KEY,HEALTH_KEY].map(key=>env.ADSB_CACHE.get(key,"json")));
   if (gate && !Number.isFinite(gate.nextAllowedAt))throw Error("INVALID_GATE");
   const until=Math.max(gate?.nextAllowedAt??0,last?.nextAllowedAt??0);
   if (!Number.isFinite(until))throw Error("INVALID_GATE");
+  // Cron may arrive just before a boundary. Wait out jitter, never shorten a gate.
+  if(options.nowMs===undefined && until>nowMs && until-nowMs<=2000){
+    await new Promise(resolve=>setTimeout(resolve,until-nowMs));
+    nowMs=Date.now();
+  }
   if (until>nowMs)return {status:"COOLDOWN",nextAllowedAt:new Date(until).toISOString()};
   const meter=startMeter(gate,nowMs);
   const sample=meter.samples.at(-1);
   const fetcher = options.fetcher || globalThis.fetch;
   let nextAllowedAt = nowMs + MIN_POLL_MS;
+  const rows=historyRows(gate,nowMs);
+  const signal=AbortSignal.timeout(22000);
+  const timedOut=e=>signal.aborted||["AbortError","TimeoutError"].includes(e?.name);
+  let outcome="INTERNAL_STORAGE";
+  async function report(state,time,extra={}){
+    await setHealth(env,state,time,{nextAllowedAt,...extra});
+    outcome=state;
+  }
   try {
     let response;
     try {
       response = await fetcher(UPSTREAM, {
         headers: {accept:"application/json", "x-api-key":credential(env.ADSB_API_KEY),"cache-control":"no-store"},
         redirect:"manual",
-        signal:AbortSignal.timeout(12000)
+        signal
       });
-    } catch {
-      await setHealth(env, "FETCH_FAILED", nowMs);
-      return {status:"FETCH_FAILED"};
+    } catch(e) {
+      await report(timedOut(e)?"UPSTREAM_TIMEOUT":"NETWORK_ERROR",nowMs);
+      return {status:outcome};
     }
     sample[1]=response.status;
     meter.provider=providerWindow(response.headers);
@@ -211,28 +252,28 @@ export async function refreshSnapshot(env, options={}) {
       const pause=receivedAt+Math.min(60,10*2**Math.min(3,failures-1))*60000;
       if(pause>nextAllowedAt){nextAllowedAt=pause;meter.retrySource="AUTH_BACKOFF";}
       const reason=await authReason(response);
-      await setHealth(env,"AUTH_REJECTED",nowMs,{httpStatus:401,nextAllowedAt,authReason:reason});
+      await report("AUTH_REJECTED",nowMs,{httpStatus:401,nextAllowedAt,authReason:reason});
       return {status:"AUTH_REJECTED",httpStatus:401};
     }
     if (response.status===429) {
-      await setHealth(env,"RATE_LIMITED",nowMs,{httpStatus:429,nextAllowedAt});
+      await report("RATE_LIMITED",nowMs,{httpStatus:429,nextAllowedAt});
       return {status:"RATE_LIMITED",httpStatus:429};
     }
     if (response.status >= 300 && response.status < 400) {
-      await setHealth(env, "UNEXPECTED_REDIRECT", nowMs, {httpStatus:response.status,nextAllowedAt});
+      await report("UNEXPECTED_REDIRECT", nowMs, {httpStatus:response.status,nextAllowedAt});
       return {status:"UNEXPECTED_REDIRECT",httpStatus:response.status};
     }
     if (!response.ok) {
-      await setHealth(env, "UPSTREAM_ERROR", nowMs, {httpStatus:response.status,nextAllowedAt});
+      await report("UPSTREAM_ERROR", nowMs, {httpStatus:response.status,nextAllowedAt});
       return {status:"UPSTREAM_ERROR",httpStatus:response.status};
     }
     const type = response.headers.get("content-type") || "";
     if (!/\bapplication\/(?:[\w.-]+\+)?json\b/i.test(type)) {
-      await setHealth(env, "NOT_JSON", nowMs);
+      await report("NOT_JSON", nowMs);
       return {status:"NOT_JSON"};
     }
     if (Number(response.headers.get("content-length")||0)>MAX_BYTES) {
-      await setHealth(env, "TOO_LARGE", nowMs);
+      await report("TOO_LARGE", nowMs);
       return {status:"TOO_LARGE"};
     }
     let text;
@@ -241,21 +282,23 @@ export async function refreshSnapshot(env, options={}) {
       sample[2]=bytes.byteLength;
       if(bytes.byteLength<=MAX_BYTES)text=new TextDecoder().decode(bytes);
     }
-    catch {await setHealth(env, "READ_FAILED", nowMs); return {status:"READ_FAILED"};}
+    catch(e){await report(timedOut(e)?"UPSTREAM_TIMEOUT":"READ_FAILED",nowMs);return {status:outcome};}
     if (sample[2] > MAX_BYTES) {
-      await setHealth(env, "TOO_LARGE", nowMs);
+      await report("TOO_LARGE", nowMs);
       return {status:"TOO_LARGE"};
     }
     let snapshot;
     try {snapshot=normalizeSnapshot(JSON.parse(text), nowMs);}
-    catch {await setHealth(env, "INVALID_PAYLOAD", nowMs);return {status:"INVALID_PAYLOAD"};}
+    catch {await report("INVALID_PAYLOAD", nowMs);return {status:"INVALID_PAYLOAD"};}
+    snapshot.stability=summary([...rows,[nowMs,"OK",sample[1]]],nowMs);
     snapshot.quota=quotaSummary(meter,nowMs);
     await env.ADSB_CACHE.put(SNAPSHOT_KEY, JSON.stringify(snapshot), {expirationTtl:3600});
-    await setHealth(env, "OK", nowMs, {nextAllowedAt,records:snapshot.ac.length, sourceTotal:snapshot.sourceTotal});
+    await report("OK", nowMs, {nextAllowedAt,records:snapshot.ac.length, sourceTotal:snapshot.sourceTotal});
     return {status:"OK",records:snapshot.ac.length};
   } finally {
-    const expirationTtl=Math.ceil((nextAllowedAt-nowMs)/1000)+86400;
-    await env.ADSB_CACHE.put(GATE_KEY,JSON.stringify({nextAllowedAt,meter}),{expirationTtl});
+    rows.push([nowMs,outcome,sample[1]]);
+    const expirationTtl=Math.ceil((nextAllowedAt-nowMs)/1000)+3*86400;
+    await env.ADSB_CACHE.put(GATE_KEY,JSON.stringify({nextAllowedAt,meter,monitor:rows}),{expirationTtl});
   }
 }
 
@@ -274,8 +317,11 @@ function agedAirframe(a, age) {
 async function diagnostics(env,nowMs) {
   if(!env.ADSB_CACHE)return {health:"NO_BINDING",code:"INTERNAL_STORAGE"};
   const [last,gate]=await Promise.all([HEALTH_KEY,GATE_KEY].map(key=>env.ADSB_CACHE.get(key,"json")));
-  const health=last?.state||"NO_RUN";
-  const httpStatus=last?.httpStatus;
+  const stability=summary(historyRows(gate,nowMs),nowMs);
+  const latest=stability?.recent[0];
+  const storage=latest?.state==="INTERNAL_STORAGE"&&(!last||latest.at>=last.checkedAt);
+  const health=storage?"INTERNAL_STORAGE":last?.state||"NO_RUN";
+  const httpStatus=storage?latest.http:last?.httpStatus;
   const rateLimited=health==="RATE_LIMITED"||httpStatus===429;
   const until=Math.max(gate?.nextAllowedAt||0,last?.nextAllowedAt||0);
   const quota=quotaSummary(gate?.meter,nowMs);
@@ -284,8 +330,8 @@ async function diagnostics(env,nowMs) {
   const code=httpStatus===401?"UPSTREAM_AUTH_REJECTED":rateLimited?"UPSTREAM_RATE_LIMITED":health==="NO_RUN"||health==="OK"?null:"UPSTREAM_ERROR";
   const reason=last?.authReason;
   const authReason=httpStatus===401&&["MISSING","EXPIRED","DISABLED","INVALID","REJECTED"].includes(reason)?reason:null;
-  return {quota,health,authReason,checkedAt:last?.checkedAt||null,upstreamStatus:httpStatus??null,
-    code:stop&&!rateLimited?"QUOTA_PAUSED":code,state:cooling?"COOLDOWN":health,
+  return {diagnosticsVersion:"4.3",stability,quota,health,authReason,checkedAt:storage?latest.at:last?.checkedAt||null,upstreamStatus:httpStatus??null,
+    code:storage?"INTERNAL_STORAGE":stop&&!rateLimited?"QUOTA_PAUSED":code,state:cooling?"COOLDOWN":health,
     cooldownUntil:cooling?new Date(until).toISOString():null,
     retryAfterSeconds:cooling?Math.ceil((until-nowMs)/1000):null};
 }
@@ -331,7 +377,7 @@ async function respond(request, env, nowMs) {
   if(snapshot.ac.length && !ac.length)
     return json({status:"STALE_POSITIONS",ac:[],...await diagnostics(env,nowMs)},503);
   return json({
-    quota:snapshot.quota??quotaSummary(null,nowMs),ac,now:epochSeconds(nowMs),total:ac.length,
+    stability:snapshot.stability??null,quota:snapshot.quota??quotaSummary(null,nowMs),ac,now:epochSeconds(nowMs),total:ac.length,
     source:"adsb.lol",license:"ODbL-1.0",attributionUrl:"https://www.adsb.lol/",
     snapshotAt:snapshot.snapshotAt,snapshotAgeSeconds:age,
     observation:"DELAYED_CACHED_PUBLIC_ADSB",live:false

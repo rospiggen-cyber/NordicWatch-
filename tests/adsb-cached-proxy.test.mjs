@@ -319,3 +319,38 @@ test("401 never shortens a longer provider deadline",async()=>{
   const d=await (await serveCached(req("/health"),e,NOW)).json();
   assert.equal(d.retryAfterSeconds,7200);assert.equal(d.quota.retrySource,"RETRY_AFTER");
 });
+
+test("72h telemetry distinguishes transport failures, skipped ticks and scheduled recovery",async()=>{
+  const e=env();
+  const run=(offset,fetcher)=>refreshSnapshot(e,{nowMs:NOW+offset,fetcher});
+  const health=async offset=>(await serveCached(req('/health'),e,NOW+offset)).json();
+  assert.equal((await run(0,async()=>{throw Error("private-fixture")})).status,"NETWORK_ERROR");
+  assert.equal((await run(299999,async()=>assert.fail())).status,"COOLDOWN");
+  assert.equal((await run(300000,async()=>{throw new DOMException("private-fixture","TimeoutError")})).status,"UPSTREAM_TIMEOUT");
+  const data={...aircraft,now:NOW/1000+600};
+  assert.equal((await run(600000,async()=>upstream(data))).status,"OK");
+  const m=(await health(600000)).stability;
+  assert.deepEqual(m.counts,{NETWORK_ERROR:1,UPSTREAM_TIMEOUT:1,OK:1});
+  assert.equal(m.recoveries,1);
+  assert.equal(m.attempts,3);
+  assert.equal(m.failures,2);
+  assert.equal(m.gaps,0);
+  assert.equal(e.ADSB_CACHE.puts.length,7);
+  assert.doesNotMatch(JSON.stringify(m),/private-fixture|TEST01|abc123/);
+  assert.deepEqual((await (await serveCached(req(),e,NOW+600000)).json()).stability,m);
+  assert.equal((await health(72*3600000)).stability.attempts,2);
+  assert.equal((await health(72*3600000+600000)).stability,null);
+});
+
+test("snapshot write failure remains distinguishable from provider failure",async()=>{
+  const e=env(),kv=e.ADSB_CACHE;
+  kv.put=async(k,...rest)=>{
+    if(k===SNAPSHOT_KEY)throw Error("write failed");
+    return KV.prototype.put.call(kv,k,...rest);
+  };
+  await assert.rejects(refreshSnapshot(e,{nowMs:NOW,fetcher:async()=>upstream(aircraft)}));
+  const body=await (await serveCached(req('/health'),e,NOW)).json();
+  assert.equal(body.code,"INTERNAL_STORAGE");
+  assert.equal(body.stability.failures,1);
+  assert.equal(body.stability.recent[0].http,200);
+});
