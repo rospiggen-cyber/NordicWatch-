@@ -113,6 +113,16 @@
 </style>
 <style>
 #reportActions #showDashboard{background:#83e5fa;color:#081d2c;font-weight:700}
+#briefContent .sit-start{display:flex;align-items:center;gap:8px;min-height:44px;font:14px system-ui;color:#c3d9ee}
+.sit-start input{width:18px;height:18px;accent-color:#74e9ff}
+.sit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#briefContent .sit-grid button{display:flex;flex-direction:column;align-items:start;gap:5px;text-align:left;background:linear-gradient(125deg,#12324b,#0d2034);border:1px solid #335571;border-radius:14px;padding:14px;color:#e3f3ff;white-space:normal;overflow-wrap:anywhere;font:14px/1.35 system-ui}
+#briefContent .sit-grid button:hover{border-color:#76dfef}
+.sit-grid b::after{content:"";display:inline-block;width:6px;height:6px;border:solid #80e3fa;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 0 1px 9px}
+.sit-grid strong{font:700 21px system-ui}
+.sit-grid span{font-size:12px;color:#bfd6e9}
+.sit-grid small{margin-top:auto;padding-top:6px;color:#8ee4ff;font:600 12px system-ui}
+@media(max-width:540px){.sit-grid{grid-template-columns:minmax(0,1fr)}}
 .dash,.dash-grid{display:grid;gap:12px}
 .dash-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .dash section{background:linear-gradient(130deg,#11273e,#0f2034);border:1px solid #2d4963;border-radius:14px;padding:14px;min-width:0}

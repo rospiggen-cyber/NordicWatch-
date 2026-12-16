@@ -31,3 +31,22 @@ test('a flagged trend leads and retains the underlying comparison',()=>{
   reports[0].gaps.push('Selection capped at 24 records.');
   assert.equal(dashboard.summarize(reports).comparable,0);
 });
+test('situation uses bounded fresh samples, verified zero and only aggregate data',()=>{
+ const at=Date.UTC(2026,11,16),health={d:{tone:'ok'}},air={at,count:0,secret:'ignored'};
+ const sea={state:'Cached · partial',sampleAt:at,count:300},news={count:11,total:10,gaps:9};
+ const current=dashboard.situation(at,health,air,sea,news);
+ assert.deepEqual(current,{at,air:0,sea:300,news:11,gaps:9});
+ assert.equal(dashboard.situation(at+600001,health,air,sea,news).air,null);
+ assert.equal(dashboard.situation(at+1200001,health,air,sea,news).sea,null);
+ assert.equal(dashboard.situation(at,null,air,{...sea,state:'Access paused'},news).sea,null);
+ assert.equal(dashboard.situation(at,null,air,sea,news).air,null);
+ assert.equal(dashboard.situation(at,health,air,sea,{total:0,gaps:0}).gaps,null);
+});
+test('previous dashboard comparisons distinguish gaps and reject future or malformed visits',()=>{
+ const at=Date.now(),current={at,air:null,sea:300,news:11,gaps:9};
+ assert.equal(dashboard.changes(current,{...current,at:at+1}),null);
+ assert.equal(dashboard.changes(current,{...current,news:'11'}),null);
+ assert.equal(dashboard.changes(current,null),null);
+ assert.deepEqual(dashboard.changes(current,{at:at-10,air:4,sea:null,news:10,gaps:9}),
+   ['Now unavailable','Now available','10 → 11','Same count']);
+});

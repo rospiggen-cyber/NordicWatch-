@@ -49,7 +49,7 @@ server.listen(0,'127.0.0.1',async()=>{
     await p.goto(origin+'/');
     await p.waitForFunction(()=>window.NWBrief&&window.NWDashboard);
     await p.click('#showDashboard');
-    assert.match(await p.innerText('#briefTitle'),/Executive Dashboard/);
+    assert.match(await p.innerText('#briefTitle'),/Situation Dashboard/);
     assert.equal(await p.evaluate(()=>localStorage.getItem('nw.staging.briefs.v1')),'[]');
     console.log('Offline upgrade, CSP, dashboard, cache scope and archive retention passed');
   }finally{await browser?.close();server.close();}

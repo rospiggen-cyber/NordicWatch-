@@ -173,13 +173,13 @@
     content.append(node('p','Observed is limited to the stated measurement. Assessed is an interpretation with supporting evidence. Neither establishes a threat.','br-note'),storageNote());
   }
   function geographic(current){
-    open('Geographic Insights','NordicWatch · v2.7 STAGING');
+    open('Geographic Insights','NordicWatch · v2.8 STAGING');
     root.NWGeographic.mount({reports:history(),current,node,button,date,name,content,view,insights});
   }
   function insights(current,days=7){
     const reports=history();
     current=current||reports[0];
-    open('Intelligence & Insights','NordicWatch · v2.7 STAGING');
+    open('Intelligence & Insights','NordicWatch · v2.8 STAGING');
     const nav=node('div',undefined,'br-head br-screen');
     const windows=node('div',undefined,'ins-windows');
     for(const n of [1,7,30]){
@@ -249,7 +249,7 @@
   }
   get('showInsights').onclick=()=>insights();
   function archive(){
-    open('Report archive','NordicWatch · v2.7 STAGING');
+    open('Report archive','NordicWatch · v2.8 STAGING');
     const reports=history();
     content.append(node('p','Open a saved snapshot without generating a new report.','br-note'));
     if(!reports.length)content.append(node('p','No briefs saved here. Open Morning Brief or Evening Brief to create one.'));
@@ -268,10 +268,13 @@
     view(report);
   }
   get('showDashboard').onclick=()=>{
-    open('Executive Dashboard',get('brandVersion').textContent);
+    open('Situation Dashboard',get('brandVersion').textContent);
     refreshDashboard=root.NWDashboard.mount({reports:history(),content,node,button,date,name,archive,view,insights,geographic,storageNote});
   };
-  document.addEventListener('nw-health-render',()=>{
+  window.addEventListener('load',()=>{
+    if(storage.getItem('nw.staging.home')==='dashboard'&&!drawer.classList.contains('show'))get('showDashboard').click();
+  });
+  for(const event of ['nw-health-render','nw-situation'])document.addEventListener(event,()=>{
     if(drawer.classList.contains('show'))refreshDashboard?.();
   });
   get('briefClose').addEventListener('click',()=>{refreshDashboard=null;});

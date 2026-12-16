@@ -16,7 +16,27 @@
     return {latest,counts,days:dates.size,excluded:latest.rows.length-records.length,trend,
       comparable:comparable.length,flagged:comparable.filter(g=>g.flag).length};
   }
-  if(typeof module==='object'&&module.exports){module.exports={summarize};return;}
+  const metrics=['air','sea','news','gaps'];
+  const valid=n=>Number.isSafeInteger(n)&&n>=0&&n<=10000000;
+  function situation(now,health,air,sea,news){
+    const fresh=health?.d?.tone==='ok'&&Number.isSafeInteger(air?.at)&&air.at<=now&&now-air.at<=600000;
+    return {at:now,air:fresh&&valid(air.count)?air.count:null,
+      sea:sea?.state==='Cached · partial'&&valid(sea.count)&&sea.count>0&&sea.count<=300&&
+        Number.isSafeInteger(sea.sampleAt)&&sea.sampleAt<=now&&now-sea.sampleAt<=1200000?sea.count:null,
+      news:valid(news?.count)&&news.count>0?news.count:null,
+      gaps:news?.total===10&&valid(news.gaps)&&news.gaps<=10?news.gaps:null};
+  }
+  function changes(current,prior){
+    if(!prior||!Number.isSafeInteger(prior.at)||prior.at>current.at||prior.at<1e12||
+      !metrics.every(k=>prior[k]===null||valid(prior[k])))return null;
+    return metrics.map(k=>{
+      const a=prior[k],b=current[k];
+      if(a===null)return b===null?'Unknown both visits':'Now available';
+      if(b===null)return 'Now unavailable';
+      return a===b?'Same count':a+' → '+b;
+    });
+  }
+  if(typeof module==='object'&&module.exports){module.exports={summarize,situation,changes};return;}
   function mount({reports,content,node,button,date,name,archive,view,insights,geographic,storageNote}){
     const panel=node('div',undefined,'dash');
     const system=node('div',undefined,'dash-grid');
@@ -30,8 +50,66 @@
       if(tone)val.dataset.tone=tone;
       row.append(node('span',key),val);el.append(row);
     }
+    const store=root.NordicWatchStorage,key='nw.staging.situation.v1';
+    let previous=null,lastSaved='',saved=false;
+    try{previous=JSON.parse(store.getItem(key));}catch{/* Ignore malformed local data. */}
+    const overview=node('div',undefined,'sit-grid');
+    const config=node('label',undefined,'sit-start'),home=node('input');
+    home.type='checkbox';home.checked=store.getItem('nw.staging.home')==='dashboard';
+    const feedback=node('span');
+    home.onchange=()=>{
+      feedback.textContent=store.setItem('nw.staging.home',home.checked?'dashboard':'map')?'Saved':'Session only';
+    };
+    config.append(home,node('span','Open Dashboard on startup'),feedback);
+    const visit=node('p',undefined,'br-source');
+    const cards=[
+      ['Air activity','ADS-B · Nordic selection','adsbStagingCard'],
+      ['Civil maritime','Fintraffic / Digitraffic · CC BY 4.0','civilAIS'],
+      ['News Intelligence','Riksdag / EU · curated titles','bulletinOpen'],
+      ['Coverage gaps','Specialist checks · missing counts','specialistFilter']
+    ].map(([name,label,id])=>{
+      const tile=button('',()=>{
+        const target=document.getElementById(id);
+        if(!target)return;
+        document.getElementById('briefClose').click();
+        const intel=document.getElementById('mobileIntel');
+        if(intel?.offsetWidth&&intel.getAttribute('aria-expanded')!=='true')intel.click();
+        if(id==='specialistFilter')target.querySelector('[data-mode="gaps"]').click();
+        target.scrollIntoView({block:'start'});
+        if(id==='bulletinOpen')target.click();
+        else{target.tabIndex=-1;target.focus({preventScroll:true});}
+      });
+      const value=node('strong'),detail=node('span'),delta=node('small');
+      tile.append(node('b',name),value,detail,node('span',label),delta);
+      overview.append(tile);return {value,detail,delta};
+    });
+    function updateOverview(h){
+      const now=Date.now(),air=root.NWAirSummary,sea=root.NWAIS?.metrics(),news=root.NWPublicationMetrics?.();
+      const current=situation(now,h,air,sea,news),diff=changes(current,previous);
+      const values=metrics.map(k=>current[k]),signature=JSON.stringify(values);
+      if(signature!==lastSaved&&news?.state!=='Loading'){
+        saved=store.setItem(key,JSON.stringify(current));
+        lastSaved=signature;
+      }
+      visit.textContent=(diff?'Since previous Dashboard visit · '+date(previous.at):'No previous Dashboard visit available')+
+        (saved?' · This browser':' · Session only');
+      const details=[
+        (h?.d.label||'Unknown')+(current.air!==null?' · '+date(air.at):''),
+        (sea?.state||'Unknown')+(current.sea!==null?' · '+date(sea.sampleAt):''),
+        (news?.state||'Unknown')+(news?.oldest?' · oldest capture '+date(news.oldest):''),
+        current.gaps===null?'Checks unavailable':'Missing evidence does not establish inactivity.'
+      ];
+      const units=[' aircraft',' positions',' documents',' / 10'];
+      cards.forEach(({value,detail,delta},i)=>{
+        value.textContent=values[i]===null?'Unknown':values[i]+units[i];
+        value.dataset.tone=values[i]===null||i===3&&values[i]>0?'warn':'ok';
+        detail.textContent=details[i];
+        delta.textContent=diff?.[i]||'No comparison yet';
+      });
+    }
     function diagnostics(){
       const h=root.NWHealth?.snapshot();
+      updateOverview(h);
       const sources=section('Source Health'),quota=section('ADSB.lol · last reported quota');
       if(!h){sources.append(node('p','Diagnostics unavailable'));system.replaceChildren(sources);return;}
       const {d,q}=h;
@@ -60,7 +138,7 @@
     const status=node('p',undefined,'br-source');
     const nav=node('div',undefined,'dash-nav');
     nav.append(button('Insights',()=>insights()),button('Geographic Insights',()=>geographic()),button('Archive · '+reports.length,archive));
-    panel.append(status,system,nav);
+    panel.append(config,visit,overview,node('p','Partial staging coverage · test data may affect specialist checks. Counts describe selected records, not traffic trends or threats.','br-note'),status,system,nav);
     if(summary){
       const {latest,counts,excluded,trend,comparable,flagged}=summary;
       const history=section('Archived data quality · '+name(latest.kind));

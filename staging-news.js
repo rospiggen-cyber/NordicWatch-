@@ -284,12 +284,18 @@
       const response=await fetch('data/staging-bulletins.json',{credentials:'omit',redirect:'error'});
       if(response.ok)data=await response.json();
     }catch{/* Unavailable data stays unknown. */}
-    finally{loading=false;update();if(dialog.open)render();}
+    finally{loading=false;update();document.dispatchEvent(new Event("nw-situation"));if(dialog.open)render();}
   }
   // Reuse the specialist view model. A current zero is neither a gap nor positive evidence.
   const filters=get('specialistFilter').querySelectorAll('button');
   let mode='all';
   const groups=new Map();
+  root.NWPublicationMetrics=()=>{
+    const {rows,dates,state}=snapshot();
+    return {state,count:rows.length||null,oldest:rows.length?Math.min(...Object.values(dates)):null,
+      unread:readingList(rows,prefs,'inbox').length,following:prefs.follow.size,
+      total:groups.size,gaps:[...groups.values()].filter(g=>g==='gaps').length};
+  };
   function applyMode(){
     const totals={all:groups.size,records:0,zero:0,gaps:0};
     for(const group of groups.values())totals[group]++;

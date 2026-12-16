@@ -427,3 +427,30 @@ without matching documents. The file stays on the device and may reveal
 personal reading preferences. No additional storage key or remote service.
 Tests in tests/staging-news.test.mjs and tests/staging-news.browser.cjs check
 mixed capture ages, unavailable data, topic isolation, downloads and navigation.
+
+## v2.8 STAGING — Situation Dashboard (NW-URS-065)
+
+Dashboard opens a four-card summary above Source Health, quotas and archived
+briefs. The map remains the default. Open Dashboard on startup stores a local
+choice in `nw.staging.home`. Each card opens its supporting panel or filter.
+No dashboard action schedules collection or fetches a new provider snapshot.
+
+* Air shows the Nordic selection after existing staging validation, with a
+  current cache diagnostic and a maximum age of 600 seconds. A valid zero
+  remains distinct from an unavailable count.
+* Civil maritime shows the selected Fintraffic / Digitraffic sample before
+  display filters (CC BY 4.0, partial, capped at 300, 20-minute cache limit).
+* News counts documents in the static selection, including archived material.
+  Coverage gaps count the ten specialist checks without a current count.
+  Staging examples can affect the latter. Neither is an incident count.
+
+Opening Dashboard reads the previous local summary. Only a timestamp and four
+counts, including null for unavailable values, are saved in
+`nw.staging.situation.v1` on opening and on count changes while visible.
+The displayed baseline stays fixed until Dashboard is reopened. Tabs share
+the last saved summary. No positions, IDs or provider responses are stored here.
+Comparisons describe displayed selections. Caps, differing sample times and
+coverage changes preclude interpreting them as traffic or threat trends.
+A missing value never yields a numeric delta. Browser storage failure limits
+comparison to in-memory state. See tests/staging-dashboard.test.mjs,
+tests/staging-dashboard.browser.cjs and tests/staging-offline.browser.cjs.

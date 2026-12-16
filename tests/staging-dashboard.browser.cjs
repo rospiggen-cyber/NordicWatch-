@@ -42,6 +42,11 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    assert.match(await body(),/80% · Warning/);
    assert.match(await body(),/No readable briefs/);
    assert.equal(await saved(),null);
+   assert.equal(await page.innerText('#briefTitle'),'Situation Dashboard');
+   assert.equal(await page.locator('.sit-grid button').count(),4);
+   await page.waitForFunction(()=>document.querySelector('.sit-grid').textContent.includes('11 documents'));
+   assert.match(await body(),/No previous Dashboard visit/);
+   assert.deepEqual(await page.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('nw.staging.situation.v1')))),['at','air','sea','news','gaps']);
    assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(NWHealth.snapshot())),/not-for-display/);
    if(process.env.NW_DASH)await page.screenshot({path:process.env.NW_DASH+'empty'+mobile+'.png'});
    await click('#briefClose');
@@ -58,6 +63,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    const before=await saved();
    await open();
    assert.equal(await page.locator('.dash .br-entry').count(),3);
+   assert.match(await body(),/Since previous Dashboard visit/);
    assert.match(await body(),/2 \/ \+4/);
    assert.doesNotMatch(await body(),/hidden|not-for-display/);
    if(process.env.NW_DASH)await page.screenshot({path:process.env.NW_DASH+mobile+'.png'});
@@ -80,6 +86,13 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    assert.match(await body(),/Internal storage error/);
    assert.match(await body(),/Remaining\s+Unknown/);
    assert.equal(await page.locator('.dash meter').count(),0);
+   await click('.sit-start input');
+   await page.reload();
+   await page.waitForSelector('.sit-grid');
+   await click('.sit-start input');
+   await click('.sit-grid button:nth-child(3)');
+   await page.waitForSelector('#bulletinDialog[open]');
+   await click('#bulletinClose');
    assert.deepEqual(errors,[]);
    console.log(mobile?'Pixel 7 Dashboard passed':'Desktop Dashboard passed');
    await page.close();
