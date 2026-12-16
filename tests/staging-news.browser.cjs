@@ -69,6 +69,19 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.reload();
    await page.waitForFunction(()=>document.querySelector('#watchOpen').textContent.includes('2 unread'));
    if(mobile&&!await page.isVisible('#watchOpen'))await click('#mobileIntel');
+   await click('#readingBrief summary');
+   assert.match(await page.innerText('#readingStatus'),/1 of 3 read/);
+   assert.equal(await page.locator('#readingMeter').evaluate(m=>m.value),1);
+   const [file]=await Promise.all([page.waitForEvent('download'),click('#readingExport')]);
+   const report=fs.readFileSync(await file.path(),'utf8');
+   assert.match(report,/Energy · 2 unread of 3/);
+   assert.equal(report.split('https://data.riksdagen.se/dokument/').length-1,3);
+   await click('#readingSources [data-publisher="eu"]');
+   assert.equal(await page.locator('#bulletinList article').count(),3);
+   await click('#bulletinClose');
+   await click('#readingGroups button');
+   assert.equal(await page.locator('#bulletinList article').count(),2);
+   await click('#bulletinClose');
    await click('#watchOpen');
    assert.equal(await page.locator('#bulletinList article').count(),2);
    await page.selectOption('#watchView','read');
@@ -85,6 +98,8 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.reload();
    await page.waitForFunction(()=>document.querySelector('#bulletinCount').textContent==='Unavailable');
    assert.equal(await page.textContent('#bulletinCards strong'),'—');
+   assert.equal(await page.isDisabled('#readingExport'),true);
+   assert.equal(await page.locator('#readingSources button:disabled').count(),2);
    assert.deepEqual(errors,[]);
    console.log(mobile?'Pixel 7 News passed':'Desktop News passed');
    await page.close();

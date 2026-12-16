@@ -55,6 +55,15 @@
  #bulletinDialog[open]{display:block;overflow:auto}
  #bulletinDialog .bulletinHead{position:sticky;top:0;background:#091828;z-index:1}
 }
+#readingBrief{margin:8px 0;padding:0 12px;border:1px solid #335570;border-radius:12px;background:#0a1c2d}
+#readingBrief summary{padding:13px 0;cursor:pointer;font:650 14px system-ui;color:#91e7ff}
+#readingBrief progress{width:100%;height:10px;accent-color:#58dfbe}
+#readingGroups{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+#readingSources button{display:grid;grid-template-columns:1fr auto;width:100%;text-align:left;margin-bottom:6px;gap:4px}
+#readingSources strong{color:#77f1d2}
+#readingSources small{grid-column:1/-1;font:12px system-ui;color:#b8cfe1}
+#readingBrief button:disabled{opacity:.7;cursor:default}
+#readingExport{width:100%;margin-bottom:8px}
 </style>
 <section class="card" id="bulletinDesk" aria-label="News Intelligence">
  <div class="eye">Publication scan cards · SE / EU</div>
@@ -62,6 +71,16 @@
  <p id="bulletinSummary"></p>
  <div id="bulletinCards" aria-label="Publication scan cards"></div>
  <button id="watchOpen" type="button">My topics</button>
+ <details id="readingBrief">
+  <summary>Reading Brief</summary>
+  <p id="readingStatus"></p>
+  <progress id="readingMeter" aria-label="Followed documents read" hidden></progress>
+  <div id="readingGroups"></div>
+  <button type="button" id="readingExport" disabled>Save followed topics · TXT ↓</button>
+  <div class="eye">Source coverage · all topics</div>
+  <p>Selected documents and capture times. Unread items may be historical.</p>
+  <div id="readingSources"></div>
+ </details>
  <p>Documents by topic · curated selection, no live feed. Counts do not establish incidents or threats.</p>
  <div class="bulletinLinks">
    <button id="bulletinSeaLink" type="button">Civil AIS ↗<span id="bulletinSea"></span></button>

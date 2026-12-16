@@ -405,3 +405,25 @@ with no matches only describes that window. Civil AIS and the official publicati
 index stay separate from the specialist inputs. Local checks cover all three
 groups, reading filters, reload, storage failure and mobile navigation in
 `tests/staging-news.browser.cjs` plus preference validation in `tests/staging-news.test.mjs`.
+
+## v2.7 STAGING — Reading Brief (NW-URS-064)
+
+Under News Intelligence, expand Reading Brief. Follow a topic using its card
+to enable the read progress bar and local text download. Topic buttons open
+unread items, or all entries in the topic once every item is marked read.
+The denominator covers accepted documents in followed topics across all dates.
+A local read mark conveys no assessment or verification.
+
+The two publisher buttons cover all topics. Each reports its own capture time
+and selection size. A source without usable items has unknown coverage and
+cannot be opened. A capture older than 48 hours is marked Archive only.
+The oldest capture determines the overall archive warning. These are capture
+times for a static selection. No live health or publication cadence is inferred.
+
+The TXT download includes reading state, publication dates, titles, links,
+attribution, topic matches and coverage caveats. Source status covers both
+publishers, even if only one contributes followed titles. Export is disabled
+without matching documents. The file stays on the device and may reveal
+personal reading preferences. No additional storage key or remote service.
+Tests in tests/staging-news.test.mjs and tests/staging-news.browser.cjs check
+mixed capture ages, unavailable data, topic isolation, downloads and navigation.

@@ -48,7 +48,7 @@
     const {rows,dates}=parse(data,now);
     const times=Object.values(dates);
     const state=loading?'Loading':!times.length||!rows.length?'Unavailable':
-      now-Math.min(...times)>day*2?'Archive only':times.length<2?'Partial snapshot':'Dated snapshot';
+      now-Math.min(...times)>day*2?'Archive only':new Set(rows.map(r=>r.source)).size<2?'Partial snapshot':'Dated snapshot';
     return {rows,dates,state};
   }
   // Only public document revisions and topic IDs are retained in this browser.
@@ -78,7 +78,44 @@
       default:return 'Source coverage unknown';
     }
   }
-  if(typeof module==='object'&&module.exports){module.exports={parse,filter,describe,preferences,readingList,revision};return;}
+  function digest(snapshot,prefs,now){
+    const {rows,dates,state}=snapshot;
+    const followed=readingList(rows,prefs,'watch');
+    const unread=readingList(followed,prefs,'unread');
+    const publishers=Object.keys(sources).map(key=>{
+      const at=dates[key],items=rows.filter(r=>r.source===key);
+      return {key,name:sources[key].name,at,count:items.length,
+        status:!items.length?'Coverage unknown':now-at>2*day?'Archive only':'Dated selection'};
+    });
+    const groups=topics.filter(([key])=>prefs.follow.has(key)).map(([key,name])=>{
+      const items=followed.filter(r=>r.topic===key);
+      return {key,name,count:items.length,unread:unread.filter(r=>r.topic===key).length};
+    });
+    return {state,groups,publishers,followed,unread,read:followed.length-unread.length};
+  }
+  function briefText(model,now){
+    if(!model.followed.length)return '';
+    const lines=['NordicWatch STAGING · Reading Brief',new Date(now).toISOString(),
+      model.state+' · Partial selection of followed topics. No live feed.',
+      'Publication only. Claims, incidents and threats are unassessed. Missing reports do not establish inactivity.',
+      'Unread means unmarked in this browser, regardless of age.',''];
+    for(const p of model.publishers){
+      lines.push(p.name+' · '+p.status+(p.at!==undefined?' · captured '+new Date(p.at).toISOString():''));
+    }
+    const ids=new Set(model.unread.map(revision));
+    for(const g of model.groups){
+      lines.push('',g.name+' · '+(g.count?g.unread+' unread of '+g.count:'Coverage unknown'));
+      for(const r of model.followed.filter(row=>row.topic===g.key)){
+        lines.push((ids.has(revision(r))?'Unread':'Read')+' · '+r.date+' · '+r.kind+' · '+r.publisher,
+          r.title,r.url,'Title matched “'+r.match+'”','');
+      }
+    }
+    lines.push('Source: The Swedish Parliament · Sveriges riksdag',
+      '© European Union · European Commission · selected original titles · CC BY 4.0',
+      'https://creativecommons.org/licenses/by/4.0/');
+    return lines.join('\n');
+  }
+  if(typeof module==='object'&&module.exports){module.exports={parse,filter,describe,preferences,readingList,revision,digest,briefText};return;}
   const get=id=>document.getElementById(id);
   const el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
   const dialog=get('bulletinDialog');
@@ -124,13 +161,54 @@
     get('bulletinTopic').append(new Option(title,id));
   }
   const snapshot=()=>describe(data,Date.now(),loading);
+  let previousDigest='';
+  function drawBrief(snapshot){
+    const model=digest(snapshot,prefs,Date.now());
+    const {groups,publishers,followed,read}=model;
+    const signature=JSON.stringify([groups,publishers,model.state]);
+    if(signature===previousDigest)return;
+    previousDigest=signature;
+    get('readingStatus').textContent=model.state+' · '+(!groups.length?'Choose a topic above and select Follow topic.':
+      !followed.length?'No matching documents in this selection. Coverage unknown.':
+      read+' of '+followed.length+' read in followed topics');
+    const meter=get('readingMeter');
+    meter.hidden=!followed.length;meter.max=followed.length||1;meter.value=read;
+    get('readingExport').disabled=!followed.length;
+    const groupList=get('readingGroups'),sourceList=get('readingSources');
+    groupList.replaceChildren();sourceList.replaceChildren();
+    for(const g of groups){
+      const b=el('button',g.name+' · '+(!g.count?'Unknown':g.unread?g.unread+' unread ↗':'All read ↗'));
+      b.type='button';b.disabled=!g.count;
+      b.onclick=()=>openIndex(b,g.key,g.unread?'inbox':'watch');
+      groupList.append(b);
+    }
+    for(const p of publishers){
+      const b=el('button','');
+      b.type='button';b.disabled=!p.count;b.dataset.publisher=p.key;
+      b.append(el('b',p.name),el('strong',p.count?p.count+' ↗':'—'),
+        el('small',p.status+(p.at!==undefined?' · '+stamp(p.at):'')));
+      b.onclick=()=>openIndex(b,'','all',p.key);
+      sourceList.append(b);
+    }
+  }
+  get('readingExport').onclick=()=>{
+    const now=Date.now();
+    const text=briefText(digest(snapshot(),prefs,now),now);
+    if(!text)return;
+    const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+    const a=el('a','');a.href=url;
+    a.download='NordicWatch-reading-'+new Date(now).toISOString().slice(0,10)+'.txt';
+    a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  };
   function update(){
-    const {rows,state,dates}=snapshot();
+    const summary=snapshot();
+    drawBrief(summary);
+    const {rows,state,dates}=summary;
     const unread=readingList(rows,prefs,'inbox').length;
     get('watchOpen').textContent=!prefs.follow.size?'＋ Follow topics':!rows.length?'My topics · coverage unknown':
       'My topics · '+unread+' unread in selection ↗';
     get('bulletinCount').textContent=rows.length?rows.length+' documents ↗':state;
-    get('bulletinSummary').textContent=state+(rows.length?' · captured '+stamp(Math.max(...Object.values(dates)))+' · partial selection':' · coverage unknown');
+    get('bulletinSummary').textContent=state+(rows.length?' · oldest capture '+stamp(Math.min(...Object.values(dates)))+' · partial selection':' · coverage unknown');
     for(const b of topicButtons){
       const items=rows.filter(r=>r.topic===b.dataset.topic);
       b.querySelector('strong').textContent=items.length||'—';
@@ -179,14 +257,14 @@
     }
     list.scrollTop=0;
   }
-  function reset(topic='',view='all'){
+  function reset(topic='',view='all',source=''){
     get('watchView').value=view;
     get('bulletinTopic').value=topic;
-    get('bulletinSearch').value='';get('bulletinSource').value='';get('bulletinDays').value='0';
+    get('bulletinSearch').value='';get('bulletinSource').value=source;get('bulletinDays').value='0';
     render();
   }
-  function openIndex(trigger,topic,view){
-    back=trigger;reset(topic,view);dialog.showModal();
+  function openIndex(trigger,topic,view,source){
+    back=trigger;reset(topic,view,source);dialog.showModal();
   }
   for(const id of ['bulletinOpen','bulletinLegacy','scanPublications'])get(id).onclick=e=>openIndex(e.currentTarget,'');
   for(const id of ['bulletinSearch','bulletinTopic','bulletinSource','bulletinDays'])get(id).oninput=render;

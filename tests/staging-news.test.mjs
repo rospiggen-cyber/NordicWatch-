@@ -43,3 +43,22 @@ test('reading list separates followed, read and revised documents',()=>{
  assert.equal(api.readingList([{...energy[0],date:'2027-01-01'}],prefs,'read').length,0);
  assert.equal(api.preferences({read:'bad'}).read.size,0);
 });
+test('reading brief respects follows, document age, credit and unknown coverage',()=>{
+ const prefs=api.preferences({follow:['energy']});
+ const model=api.digest(api.describe(snapshot,now),prefs,now);
+ assert.equal(model.unread.length,3);
+ assert.deepEqual(model.publishers.map(p=>p.count),[8,3]);
+ const output=api.briefText(model,now);
+ assert.match(output,/The Swedish Parliament/);
+ assert.doesNotMatch(output,/presscorner\/detail/);
+ assert.ok(model.followed.every(r=>output.includes(r.url)&&output.includes(r.title)));
+ const partial={...snapshot,items:snapshot.items.filter(r=>r.source==='eu')};
+ const missing=api.digest(api.describe(partial,now),prefs,now);
+ assert.equal(missing.state,'Partial snapshot');
+ assert.equal(missing.publishers[0].status,'Coverage unknown');
+ assert.equal(api.briefText(missing,now),'');
+ const later=Date.parse(snapshot.sources.se)+2*86400000+1;
+ const mixed=api.digest(api.describe(snapshot,later),prefs,later);
+ assert.deepEqual(mixed.publishers.map(p=>p.status),['Archive only','Dated selection']);
+ assert.match(api.briefText(mixed,later),/Archive only/);
+});
