@@ -30,6 +30,29 @@
 #densityBadge button{cursor:pointer;min-height:44px;width:100%;background:#193850;color:white;border:1px solid #638299;border-radius:7px;margin-top:5px}
 #densityBadge img{background:white;display:block;margin:4px 0}
 #densityBadge summary{cursor:pointer}
+#marineInsights{border-top:1px solid #324c65;padding:12px 0}
+#marineInsights h3{margin:0;color:#e5f7ff;font-size:16px}
+#marineInsights #coverAll{background:#123a46;border-color:#42b4ad;color:#91f5dd;font-weight:650;padding:7px 12px}
+#coverRows{display:grid;gap:4px;margin:9px 0}
+#coverRows button{display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left;gap:5px 8px;padding:7px 10px;background:#0e2235;border-color:#233f55}
+#coverRows button:hover,#coverRows button[aria-pressed=true],#marineInsights #coverAll[aria-pressed=true]{border-color:#64e3cd;background:#113645}
+#coverRows b{color:#7de6c7;font-variant-numeric:tabular-nums}
+#coverRows b[data-gap=true]{font-size:12px;font-weight:400;color:#b1c6d9}
+#coverRows span{display:flex;grid-column:1/-1;background:#23384d;border-radius:4px;overflow:hidden;height:5px}
+#coverRows i{display:block}
+#coverRows span:empty{height:1px;background:repeating-linear-gradient(90deg,#567188 0 4px,transparent 4px 8px)}
+#civilHistory{margin-top:8px;font-variant-numeric:tabular-nums;gap:4px}
+#civilHistory span{min-height:0}
+#civilHistory .missing span{border-top:1px dashed #8298ae}
+#coverageBadge{position:absolute;z-index:850;left:10px;bottom:32px;color:#d4e9f9;background:#071729f5;padding:11px;border:1px solid #467080;border-radius:12px;font:12px/1.55 system-ui;width:242px;max-width:calc(100% - 86px)}
+#coverageBadge b{color:#84f1d2;font-size:14px}
+#coverageBadge button,#coverageBadge select,#densityBadge select{display:block;width:100%;min-height:44px;background:#14344a;color:#ecfcff;border:1px solid #52758f;border-radius:8px;margin-top:6px;cursor:pointer}
+#coverageBadge small{display:block;color:#b6cadd;font-size:11px}
+#coverStatus{margin:4px 0}
+#coverageBadge i{display:inline-block;width:11px;height:11px;background:#4fdaba;margin-right:5px;border-radius:2px}
+#densityBadge,#coverageBadge{max-height:68%;overflow:auto}
+#densityBadge label{display:flex;align-items:center;gap:6px;min-height:36px}
+#densityOpacity{width:90px;accent-color:#7ce6fa}
 </style>
 <section class="card" id="civilAIS" aria-label="Maritime Dashboard">
  <div class="ais-kicker">Baltic region · partial AIS</div>
@@ -39,6 +62,23 @@
  <div id="civilTypes"></div>
  <p id="civilScope"></p>
  <p id="civilCredit">© Fintraffic / <a href="https://www.digitraffic.fi/en/marine-traffic/" target="_blank" rel="noopener noreferrer">Digitraffic</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · filtered &amp; rounded</p>
+ <section id="marineInsights" aria-label="Maritime Insights">
+   <div class="ais-top"><h3>Maritime Insights</h3><button type="button" id="coverAll">Coverage Map</button></div>
+   <p>Selected positions by area · tap to zoom</p>
+   <div id="coverRows"></div>
+   <p id="coverHint"></p>
+   <div class="ais-kicker">Selection history · all types · UTC</div>
+   <div id="civilHistory"></div>
+   <p id="civilCaption"></p>
+ </section>
+ <div id="coverageBadge" hidden>
+   <b id="coverTitle"></b>
+   <select id="coverRegion" aria-label="Coverage area"><option value="all">All areas</option></select>
+   <div id="coverStatus" role="status"></div>
+   <div><i></i>Selected sample · blank = unknown</div>
+   <small>0.5° × 0.25° cells · partial reception<br>© Fintraffic / Digitraffic · CC BY 4.0</small>
+   <button id="coverClose" type="button">Close coverage map</button>
+ </div>
  <div id="densityControls">
    <strong>Historical traffic density · 2023</strong>
    <select id="densityRegion" aria-label="Historical map area">
@@ -56,12 +96,13 @@
  </div>
  <div id="densityBadge" hidden>
    <b id="densityTitle" role="status"></b><br>© EU · EMODnet / Cogea · CC BY 4.0
+   <select id="densityCompare" aria-label="Compare 2023 vessel classes"></select>
+   <label>Opacity <input id="densityOpacity" type="range" min="10" max="100" step="5" value="90"><output id="densityPercent">90%</output></label>
    <details><summary>Mean hours/km²/month</summary><img width="58" height="213" alt="Density scale, blue low to red high"></details>
    <button type="button" id="densityClose">Close historical map</button>
  </div>
  <details><summary>History, coverage &amp; quota</summary>
-   <div id="civilHistory"></div>
-   <p id="civilCaption"></p>
+
    <dl id="civilMetrics"></dl>
    <p>Regional sample prioritises up to 20 recent positions per populated window, then fills remaining places by recency. One recent transmission per vessel ID. Selected AIS type codes only. No independent identity or position verification. Reception and type data may be incomplete. Missing data cannot establish inactivity.</p>
    <p>Deduplicated and rounded to 0.01°. Provided as is, unsuitable for navigation.</p>

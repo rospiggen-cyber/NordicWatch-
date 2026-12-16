@@ -289,3 +289,29 @@ staging secret only with explicit approval. Confirm recovery after a normal
 scheduled fetch via /health and /mil. A prior snapshot or a 200 on /health
 alone is insufficient. Verify repeated successes before closing an intermittent
 incident. See tests/adsb-cached-proxy.test.mjs and tests/staging-health.test.mjs.
+
+### v2.3 Maritime Insights and Coverage Map (NW-URS-060, staging only)
+
+Open Maritime Dashboard and choose Coverage Map or select an area directly.
+Use the map selector to change areas. The 2023 viewer can switch vessel classes
+at a fixed zoom and adjust opacity. Closing either overlay restores the prior
+maritime layer setting. The two overlays are mutually exclusive.
+
+The browser groups the existing fresh Fintraffic selection into approximate
+windows in staging-ais.js. Each rounded position goes to the first matching
+window, including shared edges. Other areas contains remaining points.
+Bars show relative counts by reported type, scaled to the largest displayed
+area. Hidden types remain distinguishable from missing observations.
+The map groups visible positions into 0.5° longitude by 0.25° latitude cells.
+Cells differ in surface area. A filled cell indicates at least one selected
+position, with no inference about receiver range, density or continuous
+coverage. Blank cells are unknown. Age, sample caps and reception can all
+affect counts. See v2.2 for source terms and sampling limits.
+
+The timeline uses the latest six slots from the same scope within six hours.
+It shows aggregate selection sizes at collection before browser filters or
+position expiry. A gap represents an interval exceeding 15 minutes. A star
+marks truncation. No regional history or vessel tracks are retained. The
+display makes no new provider calls, writes or operational assessments.
+Run tests/staging-ais.test.mjs and tests/staging-ais.browser.cjs for coverage,
+filtering, expiry, historical comparison, map transitions and request counts.

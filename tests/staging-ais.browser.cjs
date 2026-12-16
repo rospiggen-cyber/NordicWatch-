@@ -51,6 +51,23 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.evaluate(()=>{renderMaritimeSignals();window.NWAIS.refresh();});
    assert.equal(await page.locator('.civil-ais-point').count(),total);
    if(mobile)await page.tap('#mobileIntel');
+   await page.click('#coverAll');
+   assert.equal(await page.locator('.civil-ais-point').count(),0);
+   assert.ok(await page.locator('.ais-cell').count()>0);
+   assert.match(await page.innerText('#coverStatus'),/selected/);
+   if(process.env.AIS_SCREEN)await page.screenshot({path:process.env.AIS_SCREEN+'cover'+mobile+'.png'});
+   await page.selectOption('#coverRegion','west');
+   await page.selectOption('#coverRegion','all');
+   assert.ok(await page.locator('.ais-cell').count()>0);
+   await page.click('#coverClose');
+   assert.equal(await page.locator('.civil-ais-point').count(),total);
+   if(mobile)await page.tap('#mobileIntel');
+   if(!process.env.AIS_FILE){
+     await page.click('#coverRows button:first-child');
+     assert.match(await page.innerText('#coverStatus'),/Unknown/);
+     assert.equal(await page.locator('.ais-cell').count(),0);
+     if(mobile)await page.tap('#mobileIntel');
+   }
    await page.route('**/data/density-09.png',route=>route.abort());
    await page.click('#densityShow');
    await page.waitForFunction(()=>document.querySelector('#densityTitle').textContent.includes('Map unavailable'));
@@ -69,15 +86,24 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
      assert.equal(await page.locator('.civil-ais-point').count(),0);
      assert.equal(await page.locator('.ais-density').count(),1);
      if(process.env.AIS_SCREEN&&area==='sound')await page.screenshot({path:process.env.AIS_SCREEN+'map'+mobile+'.png'});
+     if(area==='sound'){
+       await page.selectOption('#densityCompare','09');
+       await page.waitForFunction(()=>document.querySelector('#densityTitle').textContent==='Historical · 2023 · Cargo');
+       await page.locator('#densityOpacity').fill('45');
+       assert.equal(await page.locator('.ais-density').evaluate(el=>el.style.opacity),'0.45');
+     }
      await page.click('#densityClose');
      assert.equal(await page.locator('.civil-ais-point').count(),total);
      if(mobile)await page.tap('#mobileIntel');
    }
+   await page.click('#coverAll');
    assert.equal(reads,1);
    await page.evaluate(()=>{const t=Date.now();Date.now=()=>t+2000000;document.dispatchEvent(new Event('visibilitychange'));});
    await page.waitForFunction(()=>document.querySelector('#civilState').textContent==='Stale cache');
    assert.equal(await page.locator('.civil-ais-point').count(),0);
    assert.equal(await page.textContent('#civilCount'),'—');
+   assert.equal(await page.locator('.ais-cell').count(),0);
+   assert.match(await page.innerText('#coverStatus'),/Unknown/);
    assert.deepEqual(errors,[]);assert.deepEqual(other,[]);
    console.log(mobile?'Pixel 7 AIS passed':'Desktop AIS passed',total);
    await page.close();

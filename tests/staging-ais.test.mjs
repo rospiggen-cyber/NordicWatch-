@@ -31,3 +31,19 @@ test('expanded samples accept northern positions and isolate legacy history',()=
  assert.equal(result.history.length,1);
  assert.equal(ui.model({...data,sample:{...sample,scope:'unexpected'}},now).rows.length,0);
 });
+test('coverage partitions rounded positions and distinguishes unknown from filtered',()=>{
+ const rows=[[12.7,55.8],[11,57],[18,56],[20,63],[25,60],[20,60],[10,54],[12.7,56.3]].map(([lon,lat],i)=>({...row,lat,lon,type:i?'Cargo':'Fishing'}));
+ const {areas,cells}=ui.coverage(rows,new Set(['Cargo']));
+ assert.deepEqual(areas.map(a=>a.total),[2,1,1,1,1,1,1]);
+ assert.equal(areas[0].shown,1);
+ assert.equal(areas[1].shown,0);
+ assert.equal(cells.length,1);
+ assert.equal(ui.coverage(rows,new Set(),'north').cells.length,1);
+ assert.equal(ui.coverage([]).areas[0].total,0);
+ assert.equal(ui.coverage([row,row]).cells[0].count,2);
+});
+test('timeline marks missing intervals and retains unknown counts',()=>{
+ const a={at:now,count:300,capped:true},b={at:now-1200000,count:null};
+ assert.deepEqual(ui.timeline([a,b,a]),[b,{gap:true},a]);
+ assert.equal(ui.timeline([a,{at:now-600000,count:240}]).length,2);
+});

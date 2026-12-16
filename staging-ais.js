@@ -30,7 +30,44 @@
         r.lon>=19&&r.lon<=31&&r.lat>=58.5&&r.lat<=61.5)&&count(r.at)&&r.at<=s.at&&now-r.at<=1800000&&r.at<=now);
     return {...base,state:rows.length?'Cached · partial':'No fresh sample',rows};
   }
-  if(typeof module==='object'&&module.exports){module.exports={model};return;}
+  // Approximate, mutually exclusive display windows. Use rounded positions only.
+  const windows=[
+    ['sound','Öresund',55.2,12,56.3,13.3],
+    ['west','Kattegat & west coast',56.3,9.5,59.4,13.3],
+    ['north','Gulf of Bothnia',60.5,16,66.4,26],
+    ['finland','Gulf of Finland',59,23,60.5,31],
+    ['central','Baltic proper',53.3,13.3,59,31],
+    ['archipelago','Central Sweden & Åland',59,13.3,60.5,23],
+    ['other','Other areas',53.3,9.5,66.4,31]
+  ];
+  function coverage(rows,hidden=new Set(),focus=null){
+    const areas=windows.map(([id,name,s,w,n,e])=>({id,name,bounds:[[s,w],[n,e]],total:0,shown:0,types:{}}));
+    const cells=new Map();
+    for(const {lat,lon,type} of rows){
+      const area=areas.find(({bounds:[[s,w],[n,e]]})=>lat>=s&&lat<=n&&lon>=w&&lon<=e);
+      if(!area)continue;
+      area.total++;
+      if(hidden.has(type))continue;
+      area.shown++;
+      area.types[type]=(area.types[type]||0)+1;
+      if(focus&&focus!=='all'&&area.id!==focus)continue;
+      const y=Math.floor(lat*4)/4,x=Math.floor(lon*2)/2,key=y+','+x;
+      if(!cells.has(key))cells.set(key,{bounds:[[y,x],[y+.25,x+.5]],count:0});
+      cells.get(key).count++;
+    }
+    return {areas,cells:[...cells.values()]};
+  }
+  function timeline(history){
+    const slots=[];
+    for(const item of [...history].sort((a,b)=>a.at-b.at)){
+      const previous=slots.at(-1);
+      if(item.at===previous?.at)continue;
+      if(previous&&item.at-previous.at>900000)slots.push({gap:true});
+      slots.push(item);
+    }
+    return slots.slice(-6);
+  }
+  if(typeof module==='object'&&module.exports){module.exports={model,coverage,timeline};return;}
   const get=id=>document.getElementById(id);
   if(!get('civilAIS')||!root.L||!get('map')?.classList.contains('leaflet-container'))return;
   const layer=L.layerGroup().addTo(G.vessels);
@@ -67,13 +104,16 @@
           .bindPopup(pop).addTo(layer);
       }
     }
+    drawInsights(rows,info,state);
     const plot=get('civilHistory');plot.replaceChildren();
-    for(const item of history){
+    for(const item of timeline(history)){
       const col=document.createElement('div'),bar=document.createElement('span');
+      if(item.gap){col.textContent='Gap';col.className='missing';plot.append(col);continue;}
+      if(!item.count)col.className='missing';
       bar.style.height=(item.count||0)*42/300+'px';
       col.append(String(item.count??'—')+(item.capped?'*':''),bar,stamp(item.at).slice(6,11));plot.append(col);
     }
-    get('civilCaption').textContent=history.length?'Historical selections · UTC · up to 6 samples · gaps possible. * = capped, — = unknown.':'No recent history available.';
+    get('civilCaption').textContent=history.length?'All areas at collection · * capped at 300 · — unknown · Gap over 15 min. Changes in sample size cannot establish a traffic trend.':'No recent history available.';
     const metrics=get('civilMetrics');metrics.replaceChildren();
     for(const [label,value] of [
       ['Last attempt',stamp(info?.checked)],
@@ -109,40 +149,134 @@
   L.DomEvent.disableClickPropagation(badge);
   L.DomEvent.disableScrollPropagation(badge);
   let overlay,restore=false;
+  const coverageBadge=get('coverageBadge');
+  get('map').append(coverageBadge);
+  L.DomEvent.disableClickPropagation(coverageBadge);
+  L.DomEvent.disableScrollPropagation(coverageBadge);
+  const areaButtons=new Map();
+  let selected=null;
+  function showCoverage(id){
+    const {areas}=coverage(model(payload,Date.now()).rows,hidden);
+    selected=id;
+    get('coverRegion').value=id;
+    beginOverlay();
+    overlay=L.layerGroup().addTo(map);
+    coverageBadge.hidden=false;
+    draw();
+    focusMap(areas.find(a=>a.id===id)?.bounds||[[53.3,9.5],[66.4,31]]);
+  }
+  get('coverAll').onclick=()=>showCoverage('all');
+  get('coverRegion').onchange=event=>showCoverage(event.target.value);
+  get('coverClose').onclick=closeOverlay;
+  for(const [id,name] of windows){
+    get('coverRegion').append(new Option(name,id));
+    const button=document.createElement('button');
+    button.type='button';
+    button.append(name,document.createElement('b'),document.createElement('span'));
+    button.onclick=()=>showCoverage(id);
+    get('coverRows').append(button);
+    areaButtons.set(id,button);
+  }
+  function drawInsights(rows,info,state){
+    const {areas,cells}=coverage(rows,hidden,selected);
+    const largest=Math.max(1,...areas.map(a=>a.shown));
+    get('coverAll').setAttribute('aria-pressed',String(selected==='all'));
+    for(const area of areas){
+      const b=areaButtons.get(area.id),label=b.querySelector('b'),bar=b.querySelector('span');
+      b.hidden=area.id==='other'&&!area.total;
+      b.style.display=b.hidden?'none':'';
+      b.setAttribute('aria-pressed',String(selected===area.id));
+      label.dataset.gap=!area.shown;
+      label.textContent=area.shown?area.shown+' observed':area.total?'Filtered':'Unknown';
+      const parts=[];
+      bar.replaceChildren();
+      for(const [type,color] of Object.entries(colors)){
+        const n=area.types[type];
+        if(!n)continue;
+        const segment=document.createElement('i');
+        segment.style.background=color;
+        segment.style.width=n*100/largest+'%';
+        bar.append(segment);parts.push(type+' '+n);
+      }
+      b.title=parts.join(' · ')||label.textContent;
+      b.setAttribute('aria-label',[area.name,label.textContent,...parts].join(', '));
+    }
+    get('coverHint').textContent='Approximate areas · bars follow type filters. Unknown means no fresh sample in this selection. Reception and traffic levels are uncertain.';
+    if(!selected)return;
+    const area=areas.find(a=>a.id===selected);
+    get('coverTitle').textContent='Coverage Map · recent AIS';
+    const total=area?area.shown:cells.reduce((n,c)=>n+c.count,0);
+    const detail=area?Object.entries(area.types).map(([k,v])=>k+' '+v).join(' · '):'';
+    const filtered=area?area.total:rows.length;
+    get('coverStatus').textContent=[total?total+' selected':filtered?'All filtered':'Unknown · no current sample',
+      detail,rows.length?stamp(info.sample.at)+(info.sample.eligible>300?' · capped':''):state].filter(Boolean).join(' · ');
+    overlay.clearLayers();
+    if(area&&area.id!=='other')L.rectangle(area.bounds,{color:'#bed5eb',weight:1.5,dashArray:'5 6',fill:false,interactive:false}).addTo(overlay);
+    for(const cell of cells){
+      const box=L.rectangle(cell.bounds,{color:'#8ff3df',weight:1,fillColor:'#39d2b2',fillOpacity:.62,className:'ais-cell'});
+      box.bindPopup('Fintraffic / Digitraffic · '+cell.count+' selected in cell · '+stamp(info.sample.at)+
+        ' · partial sample · rounded positions · reception unknown · CC BY 4.0').addTo(overlay);
+    }
+  }
   function focusMap(bounds){
-    if(matchMedia('(max-width:850px)').matches)get('mobileIntelClose').click();
+    if(matchMedia('(max-width:850px)').matches&&get('mobileIntelClose').getClientRects().length)get('mobileIntelClose').click();
     root.NordicWatchLayers?.close({restoreFocus:false});
     map.fitBounds(bounds,{padding:[16,16],maxZoom:9,animate:false});
   }
-  function closeDensity(){
+  function resetAreaButtons(){
+    get('coverAll').setAttribute('aria-pressed','false');
+    for(const button of areaButtons.values())button.setAttribute('aria-pressed','false');
+  }
+  function closeOverlay(){
     if(!overlay)return;
     overlay.remove();overlay=null;badge.hidden=true;
+    coverageBadge.hidden=true;selected=null;
+    resetAreaButtons();
     badge.querySelector('details').open=false;
     if(restore&&!toggle.checked)toggle.click();
     restore=false;
   }
-  toggle.addEventListener('change',()=>{if(toggle.checked)closeDensity();});
-  get('densityClose').onclick=closeDensity;
-  get('densityShow').onclick=()=>{
+  toggle.addEventListener('change',()=>{if(toggle.checked)closeOverlay();});
+  get('densityClose').onclick=closeOverlay;
+  function beginOverlay(){
     if(!overlay)restore=toggle.checked;
     if(toggle.checked)toggle.click();
     overlay?.remove();
+    coverageBadge.hidden=true;badge.hidden=true;
+    map.closePopup();
+  }
+  const compare=get('densityCompare'),opacity=get('densityOpacity');
+  for(const opt of get('densityType').options)compare.append(opt.cloneNode(true));
+  compare.onchange=()=>{
+    get('densityType').value=compare.value;
+    showDensity(false);
+  };
+  opacity.oninput=()=>{
+    get('densityPercent').textContent=opacity.value+'%';
+    if(overlay&&!selected)overlay.setOpacity(Number(opacity.value)/100);
+  };
+  get('densityShow').onclick=()=>showDensity(true);
+  function showDensity(fit){
+    selected=null;
+    beginOverlay();
+    resetAreaButtons();
     const type=get('densityType'),title=get('densityTitle');
+    compare.value=type.value;
     const label='Historical · 2023 · '+type.selectedOptions[0].textContent;
     badge.hidden=false;title.textContent=label+' · Loading';
     badge.querySelector('img').src='data/density-legend.png';
     const current=overlay=L.imageOverlay('data/density-'+type.value+'.png',[[53.3,9.5],[66.4,31]],
-      {opacity:.9,interactive:false,className:'ais-density',alt:label});
+      {opacity:Number(opacity.value)/100,interactive:false,className:'ais-density',alt:label});
     current.once('load',()=>{if(overlay===current)title.textContent=label;});
     current.once('error',()=>{
       if(overlay!==current)return;
       current.remove();title.textContent=label+' · Map unavailable';
     });
-    focusMap(regions[get('densityRegion').value]);
+    if(fit)focusMap(regions[get('densityRegion').value]);
     current.addTo(map);
-  };
+  }
   get('civilZoom').onclick=()=>{
-    closeDensity();
+    closeOverlay();
     if(!toggle.checked)toggle.click();
     const rows=model(payload,Date.now()).rows;
     if(rows.length)focusMap(rows.map(r=>[r.lat,r.lon]));
