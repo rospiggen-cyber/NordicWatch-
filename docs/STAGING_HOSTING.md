@@ -454,3 +454,33 @@ coverage changes preclude interpreting them as traffic or threat trends.
 A missing value never yields a numeric delta. Browser storage failure limits
 comparison to in-memory state. See tests/staging-dashboard.test.mjs,
 tests/staging-dashboard.browser.cjs and tests/staging-offline.browser.cjs.
+
+## v2.9 STAGING — Maritime Intelligence (NW-URS-066)
+
+Open Maritime Dashboard and choose an area in Selection timeline. Drag the
+slider, step with the arrows or select a bar. Latest follows the newest
+available sample. This does not rewind the map, alter type filters or request
+new data. The timeline uses all types at collection. The current map may
+show fewer positions as individual records age out or filters are applied.
+
+Source: © Fintraffic / Digitraffic, CC BY 4.0. Up to 36 Baltic samples
+over six hours. The staging cache provides total counts only for earlier
+samples. When the browser receives a complete validated Baltic selection
+it partitions the rounded positions into the existing coverage windows.
+Only timestamp, size, cap status and seven counts are retained in
+`nw.staging.civil.baltic.v1`. The app filters and prunes on use. A dormant
+browser can retain the last saved file until reopened. Missing intervals
+are never interpolated. No vessel identities, routes or coordinates are
+added to storage. Browser storage failure limits regional history to memory.
+
+Regional shares are descriptive. Two positive counts 5–15 minutes apart
+with matching cap status permit a share comparison. Sample composition can
+change through sampling alone. Raw count comparisons stop at gaps, caps or
+missing counts. An exploratory review flag requires 3–6 preceding adjacent
+uncapped samples. Absolute difference from their median must reach the
+largest of 5, 25% of the median and 3 median absolute deviations, rounded up.
+This is a display heuristic with no statistical confidence claim. No estimate
+of movement, traffic volume, incident or threat is produced. The EMODnet
+density layer remains a separate historical reference.
+
+Regression: tests/staging-ais.test.mjs and tests/staging-ais.browser.cjs.

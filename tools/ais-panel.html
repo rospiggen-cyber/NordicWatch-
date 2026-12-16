@@ -53,6 +53,24 @@
 #densityBadge,#coverageBadge{max-height:68%;overflow:auto}
 #densityBadge label{display:flex;align-items:center;gap:6px;min-height:36px}
 #densityOpacity{width:90px;accent-color:#7ce6fa}
+#seaIntel{background:#0b1c30;border:1px solid #30526c;border-radius:14px;padding:12px;margin:12px 0}
+#seaIntel h3{margin:6px 0;font-size:17px}
+#seaArea{width:100%;margin:8px 0;min-height:44px;background:#10293e;color:#cdf2ff;border:1px solid #3e617d;border-radius:9px;padding:6px}
+#seaWhen{color:#bad2e8;font-size:12px}
+#seaValue{font-size:21px;color:#81ebd8}
+#seaChart{display:flex;align-items:end;gap:2px;height:80px;margin-top:8px;background:repeating-linear-gradient(#20374c 0 1px,transparent 1px 20px)}
+#seaChart span{flex:1;background:#4098ae;border-radius:3px 3px 0 0;cursor:pointer;min-width:0}
+#seaChart .cap{background:#d39f52}
+#seaChart .empty{background:#8593a6}
+#seaChart .picked{outline:2px solid #a7ffec;outline-offset:-1px}
+#seaChart .break{box-shadow:-2px 0 #fc8484}
+#seaControls{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;margin:8px 0}
+#seaControls input{width:100%;min-width:0;accent-color:#6be8d6}
+#seaControls button{font-size:19px}
+#civilAIS #seaReason{background:#132d44;padding:9px;color:#d6efff;border-left:3px solid #74dcca;margin:10px 0}
+#seaMix div{display:grid;grid-template-columns:48% 1fr 30px;align-items:center;gap:6px;color:#daedff;font-size:12px;margin:6px 0}
+#civilAIS #seaMix small{grid-column:1/-1;margin:-4px 0 3px;text-align:right;font-size:11px}
+#seaMix i{background:#79dbc6;height:7px;border-radius:6px}
 </style>
 <section class="card" id="civilAIS" aria-label="Maritime Dashboard">
  <div class="ais-kicker">Baltic region · partial AIS</div>
@@ -62,6 +80,26 @@
  <div id="civilTypes"></div>
  <p id="civilScope"></p>
  <p id="civilCredit">© Fintraffic / <a href="https://www.digitraffic.fi/en/marine-traffic/" target="_blank" rel="noopener noreferrer">Digitraffic</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · filtered &amp; rounded</p>
+ <section id="seaIntel" aria-label="Maritime Intelligence">
+  <div class="ais-kicker">Maritime Intelligence · 6 h</div>
+  <div class="ais-top"><h3>Selection timeline</h3><button type="button" id="seaLatest">Latest</button></div>
+  <select id="seaArea" aria-label="Timeline area"><option value="-1">All areas</option></select>
+  <div id="seaWhen"></div><strong id="seaValue"></strong>
+  <div id="seaChart" aria-hidden="true"></div>
+  <div id="seaControls">
+    <button id="seaPrev" type="button" aria-label="Previous AIS sample">‹</button>
+    <input id="seaCursor" type="range" min="0" max="0" value="0" aria-label="AIS sample time">
+    <button id="seaNext" type="button" aria-label="Next AIS sample">›</button>
+  </div>
+  <small id="seaRange"></small>
+  <p>All types at collection · amber = capped · dash unknown · red divider gap over 15 min. Bars ordered by sample.</p>
+  <p id="seaReason" role="status"></p>
+  <div class="ais-kicker">Regional mix · all areas</div>
+  <div id="seaMix"></div>
+  <p id="seaLocal"></p>
+  <p>Partial coverage. Selection changes cannot establish traffic volume, routes or intent. The map stays on the current sample.</p>
+  <p>Review rule · 3–6 adjacent uncapped samples. Largest of 5 positions, 25% of the median or 3 median absolute deviations, rounded up.</p>
+ </section>
  <section id="marineInsights" aria-label="Maritime Insights">
    <div class="ais-top"><h3>Maritime Insights</h3><button type="button" id="coverAll">Coverage Map</button></div>
    <p>Selected positions by area · tap to zoom</p>

@@ -13,7 +13,7 @@
     {id:'ais',name:'Fintraffic / Digitraffic',group:'Maritime',policy:'Open',access:'cache',
       license:'CC BY 4.0',url:'https://www.digitraffic.fi/en/terms-of-service/',
       use:'Public display with attribution. Civil type selection only. Incomplete reception and unverified vessel type.',
-      retention:'Latest selection · display up to 20 min per sample and 30 min per position. Up to 36 aggregate samples.',
+      retention:'Latest selection · display up to 20 min per sample and 30 min per position. Up to 36 aggregate samples within 6 h, including local regional counts.',
       credit:'© Fintraffic / Digitraffic · CC BY 4.0 · filtered and rounded to 0.01°.',
       cost:'Open data · hosting costs excluded.',
       budget:'Two calls per 10 min cycle · local cap 288 attempts per UTC day. Provider balance unknown.'},

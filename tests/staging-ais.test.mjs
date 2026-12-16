@@ -47,3 +47,39 @@ test('timeline marks missing intervals and retains unknown counts',()=>{
  assert.deepEqual(ui.timeline([a,b,a]),[b,{gap:true},a]);
  assert.equal(ui.timeline([a,{at:now-600000,count:240}]).length,2);
 });
+test('regional timeline stores complete civil counts only, without positions or test data',()=>{
+ const sample={...data.sample,scope:'baltic-v1'};
+ const item=ui.collect({...data,sample},now);
+ assert.deepEqual(item,{at:now,n:1,capped:false,bins:[0,0,0,1,0,0,0]});
+ assert.equal(ui.collect({...data,sample},now+1200001),null);
+ assert.equal(ui.collect({...data,sample:{...sample,rows:[{...row,test:true}]}},now),null);
+ assert.equal(ui.collect(data,now),null);
+ const history=[{scope:'baltic-v1',at:now,count:1,capped:false}];
+ assert.deepEqual(ui.series(history,[item,item],item,now),[item]);
+ for(const invalid of [{test:true},{at:now+1},{at:now-21600001},{bins:[1]},{n:3},{capped:true}]){
+   assert.deepEqual(ui.series([], [{...item,...invalid}],null,now),[]);
+ }
+ assert.equal(ui.series([],Array.from({length:40},(_,i)=>({...item,at:now-1000*i})),null,now).length,36);
+});
+test('selection review is explained and suppressed on caps, missing regions and gaps',()=>{
+ const points=[10,11,9,20].map((n,i)=>({n,at:now-(3-i)*600000,bins:[n,0],capped:false}));
+ assert.match(ui.compareSeries(points,3,0),/Median 10 .*threshold ±5.*for review/);
+ assert.match(ui.compareSeries(points,3,1),/Unknown/);
+ assert.match(ui.compareSeries(points,2,-1),/needs 3/);
+ points[2].capped=true;
+ assert.match(ui.compareSeries(points,3,0),/No adjacent/);
+ points[2].capped=false;
+ points[3].at+=600000;
+ assert.match(ui.compareSeries(points,3,0),/No adjacent/);
+ points[3].capped=true;
+ assert.match(ui.compareSeries(points,3,0),/withheld/);
+});
+test('adjacent capped samples support composition only with matching caps and regional evidence',()=>{
+ const a={at:now-600000,n:300,bins:[30,0],capped:true};
+ const b={at:now,n:300,bins:[42,1],capped:true};
+ assert.deepEqual(ui.sharePair(b,a,0),['10.0%','14.0%']);
+ assert.equal(ui.sharePair(b,a,1),null);
+ assert.equal(ui.sharePair(b,{...a,capped:false},0),null);
+ assert.equal(ui.sharePair(b,{...a,at:now-1000000},0),null);
+ assert.match(ui.compareSeries([a,b],1,0),/withheld/);
+});

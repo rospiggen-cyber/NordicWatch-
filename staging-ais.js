@@ -7,7 +7,7 @@
     DAILY_PAUSE:'Daily pause',OFFLINE:'Cache unavailable',INVALID:'Invalid cache'};
   const stamp=t=>Number.isSafeInteger(t)&&t>1e12&&t<1e14?new Date(t).toISOString().slice(5,19).replace('T',' ')+' UTC':'Unknown';
   const count=n=>Number.isSafeInteger(n)&&n>=0;
-  const fixture=x=>x&&(x.demo||x.mock||x.synthetic||x.test||x.traceTest);
+  const fixture=x=>x&&(x.demo||x.mock||x.synthetic||x.test||x.traceTest||x.fixture);
   function model(data,now){
     const unknown={state:'Invalid cache',rows:[],history:[]};
     if(!data)return {...unknown,state:'Cache unavailable'};
@@ -67,12 +67,137 @@
     }
     return slots.slice(-6);
   }
-  if(typeof module==='object'&&module.exports){module.exports={model,coverage,timeline};return;}
+  // Only selection counts survive aggregation. Never infer identity or motion.
+  const horizon=6*3600000;
+  function collect(data,now){
+    const sample=data?.sample;
+    if(sample?.scope!=='baltic-v1'||!count(sample.at)||sample.at>now||now-sample.at>1200000)return null;
+    // Revalidate at collection time so normal ageing cannot change stored counts.
+    const {rows}=model(data,sample.at);
+    if(!rows.length||rows.length!==sample.rows.length)return null;
+    return {at:sample.at,n:rows.length,capped:sample.eligible>300,
+      bins:coverage(rows).areas.map(a=>a.total)};
+  }
+  function series(history,stored,entry,now){
+    const points=new Map();
+    const recent=t=>count(t)&&t<=now&&now-t<=horizon;
+    for(const h of Array.isArray(history)?history.slice(-36):[]){
+      if(!h||fixture(h)||h.scope!=='baltic-v1'||!recent(h.at)||typeof h.capped!=='boolean')continue;
+      if(h.count!==null&&(!count(h.count)||h.count<1||h.count>300||h.capped&&h.count!==300))continue;
+      points.set(h.at,{at:h.at,n:h.count,capped:h.capped});
+    }
+    const local=Array.isArray(stored)?stored.slice(-36):[];
+    for(const h of [...local,entry]){
+      if(!h||fixture(h)||!recent(h.at)||!count(h.n)||!h.n||h.n>300||
+        typeof h.capped!=='boolean'||h.capped&&h.n!==300||!Array.isArray(h.bins)||
+        h.bins.length!==windows.length||!h.bins.every(count)||h.bins.reduce((a,b)=>a+b,0)!==h.n)continue;
+      const ref=points.get(h.at);
+      if(ref&&h!==entry&&(ref.n!==h.n||ref.capped!==h.capped))continue;
+      points.set(h.at,{at:h.at,n:h.n,capped:h.capped,bins:[...h.bins]});
+    }
+    return [...points.values()].sort((a,b)=>a.at-b.at).slice(-36);
+  }
+  const value=(p,area)=>area<0?p?.n??null:p?.bins?.[area]||null;
+  const median=values=>{
+    const sorted=[...values].sort((a,b)=>a-b),mid=Math.floor(values.length/2);
+    return sorted.length%2?sorted[mid]:(sorted[mid-1]+sorted[mid])/2;
+  };
+  function sharePair(p,previous,area){
+    if(!value(p,area)||!value(previous,area)||p.capped!==previous.capped||
+      p.at-previous.at<300000||p.at-previous.at>900000)return null;
+    return [previous,p].map(item=>(100*item.bins[area]/item.n).toFixed(1)+'%');
+  }
+  function compareSeries(points,index,area){
+    const current=points[index],n=value(current,area);
+    if(!n)return 'Unknown · no usable count for this selection.';
+    if(current.capped)return 'Selection capped at 300 · comparisons withheld because coverage may shift.';
+    const prior=[];
+    for(let i=index-1;i>=0&&prior.length<6;i--){
+      const p=points[i],elapsed=points[i+1].at-p.at,v=value(p,area);
+      if(!v||p.capped||elapsed>900000||elapsed<300000)break;
+      prior.push(v);
+    }
+    if(!prior.length)return 'No adjacent comparable sample · need uncapped counts 5–15 min apart.';
+    const signed=x=>x>0?'+'+x:String(x);
+    const change='Previous '+prior[0]+' · change '+signed(n-prior[0])+'. ';
+    if(prior.length<3)return change+'Median needs 3 prior comparable samples ('+prior.length+' available).';
+    const base=median(prior),threshold=Math.max(5,Math.ceil(base*.25),Math.ceil(3*median(prior.map(x=>Math.abs(x-base)))));
+    const diff=n-base;
+    return change+'Median '+base+' over '+prior.length+' prior samples · difference '+signed(diff)+
+      ' · review threshold ±'+threshold+'. '+(Math.abs(diff)>=threshold?'Selection change for review.':'Below review threshold.');
+  }
+  if(typeof module==='object'&&module.exports){module.exports={model,coverage,timeline,collect,series,compareSeries,sharePair};return;}
   const get=id=>document.getElementById(id);
   if(!get('civilAIS')||!root.L||!get('map')?.classList.contains('leaflet-container'))return;
   const layer=L.layerGroup().addTo(G.vessels);
   const hidden=new Set(),buttons=new Map();
   let payload,busy=false,last=0,displayKey;
+  const regionalKey='nw.staging.civil.baltic.v1',store=root.NordicWatchStorage;
+  let stored=[],persistent=true,points=[],cursor=null,activeAt=null;
+  try{stored=JSON.parse(store.getItem(regionalKey))||[];}catch{stored=[];}
+  const picker=get('seaArea'),slider=get('seaCursor'),chart=get('seaChart');
+  windows.forEach(([,name],i)=>picker.add(new Option(name,String(i))));
+  function showSeries(){
+    const area=Number(picker.value),found=points.findIndex(p=>p.at===cursor);
+    const index=found<0?points.length-1:found,p=points[index];
+    slider.max=String(Math.max(0,points.length-1));slider.value=String(Math.max(0,index));
+    slider.disabled=points.length<2;
+    get('seaPrev').disabled=index<=0;get('seaNext').disabled=index===points.length-1;
+    const label=p?stamp(p.at)+' · '+(p.at===activeAt?'Latest sample':'Historical'):'No recent history';
+    get('seaWhen').textContent=label;slider.setAttribute('aria-valuetext',label);
+    const n=value(p,area);
+    get('seaValue').textContent=n?n+' selected'+(p.capped?' *':''):'Unknown';
+    get('seaReason').textContent=compareSeries(points,index,area);
+    const limit=Math.max(1,...points.map(x=>value(x,area)||0));
+    chart.replaceChildren();
+    points.forEach((x,i)=>{
+      const v=value(x,area),bar=document.createElement('span');
+      bar.style.height=v?Math.max(5,Math.round(100*v/limit))+'%':'4px';
+      bar.className=[v?'':'empty',x.capped?'cap':'',i===index?'picked':'',
+        i&&x.at-points[i-1].at>900000?'break':''].join(' ');
+      bar.title=stamp(x.at)+' · '+(v??'Unknown')+(x.capped?' · capped':'');
+      bar.onclick=()=>{cursor=x.at;showSeries();};
+      chart.append(bar);
+    });
+    get('seaRange').textContent=points.length?stamp(points[0].at).slice(6,11)+' — '+stamp(points.at(-1).at).slice(6,11)+
+      ' UTC · '+points.length+' samples · '+points.filter(x=>value(x,area)).length+' with counts':'No samples in the last six hours.';
+    const mix=get('seaMix');mix.replaceChildren();
+    if(p?.bins)windows.forEach(([,name],i)=>{
+      if(!p.bins[i])return;
+      const row=document.createElement('div'),bar=document.createElement('i');
+      bar.style.width=100*p.bins[i]/p.n+'%';
+      row.append(name,bar,String(p.bins[i]));
+      const pair=sharePair(p,points[index-1],i);
+      const note=document.createElement('small');
+      note.textContent=pair?pair.join(' → '):'Prior share unknown · '+(100*p.bins[i]/p.n).toFixed(1)+'% selected';
+      row.append(note);mix.append(row);
+    });
+    get('seaLocal').textContent=(persistent?'Local':'Session only')+' · '+points.filter(x=>x.bins).length+
+      ' regional samples. '+(p?.bins?'Shares of selection only. '+(points[index-1]?.bins?'Previous '+stamp(points[index-1].at)+' → selected time.':'No adjacent regional sample.'):'Regional history starts when this browser receives a sample.');
+  }
+  function updateSeries(now,info){
+    const allowed=root.NWLicense?.permits('ais','cache');
+    const entry=allowed?collect(info,now):null;
+    activeAt=entry?.at??null;
+    points=series(allowed?info?.history:null,stored,entry,now);
+    const next=points.filter(p=>p.bins);
+    if(JSON.stringify(next)!==JSON.stringify(stored)){
+      stored=next;
+      persistent=store?.setItem(regionalKey,JSON.stringify(next))===true;
+    }
+    if(!allowed)points=[];
+    if(!points.some(p=>p.at===cursor))cursor=null;
+    showSeries();
+  }
+  function move(i){
+    cursor=points[i]?.at??null;
+    showSeries();
+  }
+  slider.oninput=()=>move(Number(slider.value));
+  get('seaPrev').onclick=()=>move(Number(slider.value)-1);
+  get('seaNext').onclick=()=>move(Number(slider.value)+1);
+  get('seaLatest').onclick=()=>{cursor=null;showSeries();};
+  picker.onchange=showSeries;
   const draw=()=>{
     const now=Date.now(),{state,rows,history,info}=model(payload,now);
     get('civilCount').textContent=rows.length||'—';
@@ -104,6 +229,7 @@
           .bindPopup(pop).addTo(layer);
       }
     }
+    updateSeries(now,info);
     drawInsights(rows,info,state);
     const plot=get('civilHistory');plot.replaceChildren();
     for(const item of timeline(history)){

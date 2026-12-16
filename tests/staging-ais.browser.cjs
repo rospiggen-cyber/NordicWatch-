@@ -14,9 +14,10 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    const errors=[],other=[];
    const now=Date.now();
    const rows=['Cargo','Passenger','Tanker','Fishing'].map((type,i)=>({type,at:now-60000,lat:60,lon:22+i}));
-   const sample=process.env.AIS_FILE?JSON.parse(fs.readFileSync(process.env.AIS_FILE)): {at:now,received:10,eligible:4,rows};
+   const sample=process.env.AIS_FILE?JSON.parse(fs.readFileSync(process.env.AIS_FILE)): {scope:'baltic-v1',at:now,received:10,eligible:4,rows};
    const data={stage:'ais-staging',status:'AVAILABLE',source:'Fintraffic / Digitraffic',license:'CC BY 4.0',
-     checked:now,http:200,day:Math.floor(now/86400000),attempts:2,limited:0,sample,history:[{at:sample.at,count:sample.rows.length}]};
+     checked:now,http:200,day:Math.floor(now/86400000),attempts:2,limited:0,sample,history:[{scope:sample.scope,at:sample.at-600000,count:7,capped:false},
+       {scope:sample.scope,at:sample.at,count:sample.rows.length,capped:sample.eligible>300}]};
    let reads=0;
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',route=>{
@@ -40,6 +41,20 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    assert.equal(await page.locator('.civil-ais-point').count(),total);
    assert.equal(await page.evaluate(()=>maritimeRecords.filter(isFintraffic).length),0);
    assert.match(await page.textContent('#nwSources'),/Cached · partial/);
+   if(!process.env.AIS_FILE){
+     assert.match(await page.textContent('#seaReason'),/Previous 7/);
+     await page.click('#seaPrev');
+     assert.match(await page.textContent('#seaValue'),/7 selected/);
+     assert.match(await page.textContent('#seaWhen'),/Historical/);
+     await page.selectOption('#seaArea','3');
+     assert.equal(await page.textContent('#seaValue'),'Unknown');
+     await page.click('#seaLatest');
+     assert.match(await page.textContent('#seaValue'),/selected/);
+     assert.equal(await page.locator('.civil-ais-point').count(),total);
+     const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('nw.staging.civil.baltic.v1')));
+     assert.equal(saved.length,1);
+     assert.deepEqual(Object.keys(saved[0]),['at','n','capped','bins']);
+   }
    await page.click('#civilAIS summary');
    if(process.env.AIS_SCREEN)await page.screenshot({path:process.env.AIS_SCREEN+mobile+'.png'});
    assert.match(await page.innerText('#civilMetrics'),/288 calls/);
