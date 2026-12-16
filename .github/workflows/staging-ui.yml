@@ -59,7 +59,20 @@ jobs:
             *) exit 1 ;;
           esac
           cd "$RUNNER_TEMP"
-          ./cli/node_modules/.bin/wrangler deploy --config wrangler.json
+          # Fail closed on plaintext beta credentials, never print the settings or CLI diff.
+          node --input-type=module <<'JS'
+          const url='https://api.cloudflare.com/client/v4/accounts/'+process.env.CLOUDFLARE_ACCOUNT_ID+'/workers/scripts/nordicwatch-staging-51/settings';
+          const response=await fetch(url,{headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN},redirect:'error'});
+          const settings=await response.json().catch(()=>null);
+          const bindings=settings?.result?.bindings;
+          if(!response.ok||!settings?.success||!Array.isArray(bindings))throw Error('Staging binding verification failed');
+          if(bindings.some(b=>b.name?.startsWith('BETA_')&&b.type!=='secret_text'))
+            throw Error('Use encrypted secrets for all staging beta credentials');
+          JS
+          if ! ./cli/node_modules/.bin/wrangler deploy --config wrangler.json --keep-vars >/dev/null 2>&1; then
+            echo "::error::Staging publication failed. CLI output suppressed to protect bindings."
+            exit 1
+          fi
       - name: Verify published revision
         run: |
           base=https://nordicwatch-staging-51.rospiggen.workers.dev

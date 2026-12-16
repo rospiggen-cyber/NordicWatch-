@@ -84,6 +84,9 @@ test('closed beta rejects invalid, expired and cross-origin requests and limits 
 test('staging deploy routes all static files through the beta Worker',()=>{
  const workflow=readFileSync('.github/workflows/staging-ui.yml','utf8');
  const cfg=JSON.parse(workflow.split("<<'CONFIG'")[1].split('CONFIG')[0]);
+ assert.match(workflow,/startsWith\('BETA_'\).*secret_text/);
+ assert.match(workflow,/wrangler deploy .*--keep-vars >\/dev\/null 2>&1/);
+ assert.match(workflow,/LOGIN_READY/);
  assert.equal(cfg.assets.run_worker_first,true);
  assert.equal(cfg.assets.binding,'ASSETS');
  assert.equal(cfg.preview_urls,false);
