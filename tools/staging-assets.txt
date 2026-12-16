@@ -86,3 +86,4 @@ vendor/leaflet/images/marker-icon.png
 vendor/leaflet/images/marker-shadow.png
 vendor/leaflet/leaflet.css
 vendor/leaflet/leaflet.js
+data/roslagen.webp

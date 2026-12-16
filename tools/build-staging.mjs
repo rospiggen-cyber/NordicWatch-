@@ -18,7 +18,7 @@ const scripts=new Set();
 // A newly tracked script, dataset or test fixture must not become public by accident.
 const approved=new Set(readFileSync('tools/staging-assets.txt','utf8').trim().split(/\r?\n/));
 const files=git('ls-files','-z').split('\0').filter(path=>
-  /^(?:[\w-]+\.(?:m?js|html)|data\/density-(?:01|08|09|10|legend)\.png|icon-(?:192|512)\.png|manifest\.webmanifest|(?:data|mock)\/[\w-]+\.json|vendor\/leaflet\/(?:images\/[\w-]+\.png|leaflet\.(?:css|js)|LICENSE))$/.test(path));
+  /^(?:[\w-]+\.(?:m?js|html)|data\/roslagen\.webp|data\/density-(?:01|08|09|10|legend)\.png|icon-(?:192|512)\.png|manifest\.webmanifest|(?:data|mock)\/[\w-]+\.json|vendor\/leaflet\/(?:images\/[\w-]+\.png|leaflet\.(?:css|js)|LICENSE))$/.test(path));
 if([...approved].some(file=>!files.includes(file)))throw Error('Missing or invalid staging asset');
 for(const file of files){
   if(!approved.has(file))continue;

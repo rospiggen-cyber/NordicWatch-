@@ -94,3 +94,13 @@ body.nw-layout{display:flex;flex-direction:column;height:100vh;height:100dvh;ove
  .nw-layout #mapDock button{flex-direction:row;min-height:44px}
 }
 </style>
+<style>
+.royal-seal{display:grid;place-items:center}
+.royal-seal span{display:grid;place-items:center;width:28px;height:28px;color:#ffdb7c;font:23px/1 Georgia,serif;background:linear-gradient(100deg,#18141a 50%,#721720 50%);border:1px solid #efc276;border-radius:50%;box-shadow:0 2px 6px #0009}
+.royal-seal:is(:hover,:focus-visible) span{transform:scale(1.18)}
+#royal-portrait{padding:0;background:#21191a;border:1px solid #dcb771;border-radius:12px;color:#ffe1a1;width:min(90vw,60dvh,520px);overflow:auto}
+#royal-portrait::backdrop{background:#03060ddb}
+#royal-portrait img{display:block;width:100%}
+#royal-portrait p{margin:10px 12px;text-align:center;font:italic 15px/1.35 Georgia,serif}
+#royal-portrait button{position:absolute;top:6px;right:6px;width:40px;height:40px;padding:0;border-radius:50%;border:1px solid #e2bd73;background:#20181b;color:#ffdc95;font:25px/1 system-ui}
+</style>

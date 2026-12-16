@@ -243,3 +243,35 @@
     for(const [key,value] of levels)if(value!==100&&G[key].hasLayer(layer))apply(layer,key);
   });
 })();
+
+// A fictional keepsake, deliberately outside every observation layer.
+(()=>{
+  if(!document.getElementById('map')?.classList.contains('leaflet-container'))return;
+  const town=L.latLng(59.758,18.705);
+  const seal=L.marker(town,{
+    icon:L.divIcon({className:'royal-seal',html:'<span aria-hidden="true">♛</span>',iconSize:[44,44]}),
+    title:'Discover a secret of Roslagen',zIndexOffset:500
+  });
+  const portrait=document.createElement('dialog');
+  portrait.id='royal-portrait';
+  portrait.setAttribute('aria-label','House Rospiggen · Easter egg');
+  portrait.innerHTML='<button type="button" aria-label="Close">×</button><img alt="House Rospiggen. A golden bearded dragon. We Do Not Bow. We Bask."><p>Keeper of Dragons · Guardian of the Sacred Heat Lamps</p>';
+  document.body.append(portrait);
+  portrait.querySelector('button').onclick=()=>portrait.close();
+  portrait.addEventListener('click',event=>{if(event.target===portrait)portrait.close();});
+  seal.on('click',()=>{
+    const image=portrait.querySelector('img');
+    if(!image.hasAttribute('src'))image.src='data/roslagen.webp';
+    portrait.showModal();
+  });
+  function reveal(){
+    if(map.getZoom()>=10 && map.getBounds().contains(town)){
+      if(!map.hasLayer(seal))seal.addTo(map);
+    }else{
+      if(portrait.open)portrait.close();
+      seal.remove();
+    }
+  }
+  map.on('moveend zoomend',reveal);
+  reveal();
+})();
