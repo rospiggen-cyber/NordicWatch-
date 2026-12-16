@@ -29,9 +29,10 @@ test('NW-URS-057 staging release only publishes approved files with constrained 
     }
   }
   const sw=read('sw.js');
-  assert(sw.includes(JSON.parse(read('version.json')).commit));
-  assert.doesNotMatch(sw,/cache\.put\(/);
-  for(const [,src] of read('index.html').matchAll(/<script src="([^"]+)"/g))assert(sw.includes('"./'+src+'"'),src);
+  assert.match(sw,/registration\.unregister/);
+  assert.doesNotMatch(sw,/cache\.put|caches\.open|addAll|importScripts/);
+  assert.doesNotMatch(read('index.html'),/serviceWorker\.register/);
+  for(const [,src] of read('index.html').matchAll(/<script src="([^"]+)"/g))assert(files.includes(src.split('?')[0]),src);
 });
 test('staging tooling is pinned with registry integrity checks and checkout credentials disabled',()=>{
   const workflow=readFileSync('.github/workflows/staging-ui.yml','utf8');

@@ -25,14 +25,18 @@ jobs:
       - name: Package staging assets
         run: |
           node tools/build-staging.mjs "$RUNNER_TEMP/nw-staging"
+          cp cloudflare/beta-staging.mjs "$RUNNER_TEMP/beta-staging.mjs"
           cd "$RUNNER_TEMP"
+          sed -i "s/BUILD_REVISION=\"local\"/BUILD_REVISION=\"$GITHUB_SHA\"/" beta-staging.mjs
           cat > wrangler.json <<'CONFIG'
           {
             "name": "nordicwatch-staging-51",
             "compatibility_date": "2026-09-02",
             "workers_dev": true,
             "preview_urls": false,
-            "assets": { "directory": "./nw-staging", "html_handling": "auto-trailing-slash" }
+            "main": "beta-staging.mjs",
+            "ratelimits": [{"name":"LOGIN_LIMIT","namespace_id":"4251001","simple":{"limit":20,"period":60}}],
+            "assets": { "binding":"ASSETS", "run_worker_first":true, "directory": "./nw-staging", "html_handling": "auto-trailing-slash" }
           }
           CONFIG
           mkdir "$RUNNER_TEMP/cli"
@@ -51,11 +55,13 @@ jobs:
         run: |
           base=https://nordicwatch-staging-51.rospiggen.workers.dev
           verify() {
-            curl -fsS --max-time 10 "$base/version.json" | jq -e --arg sha "$GITHUB_SHA" '.environment == "staging" and .commit == $sha' || return 1
-            for file in index.html sw.js staging-ais.js staging-dashboard.js staging-health.js staging-brief.js staging-insights.js staging-geographic.js staging-map.js staging-trace.js staging-outlines.js adsb-staging-panel.js adsb-staging-geo.js scan-cards.js vendor/leaflet/leaflet.js external-report-core.mjs; do
-              curl -fsS --max-time 10 "$base/${file#index.html}" -o "$RUNNER_TEMP/check-asset" || return 1
-              cmp "$RUNNER_TEMP/nw-staging/$file" "$RUNNER_TEMP/check-asset" || return 1
+            for file in index.html version.json staging-ais.js staging-command.js strategic-review data/staging-bulletins.json; do
+              code=$(curl -sS --max-time 10 -D "$RUNNER_TEMP/headers" -o /dev/null -w '%{http_code}' "$base/$file") || return 1
+              test "$code" = 401 || return 1
+              grep -qi "^x-nw-staging: $GITHUB_SHA" "$RUNNER_TEMP/headers" || return 1
             done
+            curl -fsS --max-time 10 "$base/sw.js" -o "$RUNNER_TEMP/retire.js" || return 1
+            cmp "$RUNNER_TEMP/nw-staging/sw.js" "$RUNNER_TEMP/retire.js" || return 1
           }
           for i in {1..10}; do
             if verify; then

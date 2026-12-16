@@ -30,27 +30,10 @@ server.listen(0,'127.0.0.1',async()=>{
       await old.put('/',new Response('Previous release'));
       await navigator.serviceWorker.register('/sw.js');
     });
-    await p.waitForFunction(()=>navigator.serviceWorker.controller);
-    const keys=await p.evaluate(()=>caches.keys());
-    assert.equal(keys.length,1);
-    assert(keys[0].includes(JSON.parse(fs.readFileSync(path.join(dir,'version.json'))).commit));
-    await p.evaluate(async()=>{
-      await fetch('/staging-dashboard.js?sample=unused');
-      await fetch('/missing.js');
-    });
-    await p.context().setOffline(true);
-    const result=await p.evaluate(async()=>{
-      const keys=await (await caches.open((await caches.keys())[0])).keys();
-      return {unexpected:keys.some(k=>k.url.includes('?sample=')||k.url.endsWith('missing.js')),
-        missing:await fetch('/missing.js').then(()=>false,()=>true),
-        script:(await (await fetch('/staging-dashboard.js')).text()).includes('NWDashboard')};
-    });
-    assert.deepEqual(result,{unexpected:false,missing:true,script:true});
-    await p.goto(origin+'/');
-    await p.waitForFunction(()=>window.NWBrief&&window.NWDashboard);
-    await p.click('#showDashboard');
-    assert.match(await p.innerText('#briefTitle'),/Situation Dashboard/);
+    await p.waitForFunction(async()=>!(await caches.keys()).length&&!(await navigator.serviceWorker.getRegistrations()).length);
     assert.equal(await p.evaluate(()=>localStorage.getItem('nw.staging.briefs.v1')),'[]');
-    console.log('Offline upgrade, CSP, dashboard, cache scope and archive retention passed');
+    await p.context().setOffline(true);
+    assert.equal(await p.evaluate(()=>fetch('/').then(()=>true,()=>false)),false);
+    console.log('Staging shell retired, offline navigation denied and local settings retained');
   }finally{await browser?.close();server.close();}
 });

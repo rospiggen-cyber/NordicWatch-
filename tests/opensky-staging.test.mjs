@@ -34,5 +34,5 @@ test('staging distribution contains no OpenSky card, report, endpoints or script
   const html=readFileSync(join(site,'index.html'),'utf8');
   assert.match(html,/id="adsbStagingCard"/);
   assert.match(html,/id="adsbGeoCard"/);
-  assert.match(readFileSync(join(site,'sw.js'),'utf8'),/const CACHE="nordicwatch-staging-/);
+  assert.match(readFileSync(join(site,'sw.js'),'utf8'),/caches\.delete\(name\)/);
 });
