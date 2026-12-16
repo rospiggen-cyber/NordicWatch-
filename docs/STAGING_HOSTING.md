@@ -596,3 +596,13 @@ Open Confidence level for the short-term civil AIS comparison. Each Evidence Pan
 * Limited is the ceiling for a fresher usable selection because coverage is partial and no independent confirmation is established. AIS expires after 20 minutes and ADS-B after 10. A verified empty aircraft selection is valid.
 
 The half-window rule is a staging heuristic pending calibration. Levels describe support for a sampled count or comparison. They provide no probability, traffic estimate or threat score. See tests/staging-command.test.mjs and tests/staging-ais.browser.cjs.
+
+## v3.6 STAGING — Personal Watch Areas (NW-URS-073)
+
+Open Command Center → Personal Watch Areas. Choose the map centre or enter decimal coordinates, set a 5–200 km radius, name the area and save. The centre must be inside the Baltic AIS window. Coverage can end inside the circle. View map draws one circle. Reopen the dialog to hide it. Remove deletes that area and its local history after confirmation.
+
+This version covers civil AIS only. It reuses the validated Fintraffic / Digitraffic Baltic selection at capture (CC BY 4.0, rounded and filtered). Great-circle distance uses a 6,371 km sphere with the boundary included. Map filters do not affect counts. A zero is zero matches in the selection. Missing or stale input has no current count. Show signed differences only for successive positive uncapped selections 5–15 minutes apart. Evidence Panel explains gaps, timing and selection limits. No alert, individual track, provider request or background service is added. Normal map navigation can load map tiles.
+
+The browser key `nw.staging.watch.v1` holds up to eight names, centres and radii with up to 36 timestamps, counts and cap flags each. While staging runs, samples older than 24 hours are pruned on updates. Local data may persist on disk while closed. No backfill or cross-device sync. Failed writes fall back to memory. Use non-sensitive names on shared devices.
+
+Verification uses tests/staging-watch.test.mjs and tests/staging-ais.browser.cjs with synthetic civil inputs, desktop and mobile layouts, circle display, deletion, storage shape and cache request counts.

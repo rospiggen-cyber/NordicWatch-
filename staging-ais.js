@@ -198,6 +198,7 @@
     const entry=allowed?collect(info,now):null;
     activeAt=entry?.at??null;
     root.NWBaseline?.observe(entry,entry?info.sample.eligible:null);
+    root.NWWatch?.observe(entry,entry?info.sample.rows:[]);
     points=series(allowed?info?.history:null,stored,entry,now);
     const next=points.filter(p=>p.bins);
     if(JSON.stringify(next)!==JSON.stringify(stored)){
@@ -435,7 +436,10 @@
     return {state:allowed?state:'Access paused',count:allowed&&rows.length||null,
       sampleAt:allowed&&rows.length?info.sample.at:null,checked:stamp(info?.checked),usage:measured?info.attempts+' / '+info.limited:'Unknown'};
   }
-  root.NWAIS={metrics,review:()=>review(points,activeAt),attach:()=>layer.addTo(G.vessels),available:()=>model(payload,Date.now()).rows.length>0,refresh};
+  root.NWAIS={metrics,updateWatch(){
+    const entry=root.NWLicense?.permits('ais','cache')?collect(payload,Date.now()):null;
+    root.NWWatch?.observe(entry,entry?payload.sample.rows:[]);
+  },review:()=>review(points,activeAt),attach:()=>layer.addTo(G.vessels),available:()=>model(payload,Date.now()).rows.length>0,refresh};
   get('densityShow').disabled=!root.NWLicense?.permits('density','asset');
   const sync=get('syncFintrafficBtn');
   sync.textContent='Refresh AIS cache view';sync.onclick=()=>{draw();refresh();};

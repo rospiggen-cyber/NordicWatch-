@@ -1,0 +1,34 @@
+<style>
+#commandCenter #personalWatchOpen{width:100%;margin-top:8px;color:#99f2d9;text-align:left}
+#personalWatchDesk{font:14px/1.5 system-ui;overflow-wrap:anywhere}
+#personalWatchDesk form,#personalWatchDesk article{border:1px solid #335571;background:#10253a;border-radius:12px;padding:14px;margin:12px 0}
+#personalWatchDesk label{display:grid;gap:4px;color:#b9d1e6;flex:1;min-width:105px;font-size:13px}
+#personalWatchDesk input,#personalWatchDesk button{font:600 14px system-ui;min-height:44px;background:#102e46;border:1px solid #3a617a;border-radius:8px;color:#c5edfa;padding:8px 11px;box-sizing:border-box}
+#personalWatchDesk input{background:#07192a;color:white;width:100%;min-width:0}
+#personalWatchDesk button{cursor:pointer}
+#personalWatchDesk #personalWatchSave{color:#052039;background:#82e7f8}
+#personalWatchDesk .personalWatchRow{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#personalWatchDesk h3,#personalWatchDesk p{margin:5px 0}
+#personalWatchDesk strong{color:#88ead8;font-size:18px}
+#personalWatchDesk small,#personalWatchDesk li{color:#bfd2e7;font-size:13px}
+#personalWatchDesk summary{cursor:pointer;padding:9px 0;color:#9be7fa}
+#personalWatchDesk #personalWatchMessage,#personalWatchDesk .remove{color:#ffce90}
+#personalWatchDesk ul{padding-left:20px;max-height:180px;overflow:auto}
+</style>
+<dialog id="personalWatchDesk" class="cc-page" aria-labelledby="personalWatchTitle">
+ <div><h2 id="personalWatchTitle">Personal Watch Areas</h2><button id="personalWatchClose">Close</button></div>
+ <small>© Fintraffic / Digitraffic · CC BY 4.0 · Baltic civil AIS. Counts use all types at capture, independent of map filters. Partial reception and rounded positions. Missing matches cannot establish inactivity.</small>
+ <form id="personalWatchForm">
+  <label>Area name<input id="personalWatchName" maxlength="40" required placeholder="My coastal area" autocomplete="off"></label>
+  <div class="personalWatchRow">
+   <label>Latitude °N<input id="personalWatchLat" type="number" step="any" min="53.3" max="66.4" required></label>
+   <label>Longitude °E<input id="personalWatchLon" type="number" step="any" min="9.5" max="31" required></label>
+   <label>Radius (km)<input id="personalWatchKm" type="number" min="5" max="200" value="50" required></label>
+  </div>
+  <div class="personalWatchRow"><button type="button" id="personalWatchCenter">Use map centre</button><button type="submit" id="personalWatchSave">Save area</button><button type="button" id="personalWatchHide" hidden>Hide circle</button></div>
+  <p id="personalWatchMessage" role="status"></p>
+ </form>
+ <small id="personalWatchLocal"></small>
+ <div id="personalWatchList"></div>
+ <small>Up to 8 areas · latest 36 samples per area within 24 hours. History grows while staging is open. Area settings and aggregate counts stay in this browser.</small>
+</dialog>
