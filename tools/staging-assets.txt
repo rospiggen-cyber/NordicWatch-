@@ -54,6 +54,7 @@ source-coverage-engine.js
 special-mission-analysis.js
 staging-ais.js
 staging-brief.js
+staging-command.js
 staging-dashboard.js
 staging-geographic.js
 staging-health.js

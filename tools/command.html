@@ -1,0 +1,54 @@
+<style>
+#ccHome,#ccMobileHome{display:inline-flex;align-items:center;gap:8px;min-height:44px;background:#103246;color:#98edff;border:1px solid #296079;border-radius:10px;font:650 13px system-ui;padding:7px 12px;cursor:pointer}
+#ccHome:before,#ccMobileHome:before{content:"";width:6px;height:6px;background:#76e3ef;box-shadow:8px 0 #62b7cf,0 8px #62b7cf,8px 8px #76e3ef;margin:-8px 8px 0 0}
+#ccHome:hover,#ccMobileHome:hover{background:#1b485e}
+@media(max-width:850px){#ccHome{display:none}}
+
+#commandCenter{background:radial-gradient(ellipse at 98% 0%,#17465875,transparent 58%),linear-gradient(150deg,#102a42,#0c192a);border:1px solid #326078;position:relative}
+#commandCenter .cc-head,#commandCenter .cc-actions,#ccEdit label{display:flex;align-items:center;gap:6px;justify-content:space-between}
+#commandCenter .cc-kicker{display:flex;gap:8px;align-items:center;color:#8ce5f8;letter-spacing:.13em;font:650 10px system-ui}
+#commandCenter .cc-kicker:before{content:'';width:14px;height:10px;background:linear-gradient(90deg,#76e7d4 25%,transparent 25% 38%,#53b7cf 38% 63%,transparent 63% 75%,#5784af 75%)}
+#commandCenter h2{margin:5px 0;font-size:20px}
+#commandCenter button{cursor:pointer;min-height:44px;background:#10293e;border:1px solid #355671;border-radius:10px;color:#c3e4f9;font:600 12px/1.35 system-ui;padding:7px 10px}
+#commandCenter button:is(:hover,:focus-visible),#commandCenter button[aria-expanded=true]{background:#18455b;border-color:#78dff0}
+#commandCenter button:disabled{opacity:.5;cursor:default}
+#ccGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+#ccGrid button{display:flex;flex-direction:column;text-align:left;gap:5px;align-items:flex-start;background:#081929c9;overflow-wrap:anywhere;padding:10px}
+#ccGrid span{display:flex;align-items:center;gap:6px;color:#c1daed}
+#ccGrid svg{width:18px;height:18px;flex:none;stroke:#80daf5;stroke-width:1.75;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#ccGrid strong{font:700 18px/1.15 system-ui;letter-spacing:-.4px;color:#e5f4ff;font-variant-numeric:tabular-nums}
+#ccGrid [data-tone=warn] strong{color:#ffd27d}
+#ccGrid [data-tone=ok] strong{color:#77e4c9}
+#ccGrid small,#commandCenter p{font:12px/1.4 system-ui;color:#aec9dd;margin:0}
+#commandCenter .cc-actions{margin-top:10px;flex-wrap:wrap}
+#commandCenter .cc-actions button{flex:1}
+#commandCenter #ccOverview{background:#83e4f7;color:#092134}
+#ccEdit{margin:8px 0;padding:8px 0;border-block:1px solid #33536b}
+#ccEdit>div,#ccOptions>div{display:flex;gap:6px;margin:4px 0}
+#ccEdit label{flex:1;justify-content:start;color:#deefff;font-size:13px}
+#ccEdit input{accent-color:#7ee6ef;width:18px;height:18px}
+#ccEdit button{min-width:44px}
+#ccEdit #ccFeedback{align-self:center}
+#ccRegions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+#ccRegions button{font-size:13px;white-space:normal}
+#ccRegions button:disabled{opacity:.55}
+@media(max-width:360px){#ccGrid button{padding:7px}#ccGrid strong{font-size:16px}#commandCenter h2{font-size:17px}}
+</style>
+<section class="card" id="commandCenter" aria-labelledby="ccHeading" hidden>
+ <div class="cc-head">
+  <div><div class="cc-kicker">STAGING <time id="ccClock"></time></div><h2 id="ccHeading">Command Center</h2></div>
+  <button type="button" id="ccCustomize" aria-expanded="false" aria-controls="ccEdit">Customize</button>
+ </div>
+ <div id="ccEdit" hidden>
+  <p>Show and reorder shortcuts in this browser. Sources stay connected as configured.</p>
+  <section id="ccOptions"></section>
+  <div><button id="ccReset" type="button">Reset layout</button><p id="ccFeedback" role="status"></p></div>
+ </div>
+ <div id="ccGrid"></div>
+ <p>Partial coverage · includes test layers. Missing data does not establish inactivity.</p>
+ <div class="cc-actions">
+  <button type="button" id="ccOverview">Dashboard</button>
+  <button type="button" id="ccMap">Map views</button>
+  <button type="button" id="ccLicense">Licenses</button>
+ </div>
+</section>

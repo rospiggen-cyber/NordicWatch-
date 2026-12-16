@@ -484,3 +484,29 @@ of movement, traffic volume, incident or threat is produced. The EMODnet
 density layer remains a separate historical reference.
 
 Regression: tests/staging-ais.test.mjs and tests/staging-ais.browser.cjs.
+
+## v3.0 STAGING — Command Center (NW-URS-067)
+
+On desktop use Command Center in the header to return to the top of the
+sidebar. On mobile open Intel. Six shortcuts summarize ADS-B cache health,
+selected civil AIS positions, publication count, specialist coverage gaps,
+followed topics and the reported daily ADS-B limit. Open a card for scope,
+timestamps and evidence. The UTC clock is browser time, independent of sample
+age. Unknown daily limits stay unknown. Publication counts include archives.
+Specialist checks can include test layers. No threat assessment is calculated.
+
+Customize changes the order and visibility of shortcuts. One must remain.
+Reset layout restores the six defaults. Only allowlisted module IDs are
+stored under nw.staging.command.v1. Changes are session-only when local
+persistence fails. Visibility does not authorize or disable a provider.
+Source Health and the license manager remain accessible independently.
+
+Map views includes six named regional shortcuts and Nordic overview.
+Previous view swaps the last two centers and zoom levels reached through
+these controls or saved views. It is local to the tab and does not restore
+layers, filters or historical data. Moving the map can cause ordinary tile
+loads. No new feed, API, worker, license or quota change is introduced.
+OpenSky stays paused. Source onboarding awaits a confirmed API or license.
+
+Tests: tests/staging-command.test.mjs, tests/staging-visual.browser.cjs,
+tests/staging-map.browser.cjs and tests/staging-offline.browser.cjs.

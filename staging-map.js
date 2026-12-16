@@ -74,7 +74,7 @@
   const sheetHead=document.querySelector('.mobile-sheet-head');
   let drag;
   sheetHead.addEventListener('touchstart',e=>{
-    drag=e.touches.length===1&&!e.target.closest('button')?e.touches[0]:null;
+    drag=e.touches.length===1&&!e.target.closest('button:not(#ccMobileHome)')?e.touches[0]:null;
     if(drag)e.preventDefault();
   },{passive:false});
   sheetHead.addEventListener('touchcancel',()=>{drag=null;});
@@ -82,6 +82,7 @@
     const end=e.changedTouches[0];
     if(!drag||end.identifier!==drag.identifier)return;
     if(end.clientY-drag.clientY>65&&Math.abs(end.clientX-drag.clientX)<50)byId('mobileIntelClose').click();
+    else if(e.target.closest('#ccMobileHome')&&Math.hypot(end.clientX-drag.clientX,end.clientY-drag.clientY)<12)byId('ccMobileHome').click();
     drag=null;
   });
   document.body.classList.add('nw-layout');
@@ -170,7 +171,17 @@
       Number.isFinite(v.lat)&&Math.abs(v.lat)<=85.051129&&Number.isFinite(v.lng)&&Math.abs(v.lng)<=180&&
       Number.isInteger(v.zoom)&&v.zoom>=0&&v.zoom<=10).slice(0,6);
   }catch{/* Corrupt preferences cannot prevent map navigation. */}
+  let previous=null;
+  const back=byId('ccBack');
+  back.onclick=()=>{if(previous)go(...previous);};
+  for(const [region,lat,lng,zoom] of [
+    ['Baltic Sea',58,20,5],['Gulf of Finland',59.9,25.9,7],
+    ['Öresund',55.8,12.7,8],['West coast',57.4,11.4,7],
+    ['Gulf of Bothnia',63.1,20.8,6],['High North',69,23,5]
+  ])byId('ccRegions').append(button(region,()=>go(lat,lng,zoom)));
   function go(lat,lng,zoom){
+    const center=map.getCenter();
+    previous=[center.lat,center.lng,map.getZoom()];back.disabled=false;
     dialog.close();map.setView([lat,lng],zoom,{animate:false});
   }
   byId('mapHome').onclick=()=>go(59.5,19,4);
