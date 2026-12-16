@@ -638,7 +638,16 @@
     return {state:allowed?state:'Access paused',count:allowed&&rows.length||null,
       sampleAt:allowed&&rows.length?info.sample.at:null,checked:stamp(info?.checked),usage:measured?info.attempts+' / '+info.limited:'Unknown'};
   }
-  root.NWAIS={metrics,updateWatch(){
+  root.NWAIS={metrics,briefing(now){
+    if(!root.NWLicense?.permits('ais','cache'))return null;
+    const q=latestQuality;
+    if(!q||now<q.at||now-q.at>1200000)return null;
+    const points=regionalSeries(payload?.history,q,now);
+    return {at:q.at,total:q.total,selected:q.selected,regions:windows.map(([,name],i)=>{
+      const r=regionalStats(points,i);
+      return {name,...r,history:r.history.slice(r.history.length-r.used)};
+    })};
+  },updateWatch(){
     const entry=root.NWLicense?.permits('ais','cache')?collect(payload,Date.now()):null;
     root.NWWatch?.observe(entry,entry?payload.sample.rows:[]);
   },review:()=>review(points,activeAt),attach:()=>layer.addTo(G.vessels),available:()=>model(payload,Date.now()).rows.length>0,refresh};

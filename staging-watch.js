@@ -95,7 +95,13 @@
       if(index>=0)get('List').children[i]?.querySelectorAll('summary,button')[index]?.focus({preventScroll:true});
     }
   }
-  root.NWWatch={observe};
+  root.NWWatch={observe,briefing(now,at){
+    if(!root.NWLicense?.permits('ais','cache'))return [];
+    return areas.map(a=>{
+      const r=insight(a,current.get(a)===at?at:null,now,1);
+      return {name:a.name,point:r.b,history:r.reference,delta:r.delta,reason:r.reason};
+    });
+  }};
   const el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
   function button(text,run){
     const b=el('button',text);b.type='button';b.onclick=run;return b;

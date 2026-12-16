@@ -181,6 +181,7 @@
     proof.showModal();proof.scrollTop=0;
   }
   root.NWEvidence=showEvidence;
+  root.NWConfidence=confidence;
   let panels;
   function jump(id){showEvidence(panels[id]);}
   function returnHome(){

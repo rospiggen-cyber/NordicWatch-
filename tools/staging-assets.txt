@@ -54,6 +54,7 @@ source-coverage-engine.js
 special-mission-analysis.js
 staging-ais.js
 staging-brief.js
+staging-briefing.js
 staging-baseline.js
 staging-watch.js
 staging-changes.js

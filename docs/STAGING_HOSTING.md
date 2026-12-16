@@ -636,3 +636,13 @@ The cache view plots up to six hours (36 entries) with a minimum one-hour axis. 
 The change is current minus median. An absolute change reaching the largest of 5, 25% of the median or three median absolute deviations, rounded up, prompts review. This is a sample comparison with partial receiver coverage. It establishes no threat, intent or change in actual traffic. No new data calls, storage or collector changes.
 
 Verification uses tests/staging-ais.test.mjs, tests/staging-baseline.test.mjs and tests/staging-ais.browser.cjs.
+
+## v4.0 STAGING — Intelligence Briefing Center (NW-URS-077)
+
+Open Command Center → Intelligence Briefing Center. Opening or choosing Refresh report captures a new UTC snapshot from existing validated app state. The open report is frozen, including its evidence and export. Refreshing the report starts no provider calls. No new archive or browser storage is created.
+
+Regional counts cover all eligible civil AIS selections before the map limit. Review flags appear first, using the same median and review threshold as the regional dashboard. Personal watch areas use adjacent map selections only. Capped, missing, stale or zero-match circle inputs cannot establish changes. Overlapping areas are never summed. Expand Evidence & confidence for current and reference times, counts and confidence. Unknown data never establishes inactivity. Test layers stay outside the briefing.
+
+Export TXT downloads a local text file. Print / Save PDF uses a separate print view with the same snapshot. Both include aggregate AIS findings, evidence, uncertainty, source, transformation and CC BY 4.0 attribution. Air observations remain on screen under the existing cache policy. Area exports default off. Explicit inclusion uses report-local numbers and omits names, coordinates and radii. Counts and times may still be sensitive. Review before sharing. No raw tracks, identifiers, private notes or credentials are required.
+
+Verification uses tests/staging-briefing.test.mjs and tests/staging-ais.browser.cjs with synthetic civil samples, two local areas and downloaded text. Set IB_SCREEN to a temporary output directory with trailing slash to capture desktop print output and desktop/mobile screenshots during the local browser suite.
