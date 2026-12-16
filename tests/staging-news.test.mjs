@@ -31,3 +31,15 @@ test('reject test flags, duplicate records, future dates and untrusted links',()
  assert.equal(api.parse(snapshot,now-86400000).rows.length,0);
  assert.equal(api.parse(null,now).rows.length,0);
 });
+test('reading list separates followed, read and revised documents',()=>{
+ const {rows}=api.parse(snapshot,now);
+ const energy=rows.filter(r=>r.topic==='energy');
+ const prefs=api.preferences({follow:['energy','bad'],read:[api.revision(energy[0]),{},'not-an-id']});
+ assert.deepEqual([...prefs.follow],['energy']);
+ assert.equal(prefs.read.size,1);
+ assert.deepEqual(api.readingList(rows,prefs,'watch'),energy);
+ assert.deepEqual(api.readingList(rows,prefs,'inbox'),energy.slice(1));
+ assert.equal(api.readingList(rows,prefs,'unread').length,rows.length-1);
+ assert.equal(api.readingList([{...energy[0],date:'2027-01-01'}],prefs,'read').length,0);
+ assert.equal(api.preferences({read:'bad'}).read.size,0);
+});

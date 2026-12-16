@@ -48,18 +48,39 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    if(process.env.NEWS_SCREEN)await page.screenshot({path:process.env.NEWS_SCREEN+mobile+'.png'});
    await page.keyboard.press('Escape');
    assert.equal(await page.isVisible('#bulletinDialog'),false);
-   for(const mode of ['gaps','records','all']){
+   assert.equal(await page.locator('#scanCards .scan-input').count(),10);
+   let total=0;
+   for(const mode of ['gaps','records','zero','all']){
      const selector='#specialistFilter [data-mode="'+mode+'"]';
      await click(selector);
      const n=Number((await page.textContent(selector)).match(/\d+/)[0]);
      assert.equal(await page.locator('#scanCards .scan-card:visible').count(),n);
-     if(mode==='all')assert.equal(n,10);
+     if(mode==='all'){assert.equal(n,10);assert.equal(total,10);}else total+=n;
    }
    await click('#scanPublications');
    await click('#bulletinClose');
    await click('#bulletinLegacy');
    await click('#bulletinClose');
    assert.equal(await page.evaluate(()=>localStorage.getItem('NORDICWATCH_SIGNAL_ARCHIVE')),archive);
+   await click('#bulletinCards [data-topic="energy"]');
+   await click('#watchTopic');
+   await click('#bulletinList .readToggle');
+   await click('#bulletinClose');
+   await page.reload();
+   await page.waitForFunction(()=>document.querySelector('#watchOpen').textContent.includes('2 unread'));
+   if(mobile&&!await page.isVisible('#watchOpen'))await click('#mobileIntel');
+   await click('#watchOpen');
+   assert.equal(await page.locator('#bulletinList article').count(),2);
+   await page.selectOption('#watchView','read');
+   assert.equal(await page.locator('#bulletinList article').count(),1);
+   await click('#bulletinList .readToggle');
+   assert.equal(await page.locator('#bulletinList article').count(),0);
+   await click('#bulletinClose');
+   await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw Error('Storage disabled')};});
+   await click('#bulletinCards [data-topic="energy"]');
+   await click('#watchTopic');
+   assert.match(await page.textContent('#watchNote'),/Session only/);
+   await click('#bulletinClose');
    await page.route('**/data/staging-bulletins.json',route=>route.abort());
    await page.reload();
    await page.waitForFunction(()=>document.querySelector('#bulletinCount').textContent==='Unavailable');

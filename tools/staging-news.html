@@ -41,12 +41,27 @@
  #bulletinList{padding:0 12px}
  #bulletinDialog footer{padding:8px 12px}
 }
+#specialistFilter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#specialistFilter button{min-width:0}
+#scanCards .scan-input{display:block;color:#a6c4dc;font:12px/1.45 system-ui;margin-top:6px}
+#bulletinDesk #watchOpen{width:100%;margin-top:8px;color:#75ecd7}
+#bulletinDialog .watchBar{padding:0 18px 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#bulletinDialog .watchBar select{flex:1;min-width:0}
+#bulletinDialog .watchBar button[aria-pressed=true],#bulletinDialog .readToggle[aria-pressed=true]{color:#87eed6;border-color:#427f77;background:#103838}
+#bulletinDialog .readToggle{margin-left:auto;font-size:12px}
+#bulletinDialog .readRow{align-items:center;justify-content:space-between;margin-top:6px}
+#bulletinDialog #watchNote{font-size:11px;color:#acc2d8;flex-basis:100%}
+@media(max-height:620px){
+ #bulletinDialog[open]{display:block;overflow:auto}
+ #bulletinDialog .bulletinHead{position:sticky;top:0;background:#091828;z-index:1}
+}
 </style>
 <section class="card" id="bulletinDesk" aria-label="News Intelligence">
  <div class="eye">Publication scan cards · SE / EU</div>
  <button type="button" id="bulletinOpen" aria-haspopup="dialog">News Intelligence <span id="bulletinCount">Loading</span></button>
  <p id="bulletinSummary"></p>
  <div id="bulletinCards" aria-label="Publication scan cards"></div>
+ <button id="watchOpen" type="button">My topics</button>
  <p>Documents by topic · curated selection, no live feed. Counts do not establish incidents or threats.</p>
  <div class="bulletinLinks">
    <button id="bulletinSeaLink" type="button">Civil AIS ↗<span id="bulletinSea"></span></button>
@@ -61,6 +76,15 @@
   <select id="bulletinSource" aria-label="Publisher"><option value="">All sources</option><option value="se">Sveriges riksdag</option><option value="eu">EU Commission</option></select>
   <select id="bulletinDays" aria-label="Publication dates"><option value="0">All dates</option><option value="3">3 days</option><option value="7">7 days</option><option value="30">30 days</option></select>
   <button type="button" id="bulletinReset">Clear</button>
+ </div>
+ <div class="watchBar">
+  <select id="watchView" aria-label="Reading list">
+   <option value="all">All documents</option><option value="unread">Unread</option>
+   <option value="watch">My topics</option><option value="inbox">My topics · unread</option>
+   <option value="read">Read</option>
+  </select>
+  <button type="button" id="watchTopic" hidden>Follow topic</button>
+  <span id="watchNote"></span>
  </div>
  <p id="bulletinResult" role="status"></p>
  <div id="bulletinList" tabindex="0"></div>

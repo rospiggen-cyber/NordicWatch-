@@ -51,7 +51,34 @@
       now-Math.min(...times)>day*2?'Archive only':times.length<2?'Partial snapshot':'Dated snapshot';
     return {rows,dates,state};
   }
-  if(typeof module==='object'&&module.exports){module.exports={parse,filter,describe};return;}
+  // Only public document revisions and topic IDs are retained in this browser.
+  const revision=r=>r.id+'@'+r.date;
+  function preferences(raw){
+    const values=x=>Array.isArray(x)?x:[];
+    return {
+      follow:new Set(topics.map(t=>t[0]).filter(id=>values(raw?.follow).includes(id))),
+      read:new Set(values(raw?.read).filter(x=>typeof x==='string'&&/^[a-zA-Z0-9_]+@[0-9TZ:-]+$/.test(x)&&x.length<50).slice(-500))
+    };
+  }
+  function readingList(rows,prefs,view){
+    return rows.filter(r=>{
+      const followed=prefs.follow.has(r.topic),read=prefs.read.has(revision(r));
+      return view==='inbox'?followed&&!read:view==='watch'?followed:view==='unread'?!read:view==='read'?read:true;
+    });
+  }
+  function scanInput(id){
+    switch(id){
+      case 'air-activity':case 'asw-maritime':case 'isr-ew':return 'ADS-B cache · see Source Health';
+      case 'maritime':return 'Imported records only · civil AIS shown separately';
+      case 'drone-gnss':return 'UAV dataset · remote news paused';
+      case 'high-north':return 'Regional records · partial air and news coverage';
+      case 'escalation':return 'Event records · remote feed paused';
+      case 'defence-posture':return 'Stored reports · remote news paused';
+      case 'infrastructure':case 'upstream-triggers':return 'Report inputs · remote news paused';
+      default:return 'Source coverage unknown';
+    }
+  }
+  if(typeof module==='object'&&module.exports){module.exports={parse,filter,describe,preferences,readingList,revision};return;}
   const get=id=>document.getElementById(id);
   const el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
   const dialog=get('bulletinDialog');
@@ -59,6 +86,33 @@
   document.body.append(dialog);
   const stamp=t=>new Date(t).toISOString().slice(0,16).replace('T',' ')+' UTC';
   let data,back,loading=true;
+  const storageKey='NW_STAGING_READING_V1';
+  let prefs=preferences(),temporary=false;
+  try{prefs=preferences(JSON.parse(root.localStorage.getItem(storageKey)));}catch{temporary=true;}
+  function toggle(set,key){
+    if(set.has(key))set.delete(key);else set.add(key);
+    if(prefs.read.size>500)prefs.read.delete(prefs.read.values().next().value);
+    try{
+      root.localStorage.setItem(storageKey,JSON.stringify({follow:[...prefs.follow],read:[...prefs.read]}));
+      temporary=false;
+    }catch{temporary=true;}
+    update();
+  }
+  function watchBar(){
+    const topic=get('bulletinTopic').value,button=get('watchTopic');
+    button.hidden=!topic;
+    button.textContent=prefs.follow.has(topic)?'Unfollow topic':'Follow topic';
+    button.setAttribute('aria-pressed',String(prefs.follow.has(topic)));
+    const names=topics.filter(t=>prefs.follow.has(t[0])).map(t=>t[1]);
+    get('watchNote').textContent=(temporary?'Session only':'This browser only')+' · '+
+      (names.length?'Following '+names.join(', '):'Choose a topic to follow it.')+' · No notifications';
+  }
+  get('watchTopic').onclick=()=>{
+    const topic=get('bulletinTopic').value;
+    if(topic){toggle(prefs.follow,topic);render();}
+  };
+  get('watchView').onchange=render;
+  get('watchOpen').onclick=e=>openIndex(e.currentTarget,'',prefs.follow.size?'inbox':'all');
   const topicButtons=[];
   for(const [id,title,sub] of topics){
     const button=el('button','');
@@ -72,6 +126,9 @@
   const snapshot=()=>describe(data,Date.now(),loading);
   function update(){
     const {rows,state,dates}=snapshot();
+    const unread=readingList(rows,prefs,'inbox').length;
+    get('watchOpen').textContent=!prefs.follow.size?'＋ Follow topics':!rows.length?'My topics · coverage unknown':
+      'My topics · '+unread+' unread in selection ↗';
     get('bulletinCount').textContent=rows.length?rows.length+' documents ↗':state;
     get('bulletinSummary').textContent=state+(rows.length?' · captured '+stamp(Math.max(...Object.values(dates)))+' · partial selection':' · coverage unknown');
     for(const b of topicButtons){
@@ -88,10 +145,12 @@
   }
   function render(){
     const {rows,dates,state}=snapshot();
-    const results=filter(rows,{query:get('bulletinSearch').value,topic:get('bulletinTopic').value,source:get('bulletinSource').value,days:Number(get('bulletinDays').value)});
+    watchBar();
+    const view=get('watchView').value;
+    const results=filter(readingList(rows,prefs,view),{query:get('bulletinSearch').value,topic:get('bulletinTopic').value,source:get('bulletinSource').value,days:Number(get('bulletinDays').value)});
     get('bulletinResult').textContent=state+' · '+results.length+' of '+rows.length+' documents';
     const list=get('bulletinList');list.replaceChildren();
-    if(!results.length)list.append(el('p',rows.length?'No matches in this selection. Try another date range or clear filters.':'No usable snapshot. Current reporting is unknown.'));
+    if(!results.length)list.append(el('p',rows.length&&['inbox','watch'].includes(view)&&!prefs.follow.size?'Choose a topic and press Follow topic.':rows.length?'No matches in this selection. Try another date range or clear filters.':'No usable snapshot. Current reporting is unknown.'));
     for(const r of results){
       const article=el('article',''),top=el('div',''),link=el('a',r.title+' ↗');
       top.append(el('b',topics.find(t=>t[0]===r.topic)[1]),el('span',r.kind),el('time',r.date.length===10?r.date:stamp(r.at)));
@@ -101,17 +160,33 @@
       detail.append(el('summary','Why included?'),el('p','Title matched “'+r.match+'”. Topic assigned by keyword. Only the publication is documented. The underlying claims, impact and threat are unassessed.'),
         el('p','Captured '+stamp(dates[r.source])+' · '+(r.source==='se'?'Publication date only · ':'')+'Original title · '+r.id+' · coverage incomplete.'));
       article.append(top,link,el('small','Source: '+(r.source==='se'?'The Swedish Parliament · Sveriges riksdag':'European Commission · © EU · CC BY 4.0')),detail);
+      const key=revision(r),read=prefs.read.has(key);
+      const actions=el('div',''),button=el('button',read?'Mark unread':'Mark read');
+      actions.className='readRow';
+      button.className='readToggle';button.type='button';
+      button.setAttribute('aria-pressed',String(read));
+      button.onclick=()=>{
+        const scroll=list.scrollTop,index=[...list.children].indexOf(article);
+        toggle(prefs.read,key);
+        render();
+        list.scrollTop=scroll;
+        const buttons=list.querySelectorAll('.readToggle');
+        (buttons[Math.min(index,buttons.length-1)]||get('watchView')).focus({preventScroll:true});
+      };
+      actions.append(el('span',(read?'Read':'Unread')+(prefs.follow.has(r.topic)?' · Following':'')),button);
+      article.append(actions);
       list.append(article);
     }
     list.scrollTop=0;
   }
-  function reset(topic=''){
+  function reset(topic='',view='all'){
+    get('watchView').value=view;
     get('bulletinTopic').value=topic;
     get('bulletinSearch').value='';get('bulletinSource').value='';get('bulletinDays').value='0';
     render();
   }
-  function openIndex(trigger,topic){
-    back=trigger;reset(topic);dialog.showModal();
+  function openIndex(trigger,topic,view){
+    back=trigger;reset(topic,view);dialog.showModal();
   }
   for(const id of ['bulletinOpen','bulletinLegacy','scanPublications'])get(id).onclick=e=>openIndex(e.currentTarget,'');
   for(const id of ['bulletinSearch','bulletinTopic','bulletinSource','bulletinDays'])get(id).oninput=render;
@@ -138,12 +213,12 @@
   let mode='all';
   const groups=new Map();
   function applyMode(){
-    const totals={all:groups.size,records:0,gaps:0};
-    for(const group of groups.values())if(group!=='zero')totals[group]++;
+    const totals={all:groups.size,records:0,zero:0,gaps:0};
+    for(const group of groups.values())totals[group]++;
     for(const node of get('scanCards').querySelectorAll('[data-collector]')){
       node.hidden=mode!=='all'&&groups.get(node.dataset.collector)!==mode;
     }
-    const names={all:'All',records:'With records',gaps:'Gaps'};
+    const names={all:'All',records:'With records',zero:'Zero matches',gaps:'Gaps'};
     for(const button of filters){
       const key=button.dataset.mode;
       button.setAttribute('aria-pressed',String(mode===key));
@@ -152,6 +227,7 @@
     get('specialistHint').textContent=({
       all:'Counts cover only the available sources. A zero does not rule out activity.',
       records:totals.records?'Matching records in the current window. Incidents are unverified.':'No current matches in available records. Activity unknown.',
+      zero:'A checked input returned zero matches in its window. Other activity remains unknown.',
       gaps:totals.gaps?'Current counts unavailable. Retained records may be older.':'No missing counts detected. Coverage remains partial.'
     })[mode];
   }
@@ -161,6 +237,12 @@
     for(const card of cards){
       const current=root.NordicWatchScanCards.describe(card).countIsCurrent;
       groups.set(card.collectorId,!current?'gaps':card.observationCount>0?'records':'zero');
+    }
+    for(const node of get('scanCards').querySelectorAll('[data-collector]')){
+      const id=node.dataset.collector;
+      const note=el('span',scanInput(id));
+      note.className='scan-input';
+      node.append(note);
     }
     applyMode();
   };

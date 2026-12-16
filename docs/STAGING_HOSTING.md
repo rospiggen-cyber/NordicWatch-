@@ -383,3 +383,25 @@ The oldest capture determines archive status after 48 hours. Date filters use UT
 calendar days. Missing data gives unknown coverage. Specialist filters reuse
 `NordicWatchScanCards.describe` to distinguish positive current records, unavailable
 counts and current zero counts (visible under All). Civil AIS is linked separately.
+
+## v2.6 STAGING — My topics and specialist coverage (NW-URS-063)
+
+Select a topic card and use Follow topic. My topics opens unread entries for
+followed topics across all dates. Use the reading list selector to see read,
+unread or all followed entries. Clear resets the view filters. Use Unfollow topic
+or Mark unread to reverse individual choices. Opening a document does not mark
+it as read. Unread describes local reading state, regardless of publication age.
+
+The local key `NW_STAGING_READING_V1` stores topic IDs and up to 500 document
+ID/date pairs per browser profile and origin. A changed publication date counts
+as a different entry. A title correction alone keeps the existing read state.
+No account sync, notifications, remote queries or new collection schedule.
+Storage failures leave changes in memory until reload. Clear this key to reset
+all reading state. The v2.5 release selection and 48-hour archive rule still apply.
+
+Each specialist check appears in exactly one of With records, Zero matches
+and Gaps. The input note explains which dataset the check uses. A checked input
+with no matches only describes that window. Civil AIS and the official publication
+index stay separate from the specialist inputs. Local checks cover all three
+groups, reading filters, reload, storage failure and mobile navigation in
+`tests/staging-news.browser.cjs` plus preference validation in `tests/staging-news.test.mjs`.
