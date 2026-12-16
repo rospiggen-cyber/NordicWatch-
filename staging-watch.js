@@ -39,7 +39,27 @@
     if(b.at-p.at<300000||b.at-p.at>900000)return {b,p,reason:'Samples must be 5–15 minutes apart.'};
     return {b,p,delta:b.n-p.n};
   }
-  if(typeof module==='object'&&module.exports){module.exports={area,inside,record,compare};return;}
+  function insight(a,at,now,size){
+    const points=a.history.filter(p=>recent(p.at,now,21600000));
+    const b=points.at(-1);
+    const base={points,reference:[],b:null};
+    if(!b||at!==b.at||!recent(at,now,1200000))return {...base,reason:'Current sample unavailable.'};
+    base.b=b;
+    if(![1,3,6].includes(size))return {...base,reason:'Unknown comparison window.'};
+    base.reference=points.slice(-size-1,-1);
+    const series=[...base.reference,b];
+    if(series.some(p=>p.capped))return {...base,reason:'Selection capped at 300. Comparison withheld.'};
+    if(series.some(p=>!p.n))return {...base,reason:'No matches in a sample. Activity unknown.'};
+    if(series.some((p,i)=>i&&!adjacent(series[i-1],p)))return {...base,reason:'Gap in the series. Samples must be 5–15 min apart.'};
+    if(base.reference.length<size)return {...base,reason:'Prior samples · '+base.reference.length+' of '+size+' needed.'};
+    const sorted=base.reference.map(p=>p.n).sort((x,y)=>x-y);
+    const median=(sorted[Math.floor((size-1)/2)]+sorted[Math.floor(size/2)])/2;
+    return {...base,median,delta:b.n-median};
+  }
+  function adjacent(a,b){
+    return !a.capped&&!b.capped&&a.n>0&&b.n>0&&b.at-a.at>=300000&&b.at-a.at<=900000;
+  }
+  if(typeof module==='object'&&module.exports){module.exports={area,inside,record,compare,insight};return;}
   const get=id=>document.getElementById('personalWatch'+id),dialog=get('Desk');
   if(!dialog)return;
   document.body.append(dialog);
@@ -65,6 +85,7 @@
       if(b)current.set(a,b.at);
     }
     if(before!==JSON.stringify(areas))save();
+    if(desk.open)overview();
     if(dialog.open){
       const focus=document.activeElement;
       const item=focus?.closest('#personalWatchList article');
@@ -123,6 +144,93 @@
       list.append(card);
     }
   }
+  const wi=id=>document.getElementById('wi'+id),desk=wi('Desk');
+  document.body.append(desk);
+  function chart(points,now){
+    const node=(tag,attrs)=>{
+      const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
+      for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
+      return n;
+    };
+    const svg=node('svg',{viewBox:'0 0 348 86','aria-hidden':'true'});
+    const max=Math.max(1,...points.map(p=>p.n));
+    const x=p=>340-310*(now-p.at)/21600000,y=p=>76-p.n/max*66;
+    for(const n of [0,max]){
+      const line=y({n}),label=node('text',{x:3,y:line+4,fill:'#b7cde0','font-size':11});
+      label.textContent=n;
+      svg.append(label,node('path',{d:'M30 '+line+'H340',stroke:'#32526b'}));
+    }
+    points.forEach((p,i)=>{
+      const prev=points[i-1];
+      if(prev&&adjacent(prev,p))svg.append(node('line',{x1:x(prev),x2:x(p),y1:y(prev),y2:y(p),stroke:'#75decd','stroke-width':2}));
+    });
+    for(const p of points){
+      const dot=p.capped?node('rect',{x:x(p)-3,y:y(p)-3,width:6,height:6,fill:'#ffca77'}):
+        node('circle',{cx:x(p),cy:y(p),r:3,stroke:'#87ead5',fill:p.n?'#87ead5':'#081b2c'});
+      const title=node('title',{});title.textContent=describe(p);dot.append(title);svg.append(dot);
+    }
+    return svg;
+  }
+  function overview(){
+    const now=Date.now(),size=Number(wi('Period').value),allowed=root.NWLicense?.permits('ais','cache');
+    const grid=wi('Grid'),stats=wi('Stats'),active=document.activeElement;
+    const controls='summary,button',index=[...grid.querySelectorAll(controls)].indexOf(active);
+    const opened=new Set([...grid.querySelectorAll('details[open]')].map(d=>d.dataset.name));
+    grid.replaceChildren();stats.replaceChildren();
+    let comparable=0,available=0;
+    for(const a of areas){
+      const {points,b,reference,median,delta,reason}=insight(a,allowed?current.get(a):null,now,size);
+      if(b)available++;
+      if(!reason)comparable++;
+      const label=size===1?'Previous':'Median of '+size;
+      const headline=b?b.n+' matches'+(b.capped?' · capped':''):'Unknown';
+      const detail=reason||label+' · '+median+'   →   '+b.n+'   ('+(delta>0?'+':'')+delta+')';
+      const card=el('article',''),row=el('div',''),scale=el('div',''),actions=el('div','');
+      row.className=scale.className=actions.className='wi-line';
+      row.append(el('h3',a.name),el('strong',headline));
+      card.append(row,el('small',a.km+' km · '+(b?stamp(b.at):'No current sample')));
+      const note=el('p',detail);
+      if(reason)note.className='wi-gap';
+      card.append(note);
+      if(points.length){
+        scale.append(el('small',stamp(now-21600000).slice(11,16)),el('small',stamp(now).slice(11,16)));
+        card.append(chart(points,now),scale);
+      }else card.append(el('p','No local samples in this window.'));
+      const history=el('details',''),ul=el('ul','');
+      history.dataset.name=a.name;history.open=opened.has(a.name);
+      for(const p of [...points].reverse())ul.append(el('li',describe(p)));
+      history.append(el('summary','Sample times & counts · '+points.length),ul);
+      if(points.length)card.append(history);
+      actions.append(button('View map',()=>{desk.close();focus(a);}),button('Evidence Panel',()=>root.NWEvidence({
+        topic:a.name+' · '+label,headline,detail,at:now,kind:!b?'Unknown':reason?'Observed':'Assessed',
+        source:'Fintraffic / Digitraffic · CC BY 4.0',quality:'Rounded civil AIS selections · all types at capture.',
+        gaps:reason||'Partial reception. Other areas may overlap.',
+        uncertainty:'Differences in reception or rounding can affect the count. No traffic trend is inferred.',
+        scores:[{scope:'Area comparison',feed:'ais',at:b?.at,usable:!reason,coverage:detail,reason}],
+        lines:[a.lat+'° N · '+a.lon+'° E · '+a.km+' km',
+          'Current minus '+(size===1?'previous count.':'median of the previous '+size+' counts. The two middle counts are averaged for an even window.'),
+          'Only consecutive positive uncapped selections 5–15 minutes apart qualify.',
+          ...reference.map(p=>'Prior · '+describe(p)),b?'Current · '+describe(b):'No current sample.']
+      })));
+      card.append(actions);grid.append(card);
+    }
+    for(const [title,n] of [['Current areas',available],['Comparable',comparable],['Withheld',areas.length-comparable]]){
+      const item=el('div','');item.append(el('b',String(n)),el('small',title));stats.append(item);
+    }
+    wi('Note').textContent=areas.length?areas.length+' saved areas · '+(temporary?'Session only':'Local history')+' · '+stamp(now):
+      'Choose Manage areas to save your first circle. History starts when a validated sample arrives.';
+    if(index>=0)grid.querySelectorAll(controls)[index]?.focus({preventScroll:true});
+  }
+  function openInsights(){
+    if(dialog.open)dialog.close();
+    root.NWAIS?.updateWatch();
+    overview();desk.showModal();desk.scrollTop=0;
+  }
+  wi('Open').onclick=wi('FromAreas').onclick=openInsights;
+  wi('Manage').onclick=()=>{desk.close();get('Open').click();};
+  wi('Close').onclick=()=>desk.close();
+  wi('Period').onchange=overview;
+  desk.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation();});
   function center(){
     const c=map.getCenter();
     get('Lat').value=c.lat.toFixed(4);get('Lon').value=c.lng.toFixed(4);
@@ -143,5 +251,5 @@
   };
   get('Close').onclick=()=>dialog.close();
   dialog.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation();});
-  addEventListener('storage',e=>{if(e.key===key||e.key===null){hide();load();current.clear();if(dialog.open)root.NWAIS?.updateWatch();}});
+  addEventListener('storage',e=>{if(e.key===key||e.key===null){hide();load();current.clear();if(dialog.open||desk.open)root.NWAIS?.updateWatch();}});
 })(globalThis);

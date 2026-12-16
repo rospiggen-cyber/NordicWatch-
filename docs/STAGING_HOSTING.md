@@ -606,3 +606,13 @@ This version covers civil AIS only. It reuses the validated Fintraffic / Digitra
 The browser key `nw.staging.watch.v1` holds up to eight names, centres and radii with up to 36 timestamps, counts and cap flags each. While staging runs, samples older than 24 hours are pruned on updates. Local data may persist on disk while closed. No backfill or cross-device sync. Failed writes fall back to memory. Use non-sensitive names on shared devices.
 
 Verification uses tests/staging-watch.test.mjs and tests/staging-ais.browser.cjs with synthetic civil inputs, desktop and mobile layouts, circle display, deletion, storage shape and cache request counts.
+
+## v3.7 STAGING — Watch Area Insights (NW-URS-074)
+
+Open Watch Area Insights in Command Center or Personal Watch Areas. Choose Manage areas to create a circle. Current areas counts fresh validated selections, including capped samples and selections with no matches. Comparable and Withheld partition the saved areas for the chosen reference. Overlapping circles may contain the same positions, so no combined vessel count is shown.
+
+Each chart uses its own vertical scale and a six-hour UTC time axis with up to 36 locally retained samples. Squares mark capped selections. Hollow circles mark uncapped selections with zero matches. Only consecutive positive uncapped points 5–15 minutes apart are connected. Expand Sample times & counts for exact values.
+
+The signed change is the current selection minus the preceding count or the median of exactly three or six preceding counts. The six-sample median averages the two middle values after sorting. Missing current data, gaps, caps, zero matches or too few samples block the comparison. No skipping across gaps, interpolation, backfill, additional persistence or provider calls. Evidence Panel lists reference samples and limitations. Differences describe the selected counts only.
+
+Verification uses tests/staging-watch.test.mjs and tests/staging-ais.browser.cjs with synthetic adjacent, capped and missing data on desktop and mobile.

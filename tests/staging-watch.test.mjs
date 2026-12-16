@@ -45,3 +45,33 @@ test('reject invalid, stale and test inputs and bound retained counts',()=>{
  for(let i=40;i>=0;i--)record(a,sample(now-i*600000),rows,now-i*600000);
  assert.equal(a.history.length,36);
 });
+function series(values){
+ return {history:values.map((n,i)=>({...sample(now-(values.length-1-i)*600000,n)}))};
+}
+test('watch comparisons use preceding samples only, including even medians',()=>{
+ const a=series([6,1,3,7,9,2,4]);
+ for(const [size,median] of [[1,2],[3,7],[6,4.5]]){
+   const r=watch.insight(a,now,now,size);
+   assert.equal(r.reference.length,size);
+   assert.equal(r.median,median);
+   assert.equal(r.delta,4-median);
+ }
+ assert.equal(watch.insight(series([4,4]),now,now,1).delta,0);
+});
+test('gaps, capped or empty inputs anywhere in the reference block comparisons',()=>{
+ for(const patch of [{capped:true},{n:0},{at:now-3500000}]){
+   const a=series([2,4,3,8]);
+   Object.assign(a.history[0],patch);
+   assert.equal(watch.insight(a,now,now,3).delta,undefined);
+   assert.equal(watch.insight(a,now,now,1).delta,5);
+ }
+ const a=series([2,4,3,8]);
+ assert.equal(watch.insight(a,now,now,6).delta,undefined);
+ assert.equal(watch.insight(a,now,now,2).delta,undefined);
+});
+test('historical points never replace unavailable current input',()=>{
+ const a=series([3,5]);
+ for(const at of [null,now-1,now+1])assert.equal(watch.insight(a,at,now,1).b,null);
+ assert.equal(watch.insight(a,now,now+1200001,1).delta,undefined);
+ assert.equal(watch.insight(a,now,now+21600001,1).points.length,0);
+});

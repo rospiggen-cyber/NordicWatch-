@@ -18,6 +18,7 @@
 <dialog id="personalWatchDesk" class="cc-page" aria-labelledby="personalWatchTitle">
  <div><h2 id="personalWatchTitle">Personal Watch Areas</h2><button id="personalWatchClose">Close</button></div>
  <small>© Fintraffic / Digitraffic · CC BY 4.0 · Baltic civil AIS. Counts use all types at capture, independent of map filters. Partial reception and rounded positions. Missing matches cannot establish inactivity.</small>
+ <div class="personalWatchRow"><button type="button" id="wiFromAreas">Watch Area Insights ›</button></div>
  <form id="personalWatchForm">
   <label>Area name<input id="personalWatchName" maxlength="40" required placeholder="My coastal area" autocomplete="off"></label>
   <div class="personalWatchRow">
@@ -31,4 +32,42 @@
  <small id="personalWatchLocal"></small>
  <div id="personalWatchList"></div>
  <small>Up to 8 areas · latest 36 samples per area within 24 hours. History grows while staging is open. Area settings and aggregate counts stay in this browser.</small>
+</dialog>
+<style>
+#commandCenter #wiOpen{width:100%;margin-top:8px;color:#8ce5ff;text-align:left;background:#133349}
+#wiDesk{width:min(870px,96vw);overflow-wrap:anywhere}
+#wiDesk button,#wiDesk select{min-height:44px;background:#13324b;color:#caf3ff;border:1px solid #396785;border-radius:9px;padding:8px 11px;font:600 14px system-ui;cursor:pointer;max-width:100%}
+#wiDesk .wi-tools,#wiDesk .wi-line{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+#wiDesk #wiManage{background:#83e4f7;color:#092134}
+#wiDesk small,#wiDesk p{color:#bbd1e6;font:13px/1.5 system-ui}
+#wiStats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}
+#wiStats div,#wiGrid article{background:#10253a;border:1px solid #30526d;border-radius:12px;padding:12px}
+#wiStats b{display:block;color:#89ead6;font:700 23px system-ui}
+#wiStats div:last-child b{color:#ffd590}
+#wiGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+#wiGrid h3{margin:0;font:700 17px system-ui}
+#wiGrid strong{font:700 20px system-ui;color:#89ead6}
+#wiGrid p{margin:5px 0}
+#wiGrid .wi-gap{color:#ffd590}
+#wiGrid svg{display:block;width:100%;background:#081b2c;border-radius:6px;margin:8px 0 3px}
+#wiGrid .wi-line:last-child{margin-top:10px}
+#wiDesk summary{cursor:pointer;color:#a6eafa;padding:8px 0}
+#wiGrid ul{max-height:160px;overflow:auto;padding-left:18px;font:13px/1.6 system-ui}
+@media(max-width:660px){#wiGrid{grid-template-columns:minmax(0,1fr)}#wiStats div{padding:7px}}
+</style>
+<dialog id="wiDesk" class="cc-page" aria-labelledby="wiTitle">
+ <div><h2 id="wiTitle">Watch Area Insights</h2><button id="wiClose">Close</button></div>
+ <div class="wi-tools">
+  <select id="wiPeriod" aria-label="Compare each area with">
+   <option value="1">Previous sample</option>
+   <option value="3">Median · previous 3</option>
+   <option value="6">Median · previous 6</option>
+  </select>
+  <button id="wiManage">Manage areas</button>
+ </div>
+ <div id="wiStats" role="status"></div>
+ <small id="wiNote"></small>
+ <p>Last 6 hours · UTC · <span style="color:#89ead6">● Selected</span> · <span style="color:#ffd590">■ Capped</span> · ○ No matches. Breaks indicate unavailable comparisons. Each chart uses its own scale.</p>
+ <div id="wiGrid"></div>
+ <small>© Fintraffic / Digitraffic · CC BY 4.0 · rounded civil AIS selections. Coverage is partial. Overlapping areas can include the same positions. Missing matches do not establish inactivity.</small>
 </dialog>
