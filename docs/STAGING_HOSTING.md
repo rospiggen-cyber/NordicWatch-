@@ -694,3 +694,9 @@ gate write or a missed cron can leave gaps. These counts cannot establish uptime
 A fresh snapshot may coexist with a failed subsequent fetch. No extra collection
 or KV writes are used for telemetry. A verified daily quota requires DAY and
 a positive provider limit.
+
+Staging collector code d4d2366 was published on 2026-12-16. The deployment
+verified the inherited bindings and unchanged five-minute schedule. The single-use
+release workflow has been removed. The beta gate is independent. A protected
+asset returning 401 only verifies anonymous denial. Verify /beta/login separately
+(200 when ready, 503 during owner setup). The UI workflow checks both states.

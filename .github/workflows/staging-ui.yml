@@ -49,6 +49,15 @@ jobs:
         run: |
           set -eu
           test -n "$CLOUDFLARE_API_TOKEN"
+          # Never treat a locked setup screen as a functioning tester login.
+          login=https://nordicwatch-staging-51.rospiggen.workers.dev/beta/login
+          status=$(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' "$login")
+          case "$status" in
+            200) echo 'LOGIN_READY=yes' >> "$GITHUB_ENV" ;;
+            503) echo "::warning::Staging login already paused before publication."
+                 echo 'LOGIN_READY=no' >> "$GITHUB_ENV" ;;
+            *) exit 1 ;;
+          esac
           cd "$RUNNER_TEMP"
           ./cli/node_modules/.bin/wrangler deploy --config wrangler.json
       - name: Verify published revision
@@ -62,6 +71,12 @@ jobs:
             done
             curl -fsS --max-time 10 "$base/sw.js" -o "$RUNNER_TEMP/retire.js" || return 1
             cmp "$RUNNER_TEMP/nw-staging/sw.js" "$RUNNER_TEMP/retire.js" || return 1
+            code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/beta/login") || return 1
+            if test "$code" = 503 && test "$LOGIN_READY" = no; then
+              echo "::warning::Staging is protected but login remains paused. Verify BETA_OWNER."
+              return 0
+            fi
+            test "$code" = 200 || return 1
           }
           for i in {1..10}; do
             if verify; then
