@@ -186,6 +186,13 @@
     }
     return [...points,current];
   }
+  function commandReview(history,q,now,selection){
+    const series=regionalSeries(history,q,now);
+    if(!series.length)return selection;
+    // Never mix the 300-position map sample with pre-selection counts.
+    const all=series.map(p=>({...p,n:p.bins.reduce((sum,n)=>sum+n,0)}));
+    return {...review(all,q.at),eligible:true,selected:q.selected};
+  }
   function regionalStats(points,i){
     if(!points.length)return {history:[],used:0,required:3,reason:'Current regional counts unavailable.'};
     const r=comparison(points,points.length-1,i);
@@ -194,7 +201,7 @@
         r.reason?'Need 3 consecutive prior counts · '+r.prior.length+' available.':'',
       base:r.base,threshold:r.threshold,delta:r.diff,flag:r.flag};
   }
-  if(typeof module==='object'&&module.exports){module.exports={model,coverage,timeline,collect,series,compareSeries,sharePair,review,quality,regionalSeries,regionalStats};return;}
+  if(typeof module==='object'&&module.exports){module.exports={model,coverage,timeline,collect,series,compareSeries,sharePair,review,quality,commandReview,regionalSeries,regionalStats};return;}
   const get=id=>document.getElementById(id);
   if(!get('civilAIS')||!root.L||!get('map')?.classList.contains('leaflet-container'))return;
   const layer=L.layerGroup().addTo(G.vessels);
@@ -420,6 +427,37 @@
   get('seaNext').onclick=()=>move(Number(slider.value)+1);
   get('seaLatest').onclick=()=>{cursor=null;showSeries();};
   picker.onchange=showSeries;
+  function markers(info,rows,visible){
+    const zoom=map.getZoom();
+    const key=[zoom,info?.sample?.at,rows.length,...hidden].join(':');
+    if(key!==displayKey){
+      displayKey=key;
+      layer.clearLayers();
+      const groups=new Map();
+      for(const r of visible){
+        const point=map.project([r.lat,r.lon],zoom);
+        const cell=zoom<8&&visible.length>20?Math.floor(point.x/34)+','+Math.floor(point.y/34):r;
+        if(!groups.has(cell))groups.set(cell,[]);
+        groups.get(cell).push(r);
+      }
+      for(const group of groups.values()){
+        const r=group[0];
+        if(group.length>1){
+          const bounds=L.latLngBounds(group.map(v=>[v.lat,v.lon]));
+          const title=group.length+' selected civil AIS positions · '+stamp(info.sample.at)+' · partial coverage · zoom in';
+          const icon=L.divIcon({className:'civil-ais-group',iconSize:[30,30],html:String(group.length)});
+          L.marker(bounds.getCenter(),{icon,title,alt:title}).bindTooltip(title)
+            .on('click',()=>map.setView(bounds.getCenter(),Math.min(8,zoom+2),{animate:false})).addTo(layer);
+          continue;
+        }
+        const pop=document.createElement('div');
+        pop.textContent=r.type+' · AIS type reported · Observed position only · '+stamp(r.at)+
+          ' · Fintraffic / Digitraffic · CC BY 4.0 · rounded to 0.01° · partial coverage · uncertainty unquantified · not for navigation';
+        L.circleMarker([r.lat,r.lon],{radius:5,weight:1,color:'#071729',fillColor:colors[r.type],fillOpacity:.9,className:'civil-ais-point'})
+          .bindPopup(pop).addTo(layer);
+      }
+    }
+  }
   const draw=()=>{
     const now=Date.now(),{state,rows,history,info}=model(payload,now);
     get('civilCount').textContent=rows.length||'—';
@@ -439,18 +477,7 @@
       button.querySelector('b').textContent=rows.length?rows.filter(r=>r.type===type).length:'—';
       button.setAttribute('aria-pressed',String(!hidden.has(type)));
     }
-    const key=[info?.sample?.at,rows.length,...hidden].join(':');
-    if(key!==displayKey){
-      displayKey=key;
-      layer.clearLayers();
-      for(const r of visible){
-        const pop=document.createElement('div');
-        pop.textContent=r.type+' · AIS type reported · Observed position only · '+stamp(r.at)+
-          ' · Fintraffic / Digitraffic · CC BY 4.0 · rounded to 0.01° · partial coverage · uncertainty unquantified · not for navigation';
-        L.circleMarker([r.lat,r.lon],{radius:5,weight:1,color:'#071729',fillColor:colors[r.type],fillOpacity:.9,className:'civil-ais-point'})
-          .bindPopup(pop).addTo(layer);
-      }
-    }
+    markers(info,rows,visible);
     updateSeries(now,info);
     drawInsights(rows,info,state);
     const plot=get('civilHistory');plot.replaceChildren();
@@ -650,7 +677,7 @@
   },updateWatch(){
     const entry=root.NWLicense?.permits('ais','cache')?collect(payload,Date.now()):null;
     root.NWWatch?.observe(entry,entry?payload.sample.rows:[]);
-  },review:()=>review(points,activeAt),attach:()=>layer.addTo(G.vessels),available:()=>model(payload,Date.now()).rows.length>0,refresh};
+  },review:()=>commandReview(payload?.history,latestQuality,Date.now(),review(points,activeAt)),attach:()=>layer.addTo(G.vessels),available:()=>model(payload,Date.now()).rows.length>0,refresh};
   get('densityShow').disabled=!root.NWLicense?.permits('density','asset');
   const sync=get('syncFintrafficBtn');
   sync.textContent='Refresh AIS cache view';sync.onclick=()=>{draw();refresh();};
@@ -660,6 +687,11 @@
     if(Date.now()-last>=(shortWait?60000:600000))refresh();
     draw();
   }
+  map.on('zoomend',()=>{
+    if(!payload||!root.NWLicense?.permits('ais','cache'))return;
+    const {info,rows}=model(payload,Date.now());
+    markers(info,rows,rows.filter(r=>!hidden.has(r.type)));
+  });
   setInterval(tick,60000);
   document.addEventListener('visibilitychange',tick);
   refresh();

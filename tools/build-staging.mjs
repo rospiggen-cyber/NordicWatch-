@@ -28,15 +28,15 @@ for(const file of files){
     const original=data.toString().replace('content="strict-origin-when-cross-origin"','content="strict-origin"');
     if(original.split(flag).length!==3)throw Error('Review staging mode gates');
     data=original.replaceAll(flag,'true')
-      .replaceAll('v1.2 · ADS-B STAGING','v4.0 STAGING · '+commit.slice(0,7))
-      .replaceAll('NORDIC OSINT SITUATIONAL AWARENESS · v4.0 STAGING','v4.0 STAGING')
-      .replace('NORDIC OSINT SITUATIONAL AWARENESS · v1.2','v4.0 STAGING · '+commit.slice(0,7))
-      .replace('<title>NordicWatch v1.2</title>','<title>NordicWatch v4.0 STAGING</title>')
+      .replaceAll('v1.2 · ADS-B STAGING','v4.1 STAGING · '+commit.slice(0,7))
+      .replaceAll('NORDIC OSINT SITUATIONAL AWARENESS · v4.1 STAGING','v4.1 STAGING')
+      .replace('NORDIC OSINT SITUATIONAL AWARENESS · v1.2','v4.1 STAGING · '+commit.slice(0,7))
+      .replace('<title>NordicWatch v1.2</title>','<title>NordicWatch v4.1 STAGING</title>')
       .replace('ADS-B STAGING · CACHED 5-MIN SNAPSHOTS · PARTIAL SENSOR COVERAGE','TEST DATA & CACHED ADS-B · PARTIAL COVERAGE');
     data=inject(data,'<button id="morningBrief">','<button id="showDashboard" type="button">Dashboard</button><button id="morningBrief">');
     const archive='<button id="showInsights" type="button">Insights</button><button id="reportArchive" type="button">Archive</button>';
     data=inject(data,'<button id="intelligenceHistory">',archive+'<button id="intelligenceHistory">');
-    data=inject(data,'NORDICWATCH DAILY BRIEF · v1.2','NORDICWATCH DAILY BRIEF · v4.0 STAGING');
+    data=inject(data,'NORDICWATCH DAILY BRIEF · v1.2','NORDICWATCH DAILY BRIEF · v4.1 STAGING');
     const card='<div class="card" id="adsbStagingCard"';
     data=inject(data,card,readFileSync('tools/command.html','utf8')+readFileSync('tools/briefing.html','utf8')+readFileSync('tools/watch.html','utf8')+readFileSync('tools/changes.html','utf8')+readFileSync('tools/baseline.html','utf8')+readFileSync('tools/staging-health.html','utf8')+readFileSync('tools/staging-sources.html','utf8')+readFileSync('tools/staging-news.html','utf8')+readFileSync('tools/ais-panel.html','utf8')+card);
     const accepted='rawAircraft=aircraft.filter(nordic);airFeedStatus="AVAILABLE";';
@@ -80,6 +80,14 @@ for(const file of files){
     const end=data.indexOf('self.addEventListener("notificationclick"',start);
     if(start<0||end<=start)throw Error('Review staging offline adapter');
     data=data.slice(0,start)+readFileSync('tools/staging-offline.js','utf8')+data.slice(end);
+  }
+  if(file==='strategic-review.html'){
+    // Keep the staging page independent of the production event worker.
+    const head=data.toString().split('<section class="panel"');
+    if(head.length<2||head[0].includes('<script'))throw Error('Review strategic staging template');
+    data=head[0].replace('EXPERIMENTAL','v4.1 STAGING')
+      .replace('Official publications → traceable signals → analytical review','Dated publication index · manual review')
+      +readFileSync('tools/strategic-staging.html','utf8');
   }
   if(file.endsWith('.html')){
     // Match the exact inline blocks after all staging transformations.

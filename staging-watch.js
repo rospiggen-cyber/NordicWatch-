@@ -66,6 +66,7 @@
   const store=root.NordicWatchStorage,key='nw.staging.watch.v1';
   const stamp=t=>new Date(t).toISOString().slice(0,19).replace('T',' ')+' UTC';
   const describe=p=>stamp(p.at)+' · '+p.n+' matches'+(p.capped?' · capped':'');
+  const sessionAreas=new WeakSet();
   let areas=[],current=new Map(),temporary=false,circle,shown;
   function load(){
     let raw;
@@ -75,6 +76,7 @@
   load();
   function save(){
     temporary=!store.setItem(key,JSON.stringify(areas));
+    if(!temporary)areas.forEach(a=>sessionAreas.delete(a));
   }
   function observe(entry,rows){
     const now=Date.now(),before=JSON.stringify(areas);
@@ -133,8 +135,18 @@
       history.append(el('summary','Local history · '+a.history.length),ul);
       const remove=button('Remove',()=>{
         if(!root.confirm('Remove '+a.name+' and its local history?'))return;
+        const next=areas.filter(x=>x!==a);
+        const saved=store.setItem(key,JSON.stringify(next));
+        if(!saved&&!sessionAreas.has(a)){
+          // Restore the fallback memory copy too. A failed write must never look like deletion.
+          save();
+          get('Message').textContent='Removal failed. The area may still be saved in this browser. Check storage and try again.';
+          render();get('Message').scrollIntoView({block:'nearest'});return;
+        }
+        temporary=!saved;
+        if(saved)next.forEach(x=>sessionAreas.delete(x));
         if(shown===a)hide();
-        get('Message').textContent='';areas=areas.filter(x=>x!==a);current.delete(a);save();render();
+        get('Message').textContent='';areas=next;current.delete(a);render();
       });
       remove.className='remove';
       actions.append(button('View map',()=>focus(a)),button('Evidence Panel',()=>root.NWEvidence({
@@ -252,8 +264,8 @@
     const msg=get('Message');
     if(!a){msg.textContent='Enter a name and a centre in the Baltic AIS window. North of 59.4° N use at least 16° E.';return;}
     if(areas.length>=8||areas.some(x=>x.name.toLowerCase()===a.name.toLowerCase())){msg.textContent='Use a unique name. Maximum eight areas.';return;}
-    areas.unshift(a);save();root.NWAIS?.updateWatch();render();get('Name').value='';
-    msg.textContent='Added '+a.name+'.';
+    sessionAreas.add(a);areas.unshift(a);save();root.NWAIS?.updateWatch();render();get('Name').value='';
+    msg.textContent=temporary?'Session only. This area could not be saved in browser storage.':'Added '+a.name+'.';
   };
   get('Close').onclick=()=>dialog.close();
   dialog.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation();});

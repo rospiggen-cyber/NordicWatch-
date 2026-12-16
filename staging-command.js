@@ -40,22 +40,23 @@
     if(hasSea)observations.push({at:sea.sampleAt,text:sea.count+' civil AIS positions',source:'Fintraffic / Digitraffic · CC BY 4.0 · filtered, rounded'});
     if(hasAir)observations.push({at:air.at,text:air.count+' aircraft in selection',source:'ADSB.lol · delayed Nordic sample'});
     observations.sort((a,b)=>b.at-a.at);
-    const sample=hasSea&&!marked(review)&&!marked(review?.overall)&&review?.overall?.n===sea.count&&review.at===sea.sampleAt?review:null;
+    const sample=hasSea&&!marked(review)&&!marked(review?.overall)&&(review?.eligible?review.selected:review?.overall?.n)===sea.count&&review.at===sea.sampleAt?review:null;
     const total=sample?.overall;
+    const unit=sample?.eligible?' eligible':' selected';
     const regions=sample?.regional||[];
     const ranked=regions.filter(r=>r.n&&r.name!=='Other areas').sort((a,b)=>b.n-a.n);
     const largest=ranked[0];
-    const context=largest?'Selected at capture · '+largest.name+' '+largest.n+' of '+total.n+'.':'Insufficient regional history.';
+    const context=largest?(sample.eligible?'Eligible at capture · ':'Selected at capture · ')+largest.name+' '+largest.n+' of '+total.n+'.':'Insufficient regional history.';
     const flags=regions.filter(r=>r.flag);
     const usable=regions.filter(r=>!r.reason);
     const comparable=total&&!total.reason;
     const reason=total?.reason||'No comparable current AIS sample.';
     const limited=total?.capped;
-    const why=limited?'AIS selection reached 300.':reason;
-    const evidence=r=>r.reason||('Selected '+r.n+' · median '+r.base+' · threshold ±'+r.threshold+
+    const why=limited?'Map limit reached. Full AIS counts unavailable.':reason;
+    const evidence=r=>r.reason||(r.n+unit+' · median '+r.base+' · threshold ±'+r.threshold+
       '. Earlier counts, newest first: '+r.prior.map((n,i)=>n+' ('+utc(r.times[i])+')').join(', ')+'.');
     const rule='Review only. The difference must reach the largest of 5, 25% of the median or 3 median absolute deviations, rounded up. Requires 3–6 uncapped prior samples 5–15 minutes apart.';
-    const label=sample?'Fintraffic / Digitraffic · '+utc(sample.at)+' · all types at collection.':'Civil AIS · coverage unknown.';
+    const label=sample?.eligible?'Fintraffic / Digitraffic · '+utc(sample.at)+' · '+total.n+' eligible before map selection · '+sample.selected+' selected.':sample?'Fintraffic / Digitraffic · '+utc(sample.at)+' · all types at collection.':'Civil AIS · coverage unknown.';
     const notes=[label,total?evidence(total):why,rule];
     const availability=[!hasAir?'Air data missing':'',!hasSea?'Civil AIS missing':''].filter(Boolean).join(' · ')||'Partial air and maritime coverage';
     const trend={scope:'AIS comparison',feed:'ais',at:hasSea?sea.sampleAt:null,
@@ -73,14 +74,14 @@
     const rating=confidence(now,trend);
     const cards={
       changes:[comparable?(total.flag?'AIS change for review':'Below review threshold'):'Not assessable',
-        comparable?total.n+' selected vs median '+total.base+' · ±'+total.threshold:why,notes,total?.flag],
+        comparable?total.n+unit+' vs median '+total.base+' · ±'+total.threshold:why,notes,total?.flag],
       patterns:[comparable?(total.pattern?(total.diff>0?'Rising selection':'Falling selection'):'No qualifying sequence'):'Not assessable',
-        comparable?[...total.prior.slice(0,3).reverse(),total.n].join(' → ')+' selected':'Needs four comparable samples.',
+        comparable?[...total.prior.slice(0,3).reverse(),total.n].join(' → ')+unit:'Needs four comparable samples.',
         [...notes,'Three successive changes in one direction must also meet the review threshold. This describes the sample only.']],
       areas:[flags.length?flags.map(r=>r.name).join(' · '):usable.length?'Below regional thresholds':'Review unavailable',
-        usable.length?usable.length+' of '+regions.length+' areas comparable':context,
-        [label,'Region counts show the partial selection at capture. A large share does not by itself warrant attention.',
-          ...regions.map(r=>r.name+' · '+(r.n?r.n+' selected. ':'')+evidence(r)),rule],!!flags.length],
+        usable.length?usable.length+' of '+regions.length+' areas comparable · '+context:context,
+        [label,'Regional coverage is partial. A large share alone does not warrant attention.',
+          ...regions.map(r=>r.name+' · '+(r.reason&&r.n?r.n+unit+'. ':'')+evidence(r)),rule],!!flags.length],
       confidence:[rating.level,'AIS comparison · '+rating.why,
         [availability+'.','Qualitative confidence in the AIS trend only. A partial single-source series cannot support high confidence. Air data and publications do not corroborate vessel activity.',...notes]],
       latest:[observations[0]?.text||'No current sample',observations.length?'Sample '+utc(observations[0].at)+(observations[1]?' · '+observations[1].text+' · '+utc(observations[1].at):''):'Observation coverage unknown.',
@@ -97,7 +98,7 @@
         kind:!supported?'Unknown':latest?'Observed':'Assessed',
         source:latest?observations.map(o=>o.source).join(' · ')||'Civil AIS and ADS-B unavailable':'Fintraffic / Digitraffic · CC BY 4.0 · civil AIS',
         quality:latest?'Freshness limits · AIS 20 min, ADS-B 10 min. Valid sources · '+observations.length:
-          (sample?total.n+' selected · '+utc(sample.at):'No matching validated series.')+
+          (sample?total.n+unit+' · '+utc(sample.at):'No matching validated series.')+
           (regional?' '+usable.length+' of '+regions.length+' areas comparable.':sample?' '+total.prior.length+' comparable earlier samples.':''),
         uncertainty:!supported?'Unknown · insufficient evidence.':latest?'Partial coverage · independent confirmation unavailable.':confidence(now,scores[0]).level+' confidence · reception can change the count.',
         gaps:latest?availability:regional&&regions.length?regions.length-usable.length+' areas without a comparison. See regional evidence.':
@@ -211,7 +212,11 @@
   }
   function refresh(){
     const h=root.NWHealth?.snapshot(),a=root.NWAIS?.metrics(),p=root.NWPublicationMetrics?.(),q=h?.q;
-    const {cards,availability,panels:next}=situation(Date.now(),h,root.NWAirSummary,a,root.NWAIS?.review());
+    const review=root.NWAIS?.review();
+    const {cards,availability,panels:next}=situation(Date.now(),h,root.NWAirSummary,a,review);
+    get('ccSample').textContent=review?.eligible&&review.at===a?.sampleAt&&review.selected===a?.count?
+      'Civil AIS · '+review.overall.n+' eligible at capture · '+review.selected+' selected for map · partial coverage':
+      'Civil AIS · pre-selection totals unavailable';
     get('ccClock').textContent=new Date().toISOString().slice(11,16)+' UTC';
     get('ccAvailability').textContent=availability;
     get('ccTechnical').textContent=[
@@ -258,6 +263,19 @@
     });
     refresh();
   }
+  get('betaSave').onclick=()=>{
+    const note=get('betaText').value.trim(),status=get('betaStatus');
+    if(!note){status.textContent='Describe the result first.';return;}
+    if(/sk-lol-|https?:\/\/|api[-_ ]?key|bearer\s/i.test(note)){
+      status.textContent='Remove links and possible credentials first.';return;
+    }
+    const data=[get('brandVersion').textContent.trim(),get('betaTopic').value,note].join('\n\n');
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob([data],{type:'text/plain;charset=utf-8'}));
+    link.download='nordicwatch-feedback.txt';link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    status.textContent='Download requested. Share the file manually after review.';
+  };
   get('ccCustomize').onclick=()=>{
     const edit=get('ccEdit');edit.hidden=!edit.hidden;
     get('ccCustomize').textContent=edit.hidden?'Customize':'Done';

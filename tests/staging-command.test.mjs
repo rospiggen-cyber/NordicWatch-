@@ -85,3 +85,18 @@ test('fresh aircraft cannot raise a missing or capped AIS comparison',()=>{
    assert.equal(command.confidence(at,panels.changes.scores[0]).level,'Unknown');
  }
 });
+test('full eligible series remains distinct from the capped map and rejects gaps',()=>{
+ const now=Date.now(),sea={state:'Cached · partial',sampleAt:now,count:300};
+ const history=[321,325,330,450].map((eligible,i)=>({
+   eligible,count:300,capped:true,scope:'baltic-v1',regionalV1:[eligible,0,0,0,0,0,0],at:now-(3-i)*600000
+ }));
+ const q={at:now,bins:history.at(-1).regionalV1,total:450,selected:300};
+ const current=()=>command.situation(now,null,null,sea,ais.commandReview(history,q,now,null));
+ assert.match(current().cards.latest[0],/300 civil/);
+ assert.match(current().cards.changes[1],/450 eligible vs median 325/);
+ assert.equal(current().panels.areas.kind,'Assessed');
+ history[1].test=true;
+ assert.equal(current().panels.changes.kind,'Unknown');
+ assert.equal(ais.commandReview(history,q,now+1200001,null),null);
+ assert.equal(ais.commandReview(history,{...q,total:451},now,null),null);
+});

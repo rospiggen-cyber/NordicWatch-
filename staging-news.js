@@ -117,6 +117,36 @@
   }
   if(typeof module==='object'&&module.exports){module.exports={parse,filter,describe,preferences,readingList,revision,digest,briefText};return;}
   const get=id=>document.getElementById(id);
+  if(get('archiveQuery')){
+    const input=get('archiveQuery'),state=get('archiveState');
+    async function archive(){
+      try{
+        const res=await fetch('data/staging-bulletins.json',{credentials:'omit',redirect:'error'});
+        if(!res.ok)throw Error();
+        const {rows,dates,state:status}=describe(await res.json(),Date.now());
+        if(!rows.length)throw Error();
+        state.textContent=status+' · '+rows.length+' indexed documents · partial coverage';
+        for(const [key,source] of Object.entries(sources)){
+          const tag=document.createElement('span');
+          tag.textContent=source.name+' · '+(dates[key]?new Date(dates[key]).toISOString().slice(0,10)+' UTC':'Snapshot unavailable');
+          get('archiveDates').append(tag);
+        }
+        input.disabled=false;
+        input.oninput=()=>{
+          const matches=filter(rows,{query:input.value});
+          get('archiveCount').textContent=matches.length+' of '+rows.length+' documents shown';
+          get('archiveRows').replaceChildren(...matches.map(r=>{
+            const item=document.createElement('article'),link=document.createElement('a');
+            item.textContent=r.date.slice(0,10)+' · '+r.publisher+' · '+r.kind;
+            link.href=r.url;link.textContent=r.title;link.rel='noreferrer';link.target='_blank';
+            item.append(link);return item;
+          }));
+        };
+        input.oninput();
+      }catch{state.textContent='Publication index unavailable. Coverage unknown. Reload to try again.';}
+    }
+    archive();return;
+  }
   const el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
   const dialog=get('bulletinDialog');
   if(!dialog)return;

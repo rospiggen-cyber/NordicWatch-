@@ -646,3 +646,13 @@ Regional counts cover all eligible civil AIS selections before the map limit. Re
 Export TXT downloads a local text file. Print / Save PDF uses a separate print view with the same snapshot. Both include aggregate AIS findings, evidence, uncertainty, source, transformation and CC BY 4.0 attribution. Air observations remain on screen under the existing cache policy. Area exports default off. Explicit inclusion uses report-local numbers and omits names, coordinates and radii. Counts and times may still be sensitive. Review before sharing. No raw tracks, identifiers, private notes or credentials are required.
 
 Verification uses tests/staging-briefing.test.mjs and tests/staging-ais.browser.cjs with synthetic civil samples, two local areas and downloaded text. Set IB_SCREEN to a temporary output directory with trailing slash to capture desktop print output and desktop/mobile screenshots during the local browser suite.
+
+### v4.1 · Beta readiness and operational stability
+
+Only the staging packager substitutes the Strategic Review page. It reads the dated publication index with the same validation as the dashboard. The live strategic feed stays paused. A missing index yields unknown coverage. Search counts reflect indexed documents only. No production feed, Worker override or new CSP destination is needed.
+
+Command Center compares eligible civil AIS counts before map selection when matching regional aggregates pass validation. It uses the same short series and thresholds as Regional Intelligence. Three to six contiguous prior counts at 5–15 minute intervals are required. The 300-position limit still applies to the map and watch areas. A numbered marker groups nearby selected positions below zoom 8 when more than 20 positions are visible. It does not represent an individual observation.
+
+Use fictional areas for testing. A failed persistent removal retains the entry with an explicit warning. Beta guide & feedback exports the build, topic and typed comment as a local text file. Review it before manual sharing. There is no automatic delivery or new access control. Confirm access restrictions, provider terms and stable feeds separately before inviting external testers.
+
+Run node --test tests/staging-command.test.mjs and run tests/staging-beta.browser.cjs with Node, Playwright, CHROMIUM_PATH and a fresh staging build directory as the first argument. The browser test intercepts network traffic and uses synthetic AIS fixtures.
