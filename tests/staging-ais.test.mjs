@@ -99,3 +99,37 @@ test('regional comparisons use validated pre-limit counts, never infer omitted r
  }
  assert.equal(read(sample,prev,now+1200001),null);
 });
+const regionalInput=(values)=>{
+ const history=values.map((n,i)=>({scope:'baltic-v1',at:now-600000*(values.length-1-i),count:300,
+   capped:true,eligible:n+320,regionalV1:[n,320,0,0,0,0,0]}));
+ const last=history.at(-1);
+ return {history,q:{at:now,total:last.eligible,bins:last.regionalV1}};
+};
+test('regional changes use full eligible bins even when the map is capped',()=>{
+ const {history,q}=regionalInput([90,20,20,20,20,20,20,25]);
+ const points=ui.regionalSeries(history,q,now);
+ const r=ui.regionalStats(points,0);
+ assert.equal(r.used,6);
+ assert.equal(r.base,20);
+ assert.equal(r.threshold,5);
+ assert.equal(r.delta,5);
+ assert.equal(r.flag,true);
+ assert.equal(ui.regionalStats(points,1).flag,false);
+ assert.equal(ui.regionalStats(points,2).base,undefined);
+});
+test('regional dashboard withholds comparisons across missing and untrusted data',()=>{
+ const {history,q}=regionalInput([10,10,10,10,20]);
+ for(const patch of [{test:true},{scope:'old'},{regionalV1:null},{at:now+1},{count:299},{at:now-600000}]){
+   const rows=history.map((h,i)=>i===2?{...h,...patch}:h);
+   assert.equal(ui.regionalStats(ui.regionalSeries(rows,q,now),0).base,undefined);
+ }
+ assert.equal(ui.regionalSeries(history,q,now+1200001).length,0);
+ assert.equal(ui.regionalSeries(history,null,now).length,0);
+ assert.equal(ui.regionalSeries(history,{...q,bins:[21,319,0,0,0,0,0]},now).length,1);
+});
+test('no bridging over 20 minute gaps or regional zeros',()=>{
+ const {history,q}=regionalInput([40,40,40,0,40,40]);
+ const points=ui.regionalSeries(history,q,now);
+ assert.equal(ui.regionalStats(points,0).used,1);
+ assert.equal(ui.regionalStats(points.filter((_,i)=>i!==3),0).used,1);
+});

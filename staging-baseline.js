@@ -117,7 +117,10 @@
     render();
   };
   setInterval(()=>{if(dialog.open&&!document.hidden)render();},30000);
-  root.NWBaseline={observe,selection(days=0){
+  root.NWBaseline={observe,regional(now,days,area){
+    if(!root.NWLicense?.permits("ais","cache"))return null;
+    return compare(saved,current,now,days,area);
+  },selection(days=0){
     if(!current||!root.NWLicense?.permits('ais','cache'))return null;
     return days?saved.find(p=>slot(p.at)===slot(current.at)-days*24):current;
   },regions(names){

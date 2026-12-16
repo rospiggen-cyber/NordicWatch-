@@ -22,6 +22,8 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
      sample.regionalV1=[0,0,0,3,0,1,0];
      Object.assign(data.history[0],{eligible:7,regionalV1:[0,0,0,5,0,2,0]});
      Object.assign(data.history[1],{eligible:4,regionalV1:sample.regionalV1});
+     data.history.unshift(...[12,11,10].map((n,i)=>({scope:sample.scope,at:now-(4-i)*600000,
+       count:n+2,eligible:n+2,capped:false,regionalV1:[0,0,0,n,0,2,0]})));
    }
    let reads=0;
    page.on('pageerror',e=>errors.push(e.message));
@@ -47,7 +49,27 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    assert.equal(await page.evaluate(()=>maritimeRecords.filter(isFintraffic).length),0);
    assert.match(await page.textContent('#nwSources'),/Cached · partial/);
    if(!process.env.AIS_FILE){
-     await page.click('#aqShortcut');
+     await page.click('#rdOpen');
+     assert.equal(await page.locator('#rdRegions button').count(),7);
+     if(mobile)await page.selectOption('#rdPicker','3');
+     else await page.locator('#rdRegions button').nth(3).click();
+     assert.equal(await page.innerText('#rdNow'),'3');
+     assert.equal(await page.innerText('#rdMedian'),'10.5');
+     assert.equal(await page.innerText('#rdDelta'),'-7.5');
+     assert.match(await page.innerText('#rdResult'),/Review selection/);
+     assert.equal(await page.locator('#rdPlot circle').count(),5);
+     assert(await page.locator('#rdDesk').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+     if(process.env.RD_SCREEN)await page.screenshot({path:process.env.RD_SCREEN+mobile+'.png'});
+     await page.click('#rdEvidence');
+     assert.equal(await page.innerText('#ccKind'),'Assessed');
+     assert.match(await page.innerText('#ccExplanation'),/10.5/);
+     await page.click('#ccProofClose');
+     for(const days of ['7','30','90']){
+       await page.selectOption('#rdPeriod',days);
+       assert.equal(await page.innerText('#rdMedian'),'—');
+       assert.equal(await page.locator('#rdTimes li').count(),Number(days)+1);
+     }
+     await page.click('#rdQuality');
      assert.equal(await page.locator('#aqRows button').count(),7);
      assert.equal(await page.innerText('#aqEligible'),'4');
      assert.equal(await page.innerText('#aqExcluded'),'0');

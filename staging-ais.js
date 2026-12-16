@@ -166,7 +166,35 @@
     const regional=windows.map(([,name],area)=>({...comparison(points,index,area),name}));
     return {at,overall,regional};
   }
-  if(typeof module==='object'&&module.exports){module.exports={model,coverage,timeline,collect,series,compareSeries,sharePair,review,quality};return;}
+  // Only versioned full regional aggregates can support a short-term comparison.
+  function regionalSeries(history,q,now){
+    if(!q?.bins||!count(q.at)||q.at>now||now-q.at>1200000||!validBins(q.bins,q.total))return [];
+    const current={at:q.at,bins:q.bins};
+    if(!Array.isArray(history))return [current];
+    const end=history.at(-1);
+    const valid=h=>h&&!fixture(h)&&h.scope==='baltic-v1'&&count(h.at)&&
+      h.at<=q.at&&now-h.at<=horizon&&validBins(h.regionalV1,h.eligible)&&
+      h.count===Math.min(h.eligible,300)&&h.capped===(h.eligible>300);
+    if(!valid(end)||end.at!==q.at||end.regionalV1.some((n,i)=>n!==q.bins[i]))return [current];
+    const points=[];
+    for(const h of history.slice(-36,-1)){
+      if(!valid(h)||h.at>=q.at||(points.length&&h.at<=points.at(-1).at)){
+        points.length=0;
+        continue;
+      }
+      points.push({at:h.at,bins:h.regionalV1});
+    }
+    return [...points,current];
+  }
+  function regionalStats(points,i){
+    if(!points.length)return {history:[],used:0,required:3,reason:'Current regional counts unavailable.'};
+    const r=comparison(points,points.length-1,i);
+    return {current:points.at(-1).bins[i],history:points.slice(0,-1).map(p=>({at:p.at,n:p.bins[i]})),
+      used:r.prior.length,required:3,reason:!r.n?'No matches in this selection. Activity unknown.':
+        r.reason?'Need 3 consecutive prior counts · '+r.prior.length+' available.':'',
+      base:r.base,threshold:r.threshold,delta:r.diff,flag:r.flag};
+  }
+  if(typeof module==='object'&&module.exports){module.exports={model,coverage,timeline,collect,series,compareSeries,sharePair,review,quality,regionalSeries,regionalStats};return;}
   const get=id=>document.getElementById(id);
   if(!get('civilAIS')||!root.L||!get('map')?.classList.contains('leaflet-container'))return;
   const layer=L.layerGroup().addTo(G.vessels);
@@ -267,6 +295,103 @@
   get('aqClose').onclick=()=>desk.close();
   get('aqBaseline').onclick=()=>{desk.close();get('baselineOpen').click();};
   desk.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation();});
+  const rd=id=>get('rd'+id),regional=rd('Desk');
+  document.body.append(regional);
+  let region=0;
+  function plot(data,start,end,days,mini){
+    const node=(tag,attrs)=>{
+      const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+      for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+      return el;
+    };
+    const svg=node('svg',{viewBox:mini?'0 0 128 54':'0 0 400 148','aria-hidden':'true'});
+    const values=[...data.history,{at:end,n:data.current}],max=Math.max(1,...values.map(p=>p.n||0));
+    const x=p=>(mini?4:37)+(mini?120:354)*Math.max(0,(p.at-start)/(end-start));
+    const y=n=>(mini?49:134)-(mini?44:120)*n/max;
+    if(!mini)for(const n of [0,max]){
+      const label=node('text',{x:3,y:y(n)+4,'font-size':12,fill:'#b7cde0'});
+      label.textContent=n;
+      svg.append(label,node('path',{d:'M37 '+y(n)+'H391',stroke:'#324960'}));
+    }
+    if(data.base!=null&&!mini)svg.append(node('path',{d:'M37 '+y(data.base)+'H391',stroke:'#ffd086','stroke-dasharray':'5 4'}));
+    values.forEach((p,i)=>{
+      if(p.n==null)return;
+      const prev=values[i-1],gap=p.at-prev?.at;
+      if(p.n&&prev?.n&&(days||gap>=300000&&gap<=900000)){
+        svg.append(node('line',{x1:x(prev),x2:x(p),y1:y(prev.n),y2:y(p.n),stroke:'#7adecd','stroke-width':2}));
+      }
+      const dot=node('circle',{cx:x(p),cy:y(p.n),r:mini?2:days===90?2:3.3,stroke:'#81e8d6',fill:p.n?'#81e8d6':'#081b2c'});
+      const title=node('title',{});title.textContent=fullStamp(p.at)+' · '+p.n;
+      dot.append(title);svg.append(dot);
+    });
+    return svg;
+  }
+  function drawRegions(){
+    if(!regional.open)return;
+    const days=Number(rd('Period').value),now=Date.now();
+    const q=root.NWLicense?.permits('ais','cache')?latestQuality:null;
+    const points=regionalSeries(payload?.history,q,now);
+    const end=points.at(-1)?.at??now;
+    const start=days?end-days*86400000:Math.min(points[0]?.at??end,end-3600000);
+    const stats=windows.map((w,i)=>{
+      const long=days&&points.length&&root.NWBaseline?.regional(now,days,i);
+      if(long&&long.ref===end)return {...long,current:q.bins[i]};
+      return regionalStats(days?[]:points,i);
+    });
+    const ok=stats.filter(s=>!s.reason).length,flagged=stats.filter(s=>s.flag).length;
+    rd('Stamp').textContent=points.length?'Sample · '+fullStamp(end):'Current sample unavailable';
+    rd('Summary').textContent=ok+' of 7 regions comparable · '+(ok?flagged+' for review (◆)':'review unavailable')+' · '+(7-ok)+' without a baseline';
+    const focus=rd('Regions').contains(document.activeElement);
+    rd('Regions').replaceChildren();rd('Picker').replaceChildren();
+    windows.forEach(([,name],i)=>{
+      const r=stats[i],btn=document.createElement('button'),title=document.createElement('span'),count=document.createElement('b');
+      title.textContent=name;count.textContent=r.current??'—';
+      btn.append(title,plot(r,start,end,days,true),count);
+      btn.dataset.flag=!!r.flag;btn.setAttribute('aria-pressed',String(region===i));
+      btn.onclick=()=>{region=i;drawRegions();};
+      rd('Regions').append(btn);
+      rd('Picker').add(new Option((r.flag?'◆ ':'')+name+' · '+count.textContent,String(i)));
+    });
+    if(focus)rd('Regions').children[region].focus({preventScroll:true});
+    rd('Picker').value=String(region);
+    const r=stats[region],name=windows[region][1],available=!r.reason;
+    const delta=available?(r.delta>0?'+':'')+r.delta:'—';
+    const method=!points.length?'A fresh validated regional snapshot is required.':days?'Same UTC hour · '+r.used+' / '+days+' prior dates · minimum '+r.required:
+      'Latest '+r.used+' comparable prior samples · need 3–6, 5–15 minutes apart.';
+    const result=r.reason||(r.flag?'Review selection change':'Below review threshold')+' · threshold ±'+r.threshold;
+    rd('Name').textContent=name;rd('Now').textContent=r.current??'—';
+    rd('Median').textContent=r.base??'—';rd('Delta').textContent=delta;
+    rd('Plot').replaceChildren(plot(r,start,end,days,false));
+    rd('Start').textContent=fullStamp(start).slice(0,days?10:16);
+    rd('End').textContent=fullStamp(end).slice(0,days?10:16)+' UTC';
+    rd('Result').textContent=result;rd('Result').dataset.gap=!!(r.reason||r.flag);
+    rd('Detail').textContent=method;
+    const refs=r.history.map(h=>h.n==null?fullStamp(h.at).slice(0,10)+' · '+(h.reason||'Unknown'):fullStamp(h.at)+' · '+h.n);
+    const current=points.length?'Current · '+fullStamp(end)+' · '+r.current:'No current sample.';
+    rd('Times').replaceChildren(...[current,...refs.slice().reverse()].map(t=>{
+      const li=document.createElement('li');li.textContent=t;return li;
+    }));
+    rd('Evidence').onclick=()=>root.NWEvidence({
+      topic:name+' · '+(days?days+' days':'6 hours'),headline:result,at:now,
+      detail:available?'Median '+r.base+' · difference '+delta+' · '+method:method,
+      kind:available?'Assessed':r.current!=null?'Observed':'Unknown',
+      source:'Fintraffic / Digitraffic · CC BY 4.0',quality:'Regional civil counts before map selection. '+method,
+      uncertainty:'Partial reception and rounding affect the sample. Review flags do not establish unusual traffic.',
+      gaps:r.reason||'Only positive counts enter the reference.',
+      scores:[{scope:'Regional comparison',feed:'ais',at:points.length?end:null,usable:available,partial:!!days&&r.used<days,coverage:method,reason:r.reason}],
+      lines:[current,'Current minus median of prior positive observations. Review if absolute difference reaches the largest of 5, 25% of median or 3 median absolute deviations, rounded up.',
+        ...(days?refs:refs.slice(refs.length-r.used)).reverse()]
+    });
+  }
+  rd('Open').onclick=rd('FromQuality').onclick=()=>{
+    if(desk.open)desk.close();
+    regional.showModal();drawRegions();regional.scrollTop=0;
+  };
+  rd('Picker').onchange=()=>{region=Number(rd('Picker').value);drawRegions();};
+  rd('Period').onchange=drawRegions;
+  rd('Close').onclick=()=>regional.close();
+  rd('Quality').onclick=()=>{regional.close();get('aqShortcut').click();};
+  regional.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation();});
   function updateSeries(now,info){
     const allowed=root.NWLicense?.permits('ais','cache');
     const entry=allowed?collect(info,now):null;
@@ -274,6 +399,7 @@
     latestQuality=quality(entry,info,now);
     drawQuality();
     root.NWBaseline?.observe(entry,latestQuality?.total,latestQuality?.bins);
+    drawRegions();
     root.NWWatch?.observe(entry,entry?info.sample.rows:[]);
     points=series(allowed?info?.history:null,stored,entry,now);
     const next=points.filter(p=>p.bins);

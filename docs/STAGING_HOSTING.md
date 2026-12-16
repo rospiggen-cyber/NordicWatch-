@@ -626,3 +626,13 @@ The isolated staging collector adds seven anonymous `regionalV1` counts to each 
 The UI validates lengths, nonnegative integers, sums and regional lower bounds from the selected rows. Full counts on capped snapshots require the new field. An uncapped older snapshot can supply all counts directly from validated rows. A signed regional change requires two adjacent versioned positive samples 5–15 minutes apart. Select a region to inspect timestamps, evidence and limitations. Only newly validated counts can enter the local regional baseline above the cap. Earlier capped entries remain gaps. No reconstruction of individual locations or personal circles. Map-based comparisons keep their existing limits.
 
 Verification includes tests/ais-staging.test.mjs, tests/ais-runtime.cjs, tests/staging-ais.test.mjs, tests/staging-baseline.test.mjs and tests/staging-ais.browser.cjs. Deployment does not trigger a provider refresh. Allow two normal successful collections for the first regional differences.
+
+## v3.9 STAGING — Regional Intelligence Dashboard (NW-URS-076)
+
+Open Regional Intelligence Dashboard in Command Center or AIS Coverage & Data Quality. Choose one of seven civil AIS regions. Desktop shows sparklines and mobile uses a region selector. Read the selected chart's UTC range, exact sample counts and Evidence Panel before interpreting a review flag. Counts use the eligible regional aggregates before map selection.
+
+The cache view plots up to six hours (36 entries) with a minimum one-hour axis. It compares the current count against the median of the latest three to six consecutive positive prior counts spaced 5–15 minutes apart. Invalid or unversioned history interrupts the series. Zero matches cannot support a comparison. The longer views use local history from the same UTC hour on prior dates, requiring at least 5 of 7, 15 of 30 or 45 of 90 days. Gaps remain unfilled. Earlier capped map samples cannot substitute for full regional counts.
+
+The change is current minus median. An absolute change reaching the largest of 5, 25% of the median or three median absolute deviations, rounded up, prompts review. This is a sample comparison with partial receiver coverage. It establishes no threat, intent or change in actual traffic. No new data calls, storage or collector changes.
+
+Verification uses tests/staging-ais.test.mjs, tests/staging-baseline.test.mjs and tests/staging-ais.browser.cjs.

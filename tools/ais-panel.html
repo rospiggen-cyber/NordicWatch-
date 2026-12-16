@@ -158,7 +158,7 @@
 #aqDesk .aq-head,#aqRows button{display:grid;grid-template-columns:minmax(0,1fr) 68px 65px;align-items:center;text-align:right;gap:4px;padding:8px}
 #aqDesk .aq-head{color:#afcfe5;font-size:12px}
 #aqDesk span:first-child{text-align:left}
-#aqRows button,#aqBaseline{position:relative;width:100%;background:#10253a;color:#def1ff;min-height:46px;border:1px solid #2f516c;border-radius:8px;font:14px system-ui;margin-bottom:6px;cursor:pointer}
+#aqRows button,#rdFromQuality,#aqBaseline{position:relative;width:100%;background:#10253a;color:#def1ff;min-height:46px;border:1px solid #2f516c;border-radius:8px;font:14px system-ui;margin-bottom:6px;cursor:pointer}
 #aqRows button:hover,#aqBaseline:hover{background:#1b3c58}
 #aqRows i{position:absolute;height:3px;bottom:0;left:0;background:#62c7e4;border-radius:4px}
 #aqRows .aq-known{color:#92e7d4}
@@ -171,6 +171,57 @@
  <div class="aq-head"><span>Region</span><span>Eligible</span><span>Change</span></div>
  <div id="aqRows"></div>
  <p>— Comparison unavailable. Zero matches cannot establish inactivity. Personal circles still use the map selection.</p>
+ <button type="button" id="rdFromQuality">Regional Intelligence Dashboard ›</button>
  <button type="button" id="aqBaseline">Historical baseline ›</button>
  <small>© Fintraffic / Digitraffic · CC BY 4.0 · filtered and rounded civil AIS. Partial reception. The map sample fraction measures selection, not receiver coverage.</small>
+</dialog>
+<style>
+#commandCenter #rdOpen{width:100%;margin-top:8px;color:#95f0dc;background:#103641;text-align:left}
+#rdDesk{width:min(920px,96vw);font:14px/1.45 system-ui;overflow-wrap:anywhere}
+#rdDesk button,#rdDesk select{cursor:pointer;background:#10293e;color:#caf1ff;border:1px solid #335571;border-radius:9px;padding:8px 12px;min-height:44px;font:600 14px system-ui}
+#rdDesk small,#rdDesk p{color:#bbd1e6;font:13px/1.5 system-ui}
+#rdDesk .rd-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#rdDesk #rdClose{white-space:nowrap;flex-shrink:0}
+#rdLayout{display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1.35fr);gap:14px;margin:12px 0;align-items:start}
+#rdRegions{display:grid;gap:6px}
+#rdRegions button{display:grid;grid-template-columns:1fr 64px 44px;align-items:center;gap:6px;text-align:left;min-height:54px}
+#rdRegions button[aria-pressed=true]{border-color:#7be9db;background:#113944}
+#rdRegions button[data-flag=true] span:before{content:'◆ ';color:#ffcb78}
+#rdRegions b{text-align:right;font-size:17px}
+#rdFocus{padding:14px;background:#10253a;border:1px solid #335571;border-radius:12px}
+#rdFocus h3{margin:0 0 8px;font-size:19px}
+#rdDesk svg{width:100%;display:block}
+#rdPlot{background:#07192a;border-radius:8px;margin-top:12px}
+#rdNumbers{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#rdNumbers div{background:#0b1c2f;padding:8px;border-radius:7px}
+#rdNumbers b{display:block;color:#89ead6;font:700 19px system-ui}
+#rdFocus #rdEvidence{background:#86e5f7;color:#092134}
+#rdFocus #rdResult{font-weight:600;color:#89ead6}
+#rdFocus #rdResult[data-gap=true]{color:#ffce85}
+#rdFocus summary{cursor:pointer;color:#a6eafa;padding:10px 0}
+#rdTimes{max-height:160px;overflow:auto;padding-left:19px;font:13px/1.6 system-ui}
+#rdPicker{display:none;max-width:100%}
+@media(max-width:720px){#rdLayout{display:block}#rdPicker{display:block;width:100%;margin-bottom:8px}#rdRegions{display:none}#rdFocus{padding:10px}}
+</style>
+<dialog id="rdDesk" class="cc-page" aria-labelledby="rdTitle">
+ <div><h2 id="rdTitle">Regional Intelligence Dashboard</h2><button id="rdClose">Close</button></div>
+ <div class="rd-bar"><select id="rdPeriod" aria-label="Regional comparison period">
+ <option value="0">Up to 6 hours · AIS cache</option><option value="7">7 days · local</option><option value="30">30 days · local</option><option value="90">90 days · local</option>
+ </select><small id="rdStamp"></small></div>
+ <p id="rdSummary" role="status"></p>
+ <div id="rdLayout">
+  <div id="rdRegions"></div>
+  <select id="rdPicker" aria-label="AIS region"></select>
+  <section id="rdFocus">
+   <h3 id="rdName"></h3>
+   <div id="rdNumbers"><div>Current<b id="rdNow"></b></div><div>Median<b id="rdMedian"></b></div><div>Change<b id="rdDelta"></b></div></div>
+   <div id="rdPlot"></div>
+   <div class="rd-bar"><small id="rdStart"></small><small id="rdEnd"></small></div>
+   <small>● Eligible count · ○ No matches · dashed median · breaks indicate missing comparisons</small>
+   <p id="rdResult"></p><p id="rdDetail"></p>
+   <div class="rd-bar"><button id="rdEvidence">Evidence Panel</button><button id="rdQuality">AIS quality</button></div>
+   <details><summary>Sample times &amp; counts</summary><ul id="rdTimes" tabindex="0"></ul></details>
+  </section>
+ </div>
+ <small>© Fintraffic / Digitraffic · CC BY 4.0 · rounded civil AIS before the map limit. Each chart has its own scale. Changes may reflect reception. No inference of inactivity, intent or threat.</small>
 </dialog>
