@@ -84,9 +84,11 @@
       if(result.changed===undefined)unavailable++;
       card(title,result.title,(b?b.total+' now · ':'')+result.detail,
         [source,'Before · '+(a?a.total+' · '+stamp(a.at):'Unknown'),'Current · '+(b?b.total+' · '+stamp(b.at):'Unknown')],result.gap,{
+          scores:[{scope:'Count comparison',feed:id==='sea'?'ais':'air',at:b?.at,
+            usable:result.changed!==undefined,coverage:result.detail,reason:result.detail}],
           ...snapshot,source,kind:result.gap?'Unknown':result.changed===undefined?'Observed':'Assessed',
           quality:(id==='sea'?'20':'10')+' min freshness limit at each review. '+(days?'Matched by UTC hour.':'Local reference.'),
-          uncertainty:result.changed===undefined?'Unknown · no distinct comparable pair.':'Limited · count difference only. Reception varies.',
+          uncertainty:result.changed===undefined?'Unknown · no distinct comparable pair.':'Count difference only. Reception varies.',
           gaps:result.gap?result.detail:'Activity outside the selection is unknown.'});
     }
     if(!days){
@@ -97,6 +99,7 @@
       const proof=card('Publication index',delta?added.length+' added · '+delta.removed.length+' removed':'No comparison',
         (current.docs?.length??'Unknown')+' in curated selection · '+(root.NWPublicationMetrics?.().state||'Unknown'),
         ['Sveriges riksdag and European Commission. Changes refer to document ID and date. Removed titles may have left the selection. Publication is not confirmation of an event.'],!delta,{
+          scores:[{scope:'Event confidence',coverage:'Curated publications only',reason:'An index change cannot verify an event.'}],
           ...snapshot,kind:delta?'Observed':'Unknown',source:'Sveriges riksdag · European Commission',
           quality:'Curated document revisions. Only additions have links below.',
           uncertainty:'Event verification unknown. A document records a publication only.',
@@ -110,6 +113,7 @@
       card('Coverage · mixed staging checks',a!=null&&b!=null?a+' → '+b+' gaps':'No comparison',
         b==null?'Current coverage unknown':b+' of 10 without current counts',
         ['Includes staging test layers. A gap describes a missing count. It is not a change in activity.'],a==null||b==null,{
+          scores:[{scope:'Activity confidence',coverage:'Mixed staging checks',reason:'Test data excluded from scoring.'}],
           ...snapshot,kind:'Mixed test data',source:'NordicWatch · staging Scan Cards',
           quality:'Diagnostic counts include test layers.',
           uncertainty:'Unknown · excluded from activity assessments.',

@@ -47,6 +47,8 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
      assert.equal(await page.innerText('#ccKind'),'Observed');
      assert.match(await page.innerText('#ccOrigin'),/Fintraffic/);
      assert(await page.locator('#ccProof').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+     assert.deepEqual(await page.locator('#ccRatings b').allTextContents(),['Limited','Unknown']);
+     assert.equal(await page.locator('#ccRatings article div').count(),8);
      if(process.env.PROOF_SCREEN)await page.screenshot({path:process.env.PROOF_SCREEN+mobile+'.png'});
      await page.click('#ccProofClose');
      await page.click('#deltaOpen');
@@ -72,6 +74,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
      for(const [i,kind] of ['Assessed','Unknown','Observed','Mixed test data'].entries()){
        await page.locator('#deltaCards button').nth(i).click();
        assert.equal(await page.innerText('#ccKind'),kind);
+       assert.equal(await page.innerText('#ccRatings b'),i===0?'Limited':'Unknown');
        if(i===2)assert.equal(await page.locator('#ccBasis a').count(),1);
        await page.keyboard.press('Escape');
        await page.waitForSelector('#ccProof',{state:'hidden'});
@@ -90,6 +93,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
      await page.click('#baselineProof');
      assert.equal(await page.innerText('#ccKind'),'Unknown');
      assert.match(await page.innerText('#ccGaps'),/7 of 7/);
+     assert.equal(await page.innerText('#ccRatings b'),'Unknown');
      await page.click('#ccProofClose');
      await page.selectOption('#baselineDays','90');
      assert.equal(await page.locator('#baselineGraph i').count(),90);

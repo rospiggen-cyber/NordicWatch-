@@ -44,7 +44,7 @@ test('panel labels only supported counts and assessments',()=>{
  for(const id of ['areas','changes','patterns','confidence']){
    assert.equal(panels[id].kind,'Assessed');
    assert.match(panels[id].source,/Fintraffic/);
-   assert.match(panels[id].uncertainty,/Limited/);
+   assert.match(panels[id].uncertainty,id==='areas'?/Low/:/Limited/);
    assert.ok(panels[id].gaps);
    assert.match(panels[id].lines.join(' '),/median 9/);
  }
@@ -59,4 +59,29 @@ test('unavailable sources and test inputs never support findings',()=>{
    for(const p of Object.values(panels))assert.equal(p.kind,'Unknown');
  }
  assert.equal(command.situation(at,{d:{tone:'ok'}},{at,count:0}).panels.latest.kind,'Observed');
+});
+test('confidence uses inclusive age limits and never implies independent confirmation',()=>{
+ const now=Date.now();
+ for(const [feed,max] of [['ais',1200000],['air',600000]]){
+   const rate=(age,extra={})=>command.confidence(now,{feed,at:now-age,usable:true,...extra});
+   assert.equal(rate(max/2).level,'Limited');
+   assert.equal(rate(max/2+1).level,'Low');
+   assert.equal(rate(max).level,'Low');
+   assert.equal(rate(max+1).level,'Unknown');
+   assert.equal(rate(-1).level,'Unknown');
+   assert.equal(rate(0,{partial:true}).level,'Low');
+   assert.equal(rate(0,{usable:false}).level,'Unknown');
+   assert.match(rate(0).factors[3][1],/None/);
+ }
+ assert.equal(command.confidence(now,{feed:'docs',at:now,usable:true}).level,'Unknown');
+});
+test('fresh aircraft cannot raise a missing or capped AIS comparison',()=>{
+ const at=Date.now(),air={at,count:0},sea={state:'Cached · partial',sampleAt:at,count:300};
+ const review=ais.review([{n:300,bins:[300,0,0,0,0,0,0],at,capped:true}],at);
+ for(const input of [null,sea]){
+   const {cards,panels}=command.situation(at,{d:{tone:'ok'}},air,input,review);
+   assert.equal(cards.confidence[0],'Unknown');
+   assert.equal(command.confidence(at,panels.latest.scores[1]).level,'Limited');
+   assert.equal(command.confidence(at,panels.changes.scores[0]).level,'Unknown');
+ }
 });

@@ -586,3 +586,13 @@ Select any Current Situation card, or open Evidence Panel in What Changed? or Hi
 Observed describes validated source selections or document index changes. Assessed describes supported comparisons within the selected sample. Unknown covers insufficient or inconsistent evidence. Mixed test data labels specialist diagnostics separately. A verified zero aircraft count is valid. Missing reports cannot establish inactivity. Partial single-source counts do not establish intent or threats. The short-term Command Center comparison uses the map selection and requires uncapped history. The Baltic baseline and What Changed? use eligible totals before the map limit.
 
 Tests cover supporting series, timestamp and count mismatches, missing and flagged data, document links, nested dialog navigation and responsive layout in tests/staging-command.test.mjs and tests/staging-ais.browser.cjs.
+
+## v3.5 STAGING — Confidence scoring (NW-URS-072)
+
+Open Confidence level for the short-term civil AIS comparison. Each Evidence Panel freezes its own rating at the displayed snapshot time. Latest verified observations rates AIS and ADS-B separately. The four factors show sample age, coverage, source checks and independent confirmation. Source checks cover the accepted format and provenance. They cannot verify real-world accuracy. No additional storage or network requests are used.
+
+* Unknown applies when validation or comparison prerequisites fail. A repeated snapshot cannot support a change. Publication revisions and mixed staging diagnostics cannot establish event or activity confidence.
+* Low applies to otherwise usable evidence after half the freshness window (10 minutes for AIS, 5 for ADS-B), or a supported regional or baseline comparison with gaps.
+* Limited is the ceiling for a fresher usable selection because coverage is partial and no independent confirmation is established. AIS expires after 20 minutes and ADS-B after 10. A verified empty aircraft selection is valid.
+
+The half-window rule is a staging heuristic pending calibration. Levels describe support for a sampled count or comparison. They provide no probability, traffic estimate or threat score. See tests/staging-command.test.mjs and tests/staging-ais.browser.cjs.

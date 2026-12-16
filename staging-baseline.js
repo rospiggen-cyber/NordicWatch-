@@ -81,11 +81,12 @@
     text('Coverage',r.used+' / '+r.history.length+' prior dates comparable · minimum '+r.required+
       ' · '+(same?'same weekday · ':'')+new Date(r.ref).toISOString().slice(11,13)+':00–59 UTC');
     text('Local',(temporary?'Session only':'This browser')+' · '+saved.length+' hourly samples. History grows while staging is open.');
-    const evidence={at:Date.now(),topic:'Historical baseline · '+get('baselineArea').selectedOptions[0].textContent,
+    const evidence={scores:[{scope:'AIS baseline',feed:'ais',at:r.current?r.ref:null,usable:!r.reason,
+      coverage:get('baselineCoverage').textContent,partial:r.used<r.history.length,reason:r.reason}],at:Date.now(),topic:'Historical baseline · '+get('baselineArea').selectedOptions[0].textContent,
       headline:get('baselineResult').textContent,detail:get('baselineCoverage').textContent,
       kind:r.reason?'Unknown':'Assessed',source:'Fintraffic / Digitraffic · CC BY 4.0 · civil AIS',
       quality:days+' days · '+(area<0?'eligible positions before map limit':'uncapped regional counts')+' · local history.',
-      uncertainty:r.reason?'Unknown · '+r.reason:'Limited · changes in reception can affect the median.',
+      uncertainty:r.reason?'Unknown · '+r.reason:'Changes in reception can affect the median.',
       gaps:(r.history.length-r.used)+' of '+r.history.length+' prior dates without comparable evidence.',
       lines:[get('baselineSource').textContent+' · count '+(r.current??'unknown'),
         'Median '+(r.base??'unknown')+' · median absolute deviation '+(r.mad??'unknown')+'.',

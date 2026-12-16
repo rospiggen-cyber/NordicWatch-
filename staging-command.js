@@ -9,6 +9,27 @@
     ['latest','Latest verified observations','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2']
   ];
   const utc=t=>new Date(t).toISOString().slice(0,19).replace('T',' ')+' UTC';
+  // Ordinal evidence strength at snapshot time, never an event probability.
+  function confidence(now,{scope,feed,at,coverage,usable,reason,partial=false}){
+    const limit=feed==='ais'?20:feed==='air'?10:0;
+    const age=now-at;
+    const valid=limit>0&&Number.isSafeInteger(now)&&Number.isSafeInteger(at)&&at>0&&age>=0&&age<=limit*60000;
+    const eligible=valid&&usable===true;
+    const ageing=valid&&age>limit*30000;
+    const level=!eligible?'Unknown':ageing||partial?'Low':'Limited';
+    const why=!eligible?reason||'Comparable evidence unavailable.':
+      ageing?'Sample past half its freshness window.':partial?'Only part of the comparison window is usable.':
+      'One partial source. Independent confirmation is missing.';
+    const factors=[
+      ['Freshness',valid?Math.floor(age/60000)+' min '+Math.floor(age/1000%60)+' s old · '+limit+' min limit':
+        limit?'No validated current sample':'Outside observation scoring'],
+      ['Coverage',coverage],
+      ['Source quality',valid?(feed==='ais'?'Fintraffic · filtered civil AIS':'ADSB.lol · delayed cache')+' · source and format checked':
+        limit?'Current source checks unavailable':'No eligible observation source'],
+      ['Independent confirmation','None established for this finding']
+    ];
+    return {scope,level,why,factors};
+  }
   function situation(now,health,air,sea,review){
     const marked=x=>x&&(x.demo||x.fixture||x.test||x.synthetic||x.traceTest||x.mock);
     const fresh=(at,age)=>Number.isSafeInteger(at)&&at<=now&&now-at<=age;
@@ -37,6 +58,19 @@
     const label=sample?'Fintraffic / Digitraffic · '+utc(sample.at)+' · all types at collection.':'Civil AIS · coverage unknown.';
     const notes=[label,total?evidence(total):why,rule];
     const availability=[!hasAir?'Air data missing':'',!hasSea?'Civil AIS missing':''].filter(Boolean).join(' · ')||'Partial air and maritime coverage';
+    const trend={scope:'AIS comparison',feed:'ais',at:hasSea?sea.sampleAt:null,
+      coverage:comparable?total.prior.length+' earlier uncapped samples · partial reception':why,
+      usable:!!comparable,reason:why};
+    const regionalScore={...trend,scope:'Regional AIS',usable:usable.length>0,partial:usable.length<regions.length,
+      coverage:regions.length?usable.length+' of '+regions.length+' areas comparable':why,
+      reason:regions.length?'No comparable regions.':why};
+    const latestScores=[
+      {scope:'Civil AIS',feed:'ais',at:hasSea?sea.sampleAt:null,usable:hasSea,
+        coverage:hasSea?sea.count+' selected · partial reception':'Missing',reason:'No validated civil AIS sample.'},
+      {scope:'Nordic ADS-B',feed:'air',at:hasAir?air.at:null,usable:hasAir,
+        coverage:hasAir?air.count+' in selection · partial reception':'Missing',reason:'No validated air sample.'}
+    ];
+    const rating=confidence(now,trend);
     const cards={
       changes:[comparable?(total.flag?'AIS change for review':'Below review threshold'):'Not assessable',
         comparable?total.n+' selected vs median '+total.base+' · ±'+total.threshold:why,notes,total?.flag],
@@ -47,8 +81,7 @@
         usable.length?usable.length+' of '+regions.length+' areas comparable':context,
         [label,'Region counts show the partial selection at capture. A large share does not by itself warrant attention.',
           ...regions.map(r=>r.name+' · '+(r.n?r.n+' selected. ':'')+evidence(r)),rule],!!flags.length],
-      confidence:[!observations.length?'Unknown':comparable?'Limited':'Insufficient for trends',
-        !observations.length?'No current validated samples.':comparable?'One partial AIS series.':limited?'Selection bias limits trend analysis.':why,
+      confidence:[rating.level,'AIS comparison · '+rating.why,
         [availability+'.','Qualitative confidence in the AIS trend only. A partial single-source series cannot support high confidence. Air data and publications do not corroborate vessel activity.',...notes]],
       latest:[observations[0]?.text||'No current sample',observations.length?'Sample '+utc(observations[0].at)+(observations[1]?' · '+observations[1].text+' · '+utc(observations[1].at):''):'Observation coverage unknown.',
         ['Observed · source and freshness checks only. Counts refer to selections. Positions are not independently confirmed.',
@@ -59,13 +92,14 @@
       const [headline,detail,lines]=cards[id];
       const latest=id==='latest',regional=id==='areas';
       const supported=latest?observations.length>0:regional?usable.length>0:!!comparable;
-      panels[id]={topic,headline,detail,lines,at:now,
+      const scores=latest?latestScores:[regional?regionalScore:trend];
+      panels[id]={topic,headline,detail,lines,at:now,scores,
         kind:!supported?'Unknown':latest?'Observed':'Assessed',
         source:latest?observations.map(o=>o.source).join(' · ')||'Civil AIS and ADS-B unavailable':'Fintraffic / Digitraffic · CC BY 4.0 · civil AIS',
         quality:latest?'Freshness limits · AIS 20 min, ADS-B 10 min. Valid sources · '+observations.length:
           (sample?total.n+' selected · '+utc(sample.at):'No matching validated series.')+
           (regional?' '+usable.length+' of '+regions.length+' areas comparable.':sample?' '+total.prior.length+' comparable earlier samples.':''),
-        uncertainty:!supported?'Unknown · insufficient evidence.':latest?'Partial coverage · independent confirmation unavailable.':'Limited confidence · one partial series. Reception can change the count.',
+        uncertainty:!supported?'Unknown · insufficient evidence.':latest?'Partial coverage · independent confirmation unavailable.':confidence(now,scores[0]).level+' confidence · reception can change the count.',
         gaps:latest?availability:regional&&regions.length?regions.length-usable.length+' areas without a comparison. See regional evidence.':
           !supported?why:'Coverage outside the sampled selection is unknown.'};
     }
@@ -77,7 +111,7 @@
     const order=unique(raw?.order),off=unique(raw?.off);
     return {order:[...order,...ids.filter(k=>!order.includes(k))],off:off.length===ids.length?[]:off};
   }
-  if(typeof module==='object'&&module.exports){module.exports={layout,situation};return;}
+  if(typeof module==='object'&&module.exports){module.exports={layout,situation,confidence};return;}
   const get=id=>document.getElementById(id),center=get('commandCenter');
   if(!center||!document.body.classList.contains('nw-layout'))return;
   const store=root.NordicWatchStorage,key='nw.staging.command.v2';
@@ -119,6 +153,26 @@
     }
     get('ccKind').dataset.kind=kind;
     get('ccAsOf').dateTime=new Date(at).toISOString();
+    const ratings=get('ccRatings');
+    ratings.replaceChildren();
+    for(const input of model.scores){
+      const score=confidence(at,input);
+      const box=document.createElement('article');
+      box.dataset.level=score.level;
+      const title=document.createElement('strong'),badge=document.createElement('b');
+      badge.textContent=score.level;
+      title.append(score.scope,badge);
+      const why=document.createElement('p');
+      why.textContent=score.why;
+      box.append(title,why);
+      for(const [label,value] of score.factors){
+        const row=document.createElement('div'),name=document.createElement('span');
+        name.textContent=label;
+        row.append(name,value);
+        box.append(row);
+      }
+      ratings.append(box);
+    }
     const basis=get('ccBasis');
     basis.replaceChildren(...lines.map(text=>{
       const p=document.createElement('p');p.textContent=text;return p;

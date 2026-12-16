@@ -59,6 +59,15 @@
 #ccProof dl div{border:1px solid #2e506b;border-radius:10px;padding:10px;background:#0e2236}
 #ccProof dt,#ccProof h4{font:bold 12px system-ui;letter-spacing:.07em;color:#8cdff6;text-transform:uppercase;margin:0 0 5px}
 #ccProof dd{margin:0}
+#ccRatings{display:grid;gap:8px;margin:8px 0}
+#ccRatings article{border:1px solid #335571;padding:12px;border-radius:12px;background:#102840}
+#ccRatings strong,#ccRatings article div{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+#ccRatings b{border-radius:8px;padding:3px 10px;background:#213953;color:#cee4fa}
+#ccRatings [data-level="Limited"] b{background:#123f47;color:#93ece5}
+#ccRatings [data-level="Low"] b{background:#483623;color:#ffda90}
+#ccRatings article div{border-top:1px solid #29455e;font-size:13px;padding:5px 0}
+#ccRatings span{color:#9bc6df}
+#ccProof #ccMethod{margin:8px 0 16px;font-size:13px;color:#b9cddd}
 #ccBasis{border-left:1px solid #395775;margin:10px 5px 16px;padding-left:16px}
 #ccBasis p:before{content:"";display:inline-block;width:7px;height:7px;background:#83d6ec;border-radius:50%;margin:0 13px 1px -20px}
 #ccBasis a{display:block;color:#9be6fa;padding:7px 0}
@@ -98,6 +107,9 @@
  <div><h2 id="ccProofTitle">Evidence Panel</h2><button type="button" id="ccProofClose">Close</button></div>
  <div class="proof-meta"><span id="ccKind"></span><time id="ccAsOf"></time></div>
  <h3 id="ccTopic"></h3><p id="ccFinding"></p><p id="ccExplanation"></p>
+ <h4>Confidence scoring</h4>
+ <div id="ccRatings"></div>
+ <p id="ccMethod">Unknown when evidence is insufficient. Low after half the freshness window or with gaps in a regional or historical comparison. Partial single-source evidence is capped at Limited. These levels describe evidence strength only.</p>
  <dl>
   <div><dt>Source</dt><dd id="ccOrigin"></dd></div>
   <div><dt>Data quality</dt><dd id="ccQuality"></dd></div>
