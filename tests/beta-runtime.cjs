@@ -23,9 +23,22 @@ const request=(path,body,cookie='')=>mf.dispatchFetch(origin+path,{
    const login=await request('/beta/login','code='+owner);
    assert.equal(login.status,303);
    const cookie=login.headers.get('set-cookie').split(';')[0];
+   assert.equal((await request('/beta/apply','email=runtime%40example.invalid')).status,200);
+   const queue=await (await request('/beta/account',undefined,cookie)).text();
+   assert.ok(queue.includes('runtime@example.invalid'));
+   const ref=queue.match(/name="ref" value="([a-f0-9]+)"/)[1];
+   const draft=async body=>{
+     const response=await request('/beta/review',body,cookie);
+     return (await response.text()).match(/link#([a-f0-9]{96})/)[1];
+   };
+   const verify=await draft('op=send&ref='+ref);
+   assert.equal((await request('/beta/consume','token='+verify)).status,200);
+   const oneTime=await draft('op=approve&ref='+ref+'&choice=04%3A0');
+   const attempts=await Promise.all([1,2].map(()=>request('/beta/consume','token='+oneTime)));
+   assert.deepEqual(attempts.map(r=>r.status).sort(),[303,409]);
    const home=await request('/',undefined,cookie);
    assert.equal(home.status,200);
-   assert.ok((await home.text()).includes('v4.6 STAGING'));
+   assert.ok((await home.text()).includes('v4.7 STAGING'));
    assert.ok(home.headers.get('content-security-policy'));
    const invite=await request('/beta/invite','slot=10',cookie);
    assert.equal(invite.status,200);

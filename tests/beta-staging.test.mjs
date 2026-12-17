@@ -138,3 +138,76 @@ test('owner manages private invitations with immediate revocation, stale form an
   assert.equal((await get('/beta/session',replacement)).status,503);
   assert.equal((await get('/beta/session',owner)).status,204);
 });
+
+async function privateToken(response){
+  const html=await response.text();
+  const match=html.match(/\/beta\/link#([a-f0-9]{96})/);
+  assert.ok(match,'Private draft is missing');
+  return match[1];
+}
+test('self-service requires a verified address and a manual slot decision before access',async()=>{
+  const {env,get,post,login}=setup(),owner=await login(env.BETA_OWNER);
+  const review=params=>post('/beta/review',params,owner);
+  const account=async()=>await (await get('/beta/account',owner)).text();
+  const person={email:'closed@example.invalid',name:'<test>'};
+  assert.equal((await post('/beta/apply',person,'','https://other.invalid')).status,403);
+  assert.equal((await post('/beta/apply',{email:'bad'})).status,400);
+  const first=await (await post('/beta/apply',person)).text();
+  assert.ok(!first.includes(person.email)&&!first.includes('/beta/link#'));
+  assert.equal(await (await post('/beta/apply',person)).text(),first);
+  let html=await account();
+  assert.ok(html.includes('&lt;test&gt;')&&!html.includes('<test>'));
+  const ref=html.match(/name="ref" value="([a-f0-9]+)"/)[1];
+  const approve={op:'approve',ref,choice:'01:0'};
+  assert.equal((await review(approve)).status,409);
+  assert.equal((await post('/beta/review',approve)).status,401);
+  const verification=await privateToken(await review({op:'send',ref}));
+  const consume=token=>post('/beta/consume',{token});
+  assert.equal((await consume('x'+verification.slice(1))).status,409);
+  const verified=await consume(verification);
+  assert.equal(verified.status,200);
+  assert.ok(!verified.headers.has('set-cookie'));
+  assert.equal((await consume(verification)).status,409);
+  assert.equal((await review({...approve,choice:'01:8'})).status,409);
+  const token=await privateToken(await review(approve));
+  assert.equal((await review(approve)).status,409);
+  const signed=await consume(token);
+  assert.equal(signed.status,303);
+  const cookie=signed.headers.get('set-cookie').split(';')[0];
+  assert.equal((await consume(token)).status,409);
+  assert.equal((await get('/beta/session',cookie)).status,204);
+  assert.equal((await post('/beta/review',approve,cookie)).status,403);
+  assert.equal((await post('/beta/feedback',{message:'<script>test',category:'Bug'},cookie)).status,200);
+  assert.ok((await account()).includes('&lt;script&gt;test'));
+  await post('/beta/request',person);
+  const second=await privateToken(await review({op:'send',choice:'01:1'}));
+  assert.equal((await post('/beta/leave',{confirm:'leave'},cookie)).status,303);
+  assert.equal((await consume(second)).status,409);
+  assert.equal((await get('/beta/session',cookie)).status,401);
+  html=await account();
+  assert.ok(!html.includes(person.email)&&!html.includes('&lt;script&gt;test'));
+});
+test('delivery adapter, rejected and expired applications, and fallback on provider failure',async t=>{
+  const {env,get,post,login}=setup(),owner=await login(env.BETA_OWNER);
+  const messages=[];
+  env.BETA_RESEND_KEY='synthetic';
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    assert.equal(url,'https://api.resend.com/emails');
+    messages.push(JSON.parse(init.body));
+    return new Response(null,{status:messages.length===1?200:503});
+  });
+  const person={email:'sample@example.invalid'};
+  const ref=async()=> (await (await get('/beta/account',owner)).text()).match(/name="ref" value="([a-f0-9]+)"/)[1];
+  await post('/beta/apply',person);
+  await post('/beta/apply',person);
+  assert.equal(messages.length,1);
+  assert.deepEqual(messages[0].to,[person.email]);
+  const token=messages[0].text.split('#')[1].slice(0,96);
+  assert.equal((await post('/beta/consume',{token})).status,200);
+  assert.equal((await post('/beta/review',{op:'reject',ref:await ref()},owner)).status,303);
+  await post('/beta/apply',person);
+  const expired=await privateToken(await post('/beta/review',{op:'send',ref:await ref()},owner));
+  const later=Date.now()+25*3600000;
+  t.mock.method(Date,'now',()=>later);
+  assert.equal((await post('/beta/consume',{token:expired})).status,409);
+});

@@ -847,3 +847,36 @@ could restore revoked legacy codes.
 
 Verify locally using tests/beta-staging.test.mjs, tests/beta-login.browser.cjs,
 tests/staging-beta.browser.cjs and tests/beta-runtime.cjs with synthetic data.
+
+### v4.7 · Self-service web beta (staging only)
+
+Share the staging /beta/apply URL. Existing codes and the owner sign-in still work.
+Open Testers → Awaiting email verification. Prepare the verification draft, send
+it privately to the listed address and mark it as sent. The applicant opens the
+link and presses Continue. Only then can the owner select a confirmed unused
+slot in Pending approval. Approve revokes any previous access on that slot and
+prepares a separate invitation. Reject removes the application. Do not assign
+a contact manually as a shortcut for the verified queue.
+
+Verification and initial invitation links expire in 24 hours. /beta/request
+issues 15-minute links for enabled contacts. Check Link requests for manual
+delivery. Reopening a draft does not extend its lifetime. Link fragments are
+removed before confirmation and one successful POST consumes the ticket.
+Remove or disable a contact to invalidate its pending links and sessions.
+Beta account lets testers send feedback or leave. Leaving removes the tester's
+contact and feedback and disables the slot. The owner can approve another
+verified applicant into that empty slot. Local browser data and mail copies remain.
+
+The existing SQLite Durable Object retains up to 48 applications and 24 feedback
+items. Pending verified applications expire after seven days and feedback after
+30 days. Expired records are filtered on read and pruned by an hourly alarm.
+Keep the same TESTERS binding and migration history. Never expose the directory
+as a public service. Avoid older releases that ignore revocation or pending links.
+
+Manual delivery is the default. Optional automatic delivery uses a restricted
+Resend sending key stored as the encrypted BETA_RESEND_KEY on the staging Worker
+only. Verify the sender domain for beta@nordicwatch.eu and authorize processing
+of recipient addresses and private links by the provider before enabling.
+No key is required for manual delivery. Provider failures leave drafts available.
+Provider acceptance is not a delivery receipt. Test with synthetic accounts in
+tests/beta-staging.test.mjs, tests/beta-login.browser.cjs and tests/beta-runtime.cjs.
