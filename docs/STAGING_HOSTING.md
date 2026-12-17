@@ -811,3 +811,39 @@ payment, planned 2028 training and access to Swedish aircraft, expected 2031
 Dutch delivery and a proposed three-plus-one fleet. These are scenario inputs,
 not independently verified records. No extra collection, persistent programme
 database or new source authorisation is included.
+
+### v4.6 · Beta User Management
+
+Use Command Center → Beta account → Tester management as owner. This replaces
+the routine per-slot Cloudflare setup in v4.2. The owner secret stays unchanged.
+The TESTERS binding on nordicwatch-staging-51 uses one SQLite-backed Durable
+Object with ten fixed slots. Keep the existing namespace and migration history
+across deploys. Never roll back to a gate that ignores the directory, as that
+could restore revoked legacy codes.
+
+1. Check your previous allocation records. Unassigned means no contact is on
+   file. An older code can still work. Existing BETA_SLOT overrides remain
+   authoritative, including off. Use Show individual code for an enabled legacy
+   slot without changing its code.
+2. Select Add tester, enter email and optionally a name. Save and prepare the
+   invitation. A new address revokes prior access immediately, even before
+   sending. Editing only the name preserves the code. Review the recipient,
+   select Open email draft and send privately in your mail app. Alternatively
+   copy the text into a private email. The mailto handler and mail service
+   receive the personal code. Use a trusted device and client. Never post
+   invitations in chat or issue trackers. No mail delivery tracking or address
+   verification is performed. Anyone holding a code can use it.
+3. Reopen Email invitation to resend. Last login records successful sign-in
+   from v4.6 onwards in UTC. It cannot confirm delivery or personal identity.
+   Disable, reactivate or reset to invalidate an old code and its sessions.
+   Reactivation issues a new code. Server access ends at the next request.
+   Already downloaded data remains on the device.
+4. Remove testers when participation ends. Removal clears the current email,
+   name and login timestamp, retaining a disabled slot with a random generation
+   and revision. Cloudflare recovery history and email copies may persist.
+   No plaintext codes are stored in the directory. Every authenticated tester
+   request checks storage and incurs staging usage. Storage failure blocks
+   tester access. No provider, production or shared application data is needed.
+
+Verify locally using tests/beta-staging.test.mjs, tests/beta-login.browser.cjs,
+tests/staging-beta.browser.cjs and tests/beta-runtime.cjs with synthetic data.

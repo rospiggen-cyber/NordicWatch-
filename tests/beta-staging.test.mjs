@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import beta from '../cloudflare/beta-staging.mjs';
+import fake from './helpers/beta-directory.cjs';
+import beta,{TesterDirectory} from '../cloudflare/beta-staging.mjs';
 
 const origin='https://nordicwatch-staging-51.rospiggen.workers.dev';
 const secret=()=>randomBytes(32).toString('hex');
 function setup(){
-  const env={BETA_OWNER:secret(),LOGIN_LIMIT:{limit:async()=>({success:true})},
+  const env={TESTERS:fake(TesterDirectory),BETA_OWNER:secret(),LOGIN_LIMIT:{limit:async()=>({success:true})},
     ASSETS:{fetch:async r=>new Response(new URL(r.url).pathname)}};
   const get=(path,cookie='')=>beta.fetch(new Request(origin+path,{headers:{cookie}}),env);
   const post=(path,params,cookie='',source=origin)=>{
@@ -92,4 +93,44 @@ test('staging deploy routes all static files through the beta Worker',()=>{
  assert.equal(cfg.preview_urls,false);
  assert.equal(cfg.name,'nordicwatch-staging-51');
  assert.equal(cfg.main,'beta-staging.mjs');
+});
+
+test('owner manages private invitations with immediate revocation, stale form and duplicate protection',async()=>{
+  const {env,get,post,login}=setup(),owner=await login(env.BETA_OWNER);
+  const manage=(action,revision,fields={},cookie=owner)=>post('/beta/manage',{action,slot:'01',revision,...fields},cookie);
+  const code=async r=>(await r.text()).match(/<code>([^<]+)<\/code>/)[1];
+  const old=await login(await code(await post('/beta/invite',{slot:'01'},owner)));
+  const email='demo+test@example.invalid';
+  assert.equal((await manage('assign',0,{email},old)).status,403);
+  assert.equal((await manage('assign',0,{email:email+'\r\ncc:a@example.invalid'})).status,400);
+  const draft=await manage('assign',0,{email,name:'<img>'});
+  assert.equal(draft.status,200);
+  const html=await draft.clone().text();
+  assert.ok(html.includes('mailto:'+email)&&!html.includes('<img>')&&!html.includes(env.BETA_OWNER));
+  assert.equal((await get('/beta/session',old)).status,401);
+  assert.equal((await manage('disable',0)).status,409);
+  assert.equal((await manage('assign',0,{email,slot:'02'})).status,422);
+  const first=await code(draft);
+  assert.ok(first===await code(await manage('draft',1)));
+  const session=await login(first);
+  assert.ok(!(await (await get('/beta/account',session)).text()).includes(email));
+  const ownerPage=await (await get('/beta/account',owner)).text();
+  assert.ok(ownerPage.includes(email)&&ownerPage.includes(' UTC')&&!ownerPage.includes(first));
+  assert.equal((await manage('disable',1)).status,303);
+  assert.equal((await get('/index.html',session)).status,401);
+  assert.equal((await manage('draft',2)).status,409);
+  const second=await code(await manage('enable',2));
+  assert.equal((await post('/beta/login',{code:first})).status,401);
+  const active=await login(second);
+  const third=await code(await manage('rotate',3));
+  assert.equal((await get('/beta/session',active)).status,401);
+  const replacement=await login(third);
+  assert.equal((await manage('remove',4)).status,303);
+  assert.ok(!(await (await get('/beta/account',owner)).text()).includes(email));
+  assert.equal((await get('/beta/session',replacement)).status,401);
+  assert.equal((await manage('assign',5,{email})).status,200);
+  assert.equal((await post('/beta/login',{code:third})).status,401);
+  delete env.TESTERS;
+  assert.equal((await get('/beta/session',replacement)).status,503);
+  assert.equal((await get('/beta/session',owner)).status,204);
 });
