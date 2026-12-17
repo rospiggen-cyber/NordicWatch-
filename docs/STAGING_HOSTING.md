@@ -794,3 +794,20 @@ Pausing a source in Licenses affects local evidence display only.
 Test with tests/evidence-staging.test.mjs, tests/evidence-runtime.cjs,
 tests/staging-review.test.js and tests/staging-beta.browser.cjs. The runtime
 fixture uses local SQLite with intercepted outbound traffic.
+
+### GlobalEye · independent procurement milestones
+
+In Evidence Review select GlobalEye and start a 24 h review. The ninth topic
+is an analyst worksheet in the current tab. The same dated reference can
+support separate entries for different steps. Use Planned with an optional
+target year for future steps. The publication date is independent of that year.
+A title match cannot complete a step. Only a manual official confirmation
+for the exact step yields reported completion, subject to source review.
+A contrary official entry on that same step produces a conflict. There is no
+cross-step inference, calendar-driven promotion or aggregate readiness flag.
+
+The validation lab illustrates a potential earlier signature, planned 2026
+payment, planned 2028 training and access to Swedish aircraft, expected 2031
+Dutch delivery and a proposed three-plus-one fleet. These are scenario inputs,
+not independently verified records. No extra collection, persistent programme
+database or new source authorisation is included.

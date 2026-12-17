@@ -24,7 +24,7 @@
 <p>Automated publication search · manual review in this tab. The list survives reloads while tab storage is available. Close the tab to discard it. Shared hourly metadata only. No automated conclusions or alerts.</p>
 <small id="rvStorage" role="status"></small>
 <label>Review question<select id="rvTopic"></select></label>
-<div class="rvRow"><button class="primary" id="rvStart">Start 24 h review</button><button id="rvAll">Start all eight</button></div>
+<div class="rvRow"><button class="primary" id="rvStart">Start 24 h review</button><button id="rvAll">Start all nine</button></div>
 <article style="border-color:#72dafa">
 <h3>Automated Evidence Collection</h3>
 <b id="rvTotal" role="status"></b>
@@ -44,7 +44,14 @@
 <details id="rvCase"><summary>Review sources &amp; conflicting reports</summary>
 <p id="rvGuide"></p>
 <div id="rvMatches"></div>
+<div id="rvStages" hidden></div>
 <form id="rvSource">
+<fieldset id="rvMilestone" hidden disabled style="border:1px solid #416481;border-radius:10px">
+<legend>GlobalEye · one milestone per entry</legend>
+<label>Milestone<select name="step" required><option value="">Select a milestone</option></select></label>
+<label>Target year for plans only (optional)<input name="year" type="number" min="2000" max="2099"></label>
+<p>Use Planned for a forecast, approval to proceed or proposed payment. Reserve Official confirmation for a dated statement that this specific step occurred. Reuse a source for separate milestones.</p>
+</fieldset>
 <div class="rvGrid">
 <label>Original publisher or source group<input required maxlength="70" name="origin" placeholder="Use the same name for reposts"></label>
 <label>Publication date (UTC)<input type="date" name="date" required></label>

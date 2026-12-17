@@ -53,7 +53,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    assert.equal(reads,1);
    await page.click('#reviewOpen');
    await page.click('#rvAll');
-   assert.match(await page.textContent('#rvCount'),/8 active/);
+   assert.match(await page.textContent('#rvCount'),/9 active/);
    await page.waitForFunction(()=>document.querySelector('#rvFeeds').textContent.includes('HTTP 429'));
    await page.selectOption('#rvTopic','6');
    await page.click('#rvMatches button');
@@ -77,6 +77,21 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.click('#rvCalc button');
    assert.match(await page.textContent('#rvResult'),/Trend withheld/);
    assert(await page.evaluate(()=>document.querySelector('#review44').scrollWidth<=document.querySelector('#review44').clientWidth));
+   await page.selectOption('#rvTopic','8');
+   for(const [step,kind] of [['delivery','Planned'],['payment','Official confirmation']]){
+     await page.selectOption('#rvSource [name=step]',step);
+     await page.selectOption('#rvSource [name=kind]',kind);
+     if(kind==='Planned')await page.fill('#rvSource [name=year]','2031');
+     await page.fill('#rvSource [name=origin]','Example');
+     await page.fill('#rvSource [name=date]','2025-01-01');
+     await page.fill('#rvSource [name=link]','https://example.org/note');
+     await page.fill('#rvSource [name=note]','Test only');
+     await page.click('#rvSource button');
+   }
+   assert.match(await page.textContent('#rvStages'),/Planned · 2031/);
+   assert.match(await page.textContent('#rvStages'),/Reported completion/);
+   assert.match(await page.textContent('#rvEvidence'),/initial operational capability · Unknown/);
+   assert.equal(await page.locator('#rvEvidence article').count(),2);
    await page.click('#rvClose');
    await page.click('#betaGuide summary');
    await page.fill('#betaText','Local feedback fixture');

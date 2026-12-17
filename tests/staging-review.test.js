@@ -61,3 +61,26 @@ test('publication index validates origin, dates, duplicates, age, tab policy and
   assert.equal(get(feed,now,()=>false).length,0);
   assert.match(review([{origin:'Example',kind:'Publication only'}]),/^Unknown/);
 });
+test('GlobalEye procurement timing, shared access, delivery and operational readiness are independent',()=>{
+  const {milestoneState:state,titleMatch,validStep}=require('../staging-review.js');
+  assert.ok(titleMatch(8,'Dutch GlobalEye procurement'));
+  const rows=[['signature',''],['payment','2026'],['delivery','2031'],['access','2028']].map(([step,year])=>({step,year,kind:'Planned'}));
+  assert.ok(rows.every(validStep));
+  assert.equal(state(rows,'signature'),'Planned · completion unknown');
+  assert.match(state(rows,'payment'),/Planned · 2026/);
+  for(const step of ['payment','signature','access','training','delivery']){
+    rows.push({step,kind:'Official confirmation',year:''});
+    assert.equal(state(rows,'ioc'),'Unknown');
+    assert.equal(state(rows,'pool'),'Unknown');
+    if(step!=='delivery')assert.match(state(rows,'delivery'),/Planned · 2031/);
+  }
+  rows.push({step:'ioc',kind:'Publication only',year:''});
+  assert.equal(state(rows,'ioc'),'Unknown');
+  rows.push({step:'ioc',kind:'Official confirmation',year:''});
+  assert.match(state(rows,'ioc'),/Reported completion/);
+  rows.push({step:'ioc',kind:'Official denial',year:''});
+  assert.equal(state(rows,'ioc'),'Conflicting reports');
+  assert.match(state(rows,'delivery'),/Reported completion/);
+  assert.equal(state(rows,'pool'),'Unknown');
+  assert.ok(!validStep({step:'payment',kind:'Official confirmation',year:'2031'}));
+});

@@ -11,7 +11,8 @@
     ['Baltic exercise areas · maritime reports',/(?=.*(?:baltic|östersjö))(?=.*(?:exercises?\b|övning|maritime|sjöfart|naval|marine traffic))/i,'Compare published notices with dated coverage. A notice cannot establish observed participation.'],
     ['Zapadnaya Litsa · K-572 Perm basing claims',/litsa|\bk-?572\b|submarine|ubåt/i,'Compare image capture date, video provenance, prior expectations and a dated capability record. Presence alone cannot establish permanent basing. Review support vessel, ASW and exercise reports separately.'],
     ['GNSS · daily coverage',/\b(?:gnss|gps)\b|(?:gnss|gps)(?:stör|signal|jamm|spoof)|satellitnavig|satellite navigation/i,'Use Daily comparison below. A high percentage on a partial day cannot establish escalation.'],
-    ['Official reports · drones, infrastructure and cables',/drone|drönar|uav|infrastruktur|infrastructure|cable|kabel/i,'Compare incident and publication dates. Separate an authority update from a new incident.']
+    ['Official reports · drones, infrastructure and cables',/drone|drönar|uav|infrastruktur|infrastructure|cable|kabel/i,'Compare incident and publication dates. Separate an authority update from a new incident.'],
+    ['GlobalEye · Netherlands and Sweden',/\bglobal[ -]?eye\b/i,'Review each milestone separately. Earlier contracting does not change delivery. Access to Swedish aircraft does not establish Dutch readiness.']
   ];
   const kinds=['Observation','Image or video','Historical expectation','Capability record','Possible correlation','Official confirmation','Official denial','Publication only'];
   const providers={
@@ -52,6 +53,37 @@
   function titleMatch(id,title){
     return typeof title==='string'?topics[id]?.[1].test(title)===true:false;
   }
+  const globalEye=8;
+  const milestones=new Map([
+    ['decision','NL acquisition plan'],
+    ['signature','NL contract signature'],
+    ['payment','NL milestone payment'],
+    ['training','Dutch training on Swedish aircraft'],
+    ['access','Dutch access to Swedish aircraft'],
+    ['delivery','Delivery of the Dutch aircraft'],
+    ['ioc','Initial operational capability of the Dutch aircraft'],
+    ['pool','Joint fleet in service']
+  ]);
+  const milestonesKinds=['Publication only','Planned','Official confirmation','Official denial'];
+  // One source may address several questions. Never cascade an outcome to other steps.
+  function milestoneState(rows,id){
+    const claims=rows.filter(r=>r.step===id);
+    const yes=claims.some(r=>r.kind==='Official confirmation');
+    const no=claims.some(r=>r.kind==='Official denial');
+    const years=[...new Set(claims.filter(r=>r.kind==='Planned'&&r.year).map(r=>r.year))];
+    if(yes&&no)return 'Conflicting reports';
+    if(no)return 'Reported denial';
+    if(yes)return 'Reported completion · check original';
+    if(claims.some(r=>r.kind==='Planned'))return 'Planned'+(years.length?' · '+years.join(' / '):'')+' · completion unknown';
+    return 'Unknown';
+  }
+  function status(item){
+    return item.id===globalEye?'Dutch aircraft · initial operational capability · '+milestoneState(item.rows,'ioc'):review(item.rows);
+  }
+  function validStep(r){
+    return milestones.has(r.step)&&milestonesKinds.includes(r.kind)&&
+      (r.year===''||r.kind==='Planned'&&/^20\d{2}$/.test(r.year));
+  }
   function review(rows){
     const types=new Set(rows.map(r=>r.kind));
     const yes=types.has(kinds[5]),no=types.has(kinds[6]);
@@ -78,7 +110,7 @@
     return pair+' · '+(delta>0?'+':'')+delta.toFixed(2)+' percentage points · descriptive only';
   }
   function valid(r,now){
-    if(!r||!kinds.includes(r.kind)||!['origin','note','date','link'].every(k=>typeof r[k]==='string'&&r[k].trim()&&r[k].length<=400))return false;
+    if(!r||!(kinds.includes(r.kind)||r.kind==='Planned')||!['origin','note','date','link'].every(k=>typeof r[k]==='string'&&r[k].trim()&&r[k].length<=400))return false;
     try{
       const u=new URL(r.link);
       if(u.href.length>400||!/^\d{4}-\d{2}-\d{2}$/.test(r.date))return false;
@@ -87,7 +119,7 @@
     }catch{return false;}
   }
   function active(item,now){return item.start<=now&&now<item.start+day;}
-  if(typeof module==='object'){module.exports={review,compare,valid,active,publications,titleMatch};return;}
+  if(typeof module==='object'){module.exports={review,compare,valid,active,publications,titleMatch,milestoneState,validStep};return;}
   const $=id=>document.getElementById(id);
   const dialog=$('review44'),topic=$('rvTopic'),key='nw-review-44';
   const add=(parent,tag,text)=>{
@@ -100,7 +132,7 @@
     const saved=JSON.parse(sessionStorage.getItem(key)||'[]');
     for(const item of saved){
       if(Number.isInteger(item?.id)&&topics[item.id]&&Number.isSafeInteger(item.start)&&item.start>0&&item.start<=Date.now()&&
-         Array.isArray(item.rows)&&item.rows.length<=30&&item.rows.every(r=>valid(r,Date.now())))items.set(item.id,item);
+         Array.isArray(item.rows)&&item.rows.length<=30&&item.rows.every(r=>valid(r,Date.now())&&(item.id===globalEye?validStep(r):kinds.includes(r.kind))))items.set(item.id,item);
     }
   }catch{unavailable();}
   function save(){
@@ -108,6 +140,34 @@
     render();
   }
   topics.forEach(([name],i)=>topic.add(new Option(name,i)));
+  const fields=$('rvSource').elements;
+  for(const [id,label] of milestones)fields.step.add(new Option(label,id));
+  function syncYear(){
+    fields.year.disabled=fields.kind.value!=='Planned';
+    if(fields.year.disabled)fields.year.value='';
+  }
+  fields.kind.onchange=syncYear;
+  function showSteps(id,rows){
+    const on=id===globalEye,box=$('rvStages');
+    box.hidden=$('rvMilestone').hidden=$('rvMilestone').disabled=!on;
+    if(fields.kind.dataset.topic!==String(id)){
+      fields.kind.dataset.topic=String(id);
+      const options=on?milestonesKinds:['Publication only',...kinds.slice(0,-1)];
+      fields.kind.replaceChildren(...options.map(k=>new Option(k,k)));
+    }
+    syncYear();
+    if(!on)return;
+    box.replaceChildren();
+    for(const [step,label] of milestones){
+      const card=add(box,'article','');
+      add(card,'b',label);
+      add(card,'p',milestoneState(rows,step));
+      for(const r of rows.filter(r=>r.step===step)){
+        const link=add(add(card,'small',''),'a',r.date+' · '+r.origin+' · '+r.kind);
+        link.href=r.link;link.target='_blank';link.rel='noopener noreferrer';
+      }
+    }
+  }
   function select(id){
     topic.value=id;page=0;
     $('rvSource').reset();
@@ -195,7 +255,7 @@
       card.dataset.topic=item.id;add(card,'b',topics[item.id][0]);
       add(card,'small','').className='rvHits';
       add(card,'small',(open?'Ends ':'Closed ')+stamp(item.start+day));
-      add(card,'strong',review(item.rows));
+      add(card,'strong',status(item));
       if(!open)add(card,'p',item.rows.length?'Final review · recorded sources only. Unverified claims remain unresolved.':'No evidence recorded. Activity unknown.');
       const row=add(card,'div','');row.className='rvRow';
       button(row,open?'Review':'Summary',()=>select(item.id));
@@ -206,7 +266,8 @@
     }
     $('rvStart').textContent=focus?'View review':'Start 24 h review';
     $('rvGuide').textContent=topics[id][0]+' — '+topics[id][2];
-    if(focus){
+    showSteps(id,focus?.rows||[]);
+    if(focus&&id!==globalEye){
       const cover=focus.rows.map(r=>r.kind);
       const required=id===5?['Image or video','Historical expectation','Capability record']:['Observation'];
       const missing=required.filter(type=>!cover.includes(type));
@@ -216,9 +277,10 @@
     $('rvSource').hidden=!focus||!active(focus,now);
     if(!focus)add(records,'p','Start a review to record public references.');
     if(focus){
-      add(records,'strong',review(focus.rows));
+      add(records,'strong',status(focus));
       for(const r of focus.rows){
         const card=add(records,'article','');
+        if(id===globalEye)add(card,'small',milestones.get(r.step)+(r.year?' · target '+r.year:''));
         add(card,'b',r.kind+' · '+r.origin);
         add(card,'small','Published '+r.date+' · manual entry'+(Number.isSafeInteger(r.logged)&&r.logged<=now?' · '+stamp(r.logged):''));
         add(card,'p',r.note);
@@ -233,9 +295,13 @@
     e.preventDefault();
     const item=items.get(+topic.value),r=Object.fromEntries(new FormData(e.target));
     if(!item||!active(item,Date.now()))return render();
+    if(item.id===globalEye){
+      r.year=r.year||'';
+      if(!validStep(r))return $('rvError').textContent='Select a milestone and check the target year.';
+    }
     if(!valid(r,Date.now()))return $('rvError').textContent='Check date, source and HTTPS link. Remove credentials, query and fragment.';
     r.link=new URL(r.link).href;
-    if(item.rows.length>=30||item.rows.some(x=>x.link===r.link))return $('rvError').textContent='Duplicate link or 30 entries reached.';
+    if(item.rows.length>=30||item.rows.some(x=>x.link===r.link&&x.step===r.step))return $('rvError').textContent='Duplicate reference for this step or 30 entries reached.';
     r.logged=Date.now();
     item.rows.push(r);e.target.reset();$('rvError').textContent='';save();
   };
@@ -261,6 +327,9 @@
   add($('rvLab'),'article','TEST · RC-135W / Kaliningrad · shared area, incomplete path. Support and encirclement unknown. '+review([example('Possible correlation')]));
   add($('rvLab'),'article','TEST · K-572 Perm · single video and previous plan. Permanent basing unknown. '+review([example('Image or video'),example('Historical expectation')]));
   add($('rvLab'),'article','TEST · GNSS · '+compare({date:'2026-12-16',hours:24,total:10000,hit:510},{date:'2026-12-17',hours:6,total:40,hit:12},Date.parse('2026-12-17T06:00Z')));
+  const scenario=[['decision',''],['signature',''],['payment','2026'],['training','2028'],['access','2028'],['delivery','2031'],['pool','']].map(([step,year])=>({step,year,kind:'Planned'}));
+  const lab=add($('rvLab'),'article','TEST · GlobalEye · illustrative scenario only. Planned fleet of three Swedish aircraft and one Dutch aircraft. Contract timing and payment may move forward.');
+  for(const [step,label] of milestones)add(lab,'p',label+' · '+milestoneState(scenario,step));
   $('reviewOpen').onclick=()=>{render();dialog.showModal();checkCache();};
   $('rvClose').onclick=()=>dialog.close();
   dialog.addEventListener('keydown',e=>e.stopPropagation());
