@@ -39,3 +39,25 @@ test('built staging ISR score and eligibility do not change with nearby roles',t
   assert.equal(base.eligible,close.eligible);
   assert.match(close.inference,/Support unknown/);
 });
+test('GNSS requires satellite context and Baltic exercise titles require regional context',()=>{
+  const {titleMatch}=require('../staging-review.js');
+  for(const s of ['information manipulation and interference','restriktiv ätstörning','driftstörningar i tågtrafiken'])assert.equal(titleMatch(6,s),false);
+  for(const s of ['GNSS monitoring','GPS-störningar','Satellitnavigering','GPS signal loss'])assert.equal(titleMatch(6,s),true);
+  assert.equal(titleMatch(4,'Baltic economic review'),false);
+  assert.equal(titleMatch(4,'Naval exercise in the Baltic'),true);
+});
+test('publication index validates origin, dates, duplicates, age, tab policy and manual separation',()=>{
+  const {publications}=require('../staging-review.js');
+  const doc={id:'HE1138',date:'2026-12-16',title:'GNSS'};
+  const rows=[doc,doc,{...doc,id:'HE1140',test:true},{...doc,id:'../unsafe'},{...doc,id:'HE1141',date:'2026-12-18'}];
+  const feed={stage:'evidence-staging',sources:{se:{status:'OK',success:now,rows,count:rows.length,stale:false}}};
+  const get=(data=feed,at=now,allow=()=>true)=>publications(data,at,allow).articles;
+  assert.equal(get().length,1);
+  assert.equal(get()[0].url,'https://data.riksdagen.se/dokument/HE1138.html');
+  assert.equal(get(feed,now+7200001)[0].stale,true);
+  assert.equal(get(feed,now+86400001).length,0);
+  assert.equal(get({...feed,synthetic:true}).length,0);
+  assert.equal(get({...feed,stage:'other'}).length,0);
+  assert.equal(get(feed,now,()=>false).length,0);
+  assert.match(review([{origin:'Example',kind:'Publication only'}]),/^Unknown/);
+});

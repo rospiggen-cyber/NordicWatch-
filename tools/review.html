@@ -21,10 +21,24 @@
 <div class="rvTop"><div><small>STAGING · ANALYST WORKSPACE</small><h2 id="rvTitle">Evidence Review</h2></div><button id="rvClose">Close</button></div>
 <section>
 <h3>Intelligence Watchlist · 24 h</h3>
-<p>Manual review in this tab. The list survives reloads while tab storage is available. Close the tab to discard it. No background collection, alerts or threat scores.</p>
+<p>Automated publication search · manual review in this tab. The list survives reloads while tab storage is available. Close the tab to discard it. Shared hourly metadata only. No automated conclusions or alerts.</p>
 <small id="rvStorage" role="status"></small>
 <label>Review question<select id="rvTopic"></select></label>
 <div class="rvRow"><button class="primary" id="rvStart">Start 24 h review</button><button id="rvAll">Start all eight</button></div>
+<article style="border-color:#72dafa">
+<h3>Automated Evidence Collection</h3>
+<b id="rvTotal" role="status"></b>
+<p id="rvFeeds" style="white-space:pre-line"></p>
+<p>Source: The Swedish Parliament · <a target="_blank" rel="noopener noreferrer" href="https://www.riksdagen.se/sv/dokument-och-lagar/riksdagens-oppna-data/anvandarstod/anvandningsvillkor/">Reuse terms</a><br>
+© European Union · European Commission · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · selected titles and dates, normalized spacing and UTC dates.</p>
+<details id="rvBrowse" style="padding:8px 0"><summary>Browse publications</summary>
+<p>Partial selection. Publication dates are not incident dates. Match by title only. Choose a question and start a review to annotate a match.</p>
+<label>Search titles<input id="rvSearch" type="search" maxlength="80"></label>
+<label><input id="rvOnly" type="checkbox" style="display:inline;width:auto;min-height:0"> Selected question only</label>
+<div id="rvResults"></div>
+<div class="rvRow"><button id="rvBack">Previous</button><small id="rvPage"></small><button id="rvNext">Next</button></div>
+</details>
+</article>
 <p id="rvCount" role="status"></p><div id="rvList"></div>
 </section>
 <details id="rvCase"><summary>Review sources &amp; conflicting reports</summary>
@@ -36,7 +50,7 @@
 <label>Publication date (UTC)<input type="date" name="date" required></label>
 <label>Public HTTPS reference<input type="url" required name="link" maxlength="400" placeholder="No tokens or private links"></label>
 <label>Evidence type<select name="kind">
-<option>Observation</option><option>Image or video</option><option>Historical expectation</option><option>Capability record</option><option>Possible correlation</option><option>Official confirmation</option><option>Official denial</option>
+<option>Publication only</option><option>Observation</option><option>Image or video</option><option>Historical expectation</option><option>Capability record</option><option>Possible correlation</option><option>Official confirmation</option><option>Official denial</option>
 </select></label></div>
 <label>What is directly documented? Include time, provenance and gaps.<input required name="note" maxlength="240"></label>
 <p>Use public information only. Entries are analyst annotations. Official status and independence require human verification. No links are fetched automatically.</p>

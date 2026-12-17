@@ -6,8 +6,8 @@ test('staging permissions are source and purpose specific',()=>{
  assert.equal(new Set(entries.map(e=>e.id)).size,entries.length);
  for(const e of entries){
    assert.ok(e.credit&&e.use&&e.retention&&e.cost&&e.budget&&e.license);
-   for(const action of ['cache','asset','tiles','none','reference','commercial']){
-     assert.equal(permits(e.id,action),['adsb/cache','ais/cache','density/asset','osm/tiles'].includes(e.id+'/'+action));
+   for(const action of ['cache','asset','tiles','none','evidence','reference','commercial']){
+     assert.equal(permits(e.id,action),['adsb/cache','ais/cache','density/asset','osm/tiles','seDocs/evidence','euDocs/evidence'].includes(e.id+'/'+action));
    }
  }
  assert.equal(permits('unknown','cache'),false);

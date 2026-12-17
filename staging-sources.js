@@ -35,16 +35,16 @@
       retention:'No collection. Short operational caching only if authorised. No raw archive or redistribution. Agree statistics and tracks separately.',
       credit:'Provider credit, link and Schäfer et al. (IPSN 2014) required if enabled.',
       cost:'No subscription confirmed. Obtain a current commercial quote.',budget:'No requests from staging.'},
-    {id:'seDocs',name:'Sveriges riksdag',group:'Publications',policy:'Open',access:'reference',
+    {id:'seDocs',name:'Sveriges riksdag',group:'Publications',policy:'Open',access:'evidence',reviewed:'2026-12-17',
       license:'Parliament open data · attribution required',url:'https://www.riksdagen.se/sv/dokument-och-lagar/riksdagens-oppna-data/anvandarstod/anvandningsvillkor/',
       use:'Selected written question titles and dates only. Questions do not establish events.',
-      retention:'Dated publication index bundled in staging.',credit:'Source: The Swedish Parliament · Sveriges riksdag',
-      cost:'Open data',budget:'No runtime provider calls.'},
-    {id:'euDocs',name:'European Commission',group:'Publications',policy:'Open',access:'reference',
+      retention:'Dated static index plus latest automatic selection. Stale after 2 h. Automatic results hidden after 24 h.',credit:'Source: The Swedish Parliament · Sveriges riksdag',
+      cost:'Open data',budget:'One shared collection per hour at most.'},
+    {id:'euDocs',name:'European Commission',group:'Publications',policy:'Open',access:'evidence',reviewed:'2026-12-17',
       license:'CC BY 4.0 for EU-owned content unless stated otherwise',url:'https://commission.europa.eu/legal-notice_en',
       use:'Selected Press Corner titles and dates. Exclude third-party works, images and logos.',
-      retention:'Dated publication index bundled in staging.',credit:'© European Union · European Commission · CC BY 4.0 · selected metadata',
-      cost:'Open data',budget:'No runtime provider calls.'},
+      retention:'Dated static index plus latest automatic selection. Stale after 2 h. Automatic results hidden after 24 h.',credit:'© European Union · European Commission · CC BY 4.0 · selected metadata',
+      cost:'Open data',budget:'One shared collection per hour at most.'},
     {id:'news',name:'GDELT & event feed',group:'News',policy:'Paused',access:'none',
       license:'Rights unconfirmed',url:'https://www.gdeltproject.org/',
       use:'Remote news and production feed connections blocked by staging policy. Underlying publisher rights must be reviewed.',
@@ -67,7 +67,7 @@
   const index=new Map(entries.map(e=>[e.id,e]));
   // The client may narrow access only. Server permissions remain independent.
   function allowed(e,access,now){
-    if(!e||!['Open','Review'].includes(e.policy)||!['tiles','cache','asset'].includes(access)||e.access!==access)return false;
+    if(!e||!['Open','Review'].includes(e.policy)||!['tiles','cache','asset','evidence'].includes(access)||e.access!==access)return false;
     if(e.policy==='Review'&&e.id!=='adsb')return false;
     if(e.expires===null)return true;
     const end=Date.parse(e.expires);

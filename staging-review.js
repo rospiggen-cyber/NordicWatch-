@@ -8,12 +8,50 @@
     ['Kaliningrad · ISR and support claims',/kaliningrad|rc-?135|korpen|awacs|tanker/i,'Check route coverage separately from tasking. A partial flight path cannot establish encirclement. Co-presence cannot distinguish support from repositioning.'],
     ['Šiauliai · E-550A reports',/[šs]iauliai|e-?550/i,'Distinguish a reported arrival from an independently documented assignment.'],
     ['Kaliningrad · transport reports',/il-?76|an-?124|kaliningrad/i,'Check date, time zone and provenance. A missing return observation cannot establish an overnight departure.'],
-    ['Baltic exercise areas · maritime reports',/exercise|övning|baltic|östersjö/i,'Compare published notices with dated coverage. A notice cannot establish observed participation.'],
-    ['Zapadnaya Litsa · K-572 Perm basing claims',/litsa|k-?572|submarine|ubåt|\bperm\b/i,'Compare image capture date, video provenance, prior expectations and a dated capability record. Presence alone cannot establish permanent basing. Review support vessel, ASW and exercise reports separately.'],
-    ['GNSS · daily coverage',/gnss|gps|interference|störning/i,'Use Daily comparison below. A high percentage on a partial day cannot establish escalation.'],
+    ['Baltic exercise areas · maritime reports',/(?=.*(?:baltic|östersjö))(?=.*(?:exercises?\b|övning|maritime|sjöfart|naval|marine traffic))/i,'Compare published notices with dated coverage. A notice cannot establish observed participation.'],
+    ['Zapadnaya Litsa · K-572 Perm basing claims',/litsa|\bk-?572\b|submarine|ubåt/i,'Compare image capture date, video provenance, prior expectations and a dated capability record. Presence alone cannot establish permanent basing. Review support vessel, ASW and exercise reports separately.'],
+    ['GNSS · daily coverage',/\b(?:gnss|gps)\b|(?:gnss|gps)(?:stör|signal|jamm|spoof)|satellitnavig|satellite navigation/i,'Use Daily comparison below. A high percentage on a partial day cannot establish escalation.'],
     ['Official reports · drones, infrastructure and cables',/drone|drönar|uav|infrastruktur|infrastructure|cable|kabel/i,'Compare incident and publication dates. Separate an authority update from a new incident.']
   ];
-  const kinds=['Observation','Image or video','Historical expectation','Capability record','Possible correlation','Official confirmation','Official denial'];
+  const kinds=['Observation','Image or video','Historical expectation','Capability record','Possible correlation','Official confirmation','Official denial','Publication only'];
+  const providers={
+    se:{name:'Sveriges riksdag',type:'Written question',pattern:/^H[A-Z]11[1-9]\d{0,5}$/,base:'https://data.riksdagen.se/dokument/',suffix:'.html'},
+    eu:{name:'European Commission',type:'Press release',pattern:/^ip_\d{2}_\d{1,6}$/,base:'https://ec.europa.eu/commission/presscorner/detail/en/',suffix:''}
+  };
+  const flagged=x=>x&&(x.demo||x.fixture||x.mock||x.synthetic||x.test||x.traceTest);
+  const states=new Set(['OK','RATE_LIMITED','UPSTREAM_ERROR','TIMEOUT','NETWORK_ERROR','INVALID_DATA','PENDING','STARTING']);
+  function publications(data,now,allowed){
+    const articles=[],health=[];
+    for(const [key,p] of Object.entries(providers)){
+      const feed=data?.sources?.[key];
+      const time=v=>Number.isSafeInteger(v)&&v>0&&v<=now+30000;
+      if(!allowed(key)){health.push(p.name+' · paused in tab');continue;}
+      if(data?.stage!=='evidence-staging'||flagged(data)||flagged(data.sources)||flagged(feed)||
+         !states.has(feed?.status)||!Array.isArray(feed.rows)||feed.count!==feed.rows.length||feed.count>100){
+        health.push(p.name+' · coverage unknown');continue;
+      }
+      const age=time(feed.success)?now-feed.success:Infinity;
+      const stale=feed.status!=='OK'||age>7200000||feed.stale!==false;
+      const seen=new Set();
+      if(age<=day)for(const r of feed.rows){
+        if(!r||flagged(r)||typeof r.id!=='string'||!p.pattern.test(r.id)||seen.has(r.id)||
+           typeof r.title!=='string'||!r.title.trim()||r.title.length>280||/[<>\x00-\x1f]/.test(r.title)||
+           typeof r.date!=='string'||!time(Date.parse(r.date))||Date.parse(r.date)>feed.success)continue;
+        if(r.date!==(key==='se'?utc(Date.parse(r.date)):new Date(r.date).toISOString()))continue;
+        seen.add(r.id);
+        articles.push({publisher:p.name,kind:p.type,title:r.title,date:r.date,at:Date.parse(r.date),
+          url:p.base+r.id+p.suffix,stale,received:feed.success});
+      }
+      const status=feed.status==='OK'?(stale?'Stale':'Cached'):feed.status.replaceAll('_',' ');
+      health.push(p.name+' · '+status+(Number.isInteger(feed.http)?' · HTTP '+feed.http:'')+
+        (seen.size?' · '+seen.size+' titles · fetched '+stamp(feed.success):' · no usable sample')+
+        (feed.status!=='OK'&&Number.isSafeInteger(feed.next)&&feed.next>now&&feed.next<=8640000000000000?' · retry no earlier than '+stamp(feed.next):''));
+    }
+    return {health,articles:articles.sort((a,b)=>b.at-a.at)};
+  }
+  function titleMatch(id,title){
+    return typeof title==='string'?topics[id]?.[1].test(title)===true:false;
+  }
   function review(rows){
     const types=new Set(rows.map(r=>r.kind));
     const yes=types.has(kinds[5]),no=types.has(kinds[6]);
@@ -49,7 +87,7 @@
     }catch{return false;}
   }
   function active(item,now){return item.start<=now&&now<item.start+day;}
-  if(typeof module==='object'){module.exports={review,compare,valid,active};return;}
+  if(typeof module==='object'){module.exports={review,compare,valid,active,publications,titleMatch};return;}
   const $=id=>document.getElementById(id);
   const dialog=$('review44'),topic=$('rvTopic'),key='nw-review-44';
   const add=(parent,tag,text)=>{
@@ -71,7 +109,7 @@
   }
   topics.forEach(([name],i)=>topic.add(new Option(name,i)));
   function select(id){
-    topic.value=id;
+    topic.value=id;page=0;
     $('rvSource').reset();
     $('rvError').textContent='';
     render();
@@ -84,6 +122,69 @@
   $('rvStart').onclick=()=>{start(+topic.value);save();select(+topic.value);};
   $('rvAll').onclick=()=>{topics.forEach((_,i)=>start(i));save();};
   topic.onchange=()=>select(+topic.value);
+  const permitted=k=>window.NWLicense?.permits(k+'Docs','evidence');
+  let cache=null,readAt=0,pending=false,error='',page=0;
+  function showPublications(){
+    const now=Date.now(),id=+topic.value;
+    const {articles,health}=publications(cache,now,permitted);
+    const hits=articles.filter(d=>titleMatch(id,d.title));
+    $('rvFeeds').textContent=health.join('\n');
+    $('rvTotal').textContent=pending?'Checking shared cache…':error||
+      (articles.length?articles.length+' titles · '+hits.length+' matches for selected question':'Coverage unknown');
+    const q=$('rvSearch').value.toLowerCase().trim();
+    const rows=($('rvOnly').checked?hits:articles).filter(d=>d.title.toLowerCase().includes(q));
+    const box=$('rvResults');
+    box.replaceChildren();
+    page=Math.max(0,Math.min(page,Math.ceil(rows.length/5)-1));
+    $('rvBack').disabled=page===0;
+    $('rvNext').disabled=rows.length<=(page+1)*5;
+    $('rvPage').textContent=rows.length?(page*5+1)+'–'+Math.min(rows.length,page*5+5)+' of '+rows.length:'No matching titles in this selection. Coverage incomplete.';
+    const matches=$('rvMatches');
+    matches.replaceChildren();
+    add(matches,'p',articles.length?hits.length+' candidate titles for this question. A title alone cannot verify the claim.':'No usable publication sample. Coverage unknown.');
+    for(const d of rows.slice(page*5,page*5+5)){
+      const card=add(box,'article','');
+      add(card,'small',d.publisher+' · '+d.kind+' · '+d.date.slice(0,10)+(d.stale?' · previous sample':''));
+      const link=add(card,'a',d.title);link.href=d.url;link.target='_blank';link.rel='noopener noreferrer';
+      const match=d.title.match(topics[id][1]);
+      if(match)add(card,'small','Title match · '+(match[0]||topics[id][0]));
+      if(match&&activeReview(id,now)&&!d.stale){
+        button(card,'Review source',()=>{
+          select(id);
+          const f=$('rvSource').elements;
+          f.origin.value=d.publisher;f.date.value=utc(d.at);f.link.value=d.url;
+          f.kind.value='Publication only';f.note.value='';f.note.focus();
+        });
+      }
+    }
+    if(hits.length)button(matches,'Show matching titles',()=>{
+      $('rvOnly').checked=true;$('rvSearch').value='';page=0;
+      $('rvBrowse').open=true;showPublications();$('rvBrowse').scrollIntoView();
+    });
+    for(const card of $('rvList').children){
+      const k=Number(card.dataset.topic);
+      const n=articles.filter(d=>titleMatch(k,d.title)).length;
+      card.querySelector('.rvHits').textContent=activeReview(k,now)?(articles.length?n+' candidate titles · partial coverage':'Coverage unknown'):'';
+    }
+  }
+  function activeReview(id,now){return items.has(id)&&active(items.get(id),now);}
+  async function checkCache(){
+    if(pending||!dialog.open||document.hidden||Date.now()-readAt<300000||!Object.keys(providers).some(permitted))return;
+    pending=true;readAt=Date.now();showPublications();
+    try{
+      const response=await fetch('https://nordicwatch-evidence-staging.rospiggen.workers.dev/publications',
+        {credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(10000)});
+      const data=await response.json();
+      if(!response.ok||data.stage!=='evidence-staging'){
+        error=data.status==='STORAGE_ERROR'?'Internal storage error':'Evidence service unavailable';cache=null;
+      }else{cache=data;error='';}
+    }catch{error='Cache unreachable · coverage unknown';cache=null;}
+    finally{pending=false;showPublications();}
+  }
+  $('rvSearch').oninput=$('rvOnly').onchange=()=>{page=0;showPublications();};
+  $('rvBack').onclick=()=>{page--;showPublications();};
+  $('rvNext').onclick=()=>{page++;showPublications();};
+  document.addEventListener('visibilitychange',checkCache);
   function render(){
     const now=Date.now(),id=+topic.value,focus=items.get(id);
     const list=$('rvList'),records=$('rvEvidence'),matches=$('rvMatches');
@@ -91,7 +192,8 @@
     $('rvCount').textContent=[...items.values()].filter(item=>active(item,now)).length+' active · '+items.size+' saved in this tab';
     for(const item of items.values()){
       const card=add(list,'article',''),open=active(item,now);
-      add(card,'b',topics[item.id][0]);
+      card.dataset.topic=item.id;add(card,'b',topics[item.id][0]);
+      add(card,'small','').className='rvHits';
       add(card,'small',(open?'Ends ':'Closed ')+stamp(item.start+day));
       add(card,'strong',review(item.rows));
       if(!open)add(card,'p',item.rows.length?'Final review · recorded sources only. Unverified claims remain unresolved.':'No evidence recorded. Activity unknown.');
@@ -124,14 +226,7 @@
         if(active(focus,now))button(card,'Remove entry',()=>{focus.rows=focus.rows.filter(x=>x!==r);save();});
       }
     }
-    const docs=window.NWPublicationIndex?.()||[];
-    const hits=docs.filter(d=>topics[id][1].test(d.title));
-    add(matches,'p',docs.length?'Stored publications · '+hits.length+' title matches in '+docs.length+' dated records. Context only.':'Stored publications unavailable. No live search.');
-    for(const d of hits.slice(0,4)){
-      if(!/^https:\/\//.test(d.url))continue;
-      const link=add(add(matches,'p',''),'a',d.date+' · '+d.publisher+' · '+d.title);
-      link.href=d.url;link.target='_blank';link.rel='noopener noreferrer';
-    }
+    showPublications();
     $('rvSource').elements.date.max=utc(now);
   }
   $('rvSource').onsubmit=e=>{
@@ -166,8 +261,8 @@
   add($('rvLab'),'article','TEST · RC-135W / Kaliningrad · shared area, incomplete path. Support and encirclement unknown. '+review([example('Possible correlation')]));
   add($('rvLab'),'article','TEST · K-572 Perm · single video and previous plan. Permanent basing unknown. '+review([example('Image or video'),example('Historical expectation')]));
   add($('rvLab'),'article','TEST · GNSS · '+compare({date:'2026-12-16',hours:24,total:10000,hit:510},{date:'2026-12-17',hours:6,total:40,hit:12},Date.parse('2026-12-17T06:00Z')));
-  $('reviewOpen').onclick=()=>{render();dialog.showModal();};
+  $('reviewOpen').onclick=()=>{render();dialog.showModal();checkCache();};
   $('rvClose').onclick=()=>dialog.close();
   dialog.addEventListener('keydown',e=>e.stopPropagation());
-  setInterval(()=>{if(dialog.open)render();},60000);
+  setInterval(()=>{if(dialog.open){render();checkCache();}},60000);
 })();

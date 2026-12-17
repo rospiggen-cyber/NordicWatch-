@@ -746,3 +746,51 @@ only. No escalation or threat alert is generated.
 
 Regression coverage lives in tests/staging-review.test.js and
 tests/staging-beta.browser.cjs. Only synthetic examples exercise the lab.
+
+### v4.5 · Automated Evidence Collection
+
+Only the separate nordicwatch-evidence-staging Worker collects evidence.
+The static news index remains separate. No changes to the aircraft, AIS or
+production services. This release adds two permitted metadata streams.
+Terms and successful sample retrievals were checked 17 December 2026.
+
+* [Written questions](https://data.riksdagen.se/dokumentlista/?doktyp=fr&sort=datum&sortorder=desc&utformat=json&sz=80)
+  from the Swedish Parliament. Källa: Sveriges riksdag. The
+  [open data terms](https://www.riksdagen.se/sv/dokument-och-lagar/riksdagens-oppna-data/anvandarstod/anvandningsvillkor/)
+  allow reuse and redistribution with attribution. NordicWatch is independent.
+* [Press Corner](https://ec.europa.eu/commission/presscorner/api/rss?language=en&pagesize=100)
+  © European Union, European Commission. [Legal notice](https://commission.europa.eu/legal-notice_en)
+  and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for EU-owned content
+  unless otherwise marked. Only Commission press release identifiers (ip)
+  under the Commission copyright marker are eligible. Skip joint releases,
+  other document classes and detected rights exceptions. No attachments,
+  images, logos, body text or third-party feeds. This permission does not
+  automatically extend to the content of linked pages. Recheck terms before
+  expanding scope or if the provider changes rights or feed format.
+
+Retain only the latest accepted set of IDs, titles with normalized spacing
+and publication dates (Swedish calendar day or UTC timestamp) per source.
+Inspect at most 80 and 100 input records respectively. The public cache
+serves metadata and diagnostics only. No user account data, topics, source
+notes or requests for custom URLs. The UI builds links from validated IDs.
+Title matching runs in the tab against the selected questions. It includes
+dated context outside the 24-hour review period. The current snapshot is
+not an archive. Publication only is the default when importing a candidate.
+Manual review is required. No derived event, observation, score or alert.
+
+The first read of /health or /publications arms the SQLite Durable Object.
+Its alarm schedules the next run before reading either feed, approximately
+hourly. A persisted reservation prevents immediate retries. Respect longer
+Retry-After windows and pause 24 hours on 429 without usable guidance.
+Reads never force an upstream refresh. Check /health for status, HTTP result,
+attempts and last success separately per source. After failure the old sample
+is labelled and excluded from import. Mark stale after two hours and hide
+after 24 hours. Old rows remain in storage until replaced. An empty or invalid
+provider response is a coverage gap. No matches does not establish inactivity.
+Open Command Center → Evidence Review → Browse publications to search the
+cache. Visible review dialogs read the shared cache at most every five minutes.
+Pausing a source in Licenses affects local evidence display only.
+
+Test with tests/evidence-staging.test.mjs, tests/evidence-runtime.cjs,
+tests/staging-review.test.js and tests/staging-beta.browser.cjs. The runtime
+fixture uses local SQLite with intercepted outbound traffic.

@@ -20,12 +20,19 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    const data={stage:'ais-staging',status:'AVAILABLE',source:'Fintraffic / Digitraffic',license:'CC BY 4.0',
      checked:now,http:200,day:Math.floor(now/86400000),attempts:2,limited:0,
      sample:{...history.at(-1),rows,received:500},history};
-   let reads=0;
+   let reads=0,evidenceReads=0;
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',route=>{
      const u=new URL(route.request().url());
      if(u.href==='https://nordicwatch-ais-staging.rospiggen.workers.dev/ais'){
        reads++;return route.fulfill({headers:{'access-control-allow-origin':origin},json:data});
+     }
+     if(u.href==='https://nordicwatch-evidence-staging.rospiggen.workers.dev/publications'){
+       evidenceReads++;
+       return route.fulfill({headers:{'access-control-allow-origin':origin},json:{stage:'evidence-staging',sources:{
+         se:{status:'OK',http:200,success:now,count:1,stale:false,rows:[{id:'HE111',date:'2025-01-01',title:'GNSS example'}]},
+         eu:{status:'RATE_LIMITED',http:429,next:now+3600000,rows:[],count:0,stale:true}
+       }}});
      }
      if(u.origin!==origin){
        if(!['tile.openstreetmap.org','nordicwatch-adsb-cache-staging.rospiggen.workers.dev'].includes(u.hostname))other.push(u.hostname);
@@ -47,6 +54,14 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.click('#reviewOpen');
    await page.click('#rvAll');
    assert.match(await page.textContent('#rvCount'),/8 active/);
+   await page.waitForFunction(()=>document.querySelector('#rvFeeds').textContent.includes('HTTP 429'));
+   await page.selectOption('#rvTopic','6');
+   await page.click('#rvMatches button');
+   await page.click('#rvResults button');
+   assert.equal(await page.inputValue('#rvSource [name=link]'),'https://data.riksdagen.se/dokument/HE111.html');
+   assert.equal(await page.inputValue('#rvSource [name=kind]'),'Publication only');
+   assert.match(await page.textContent('#rvEvidence'),/Unknown/);
+   assert.equal(evidenceReads,1);
    await page.locator('#rvList button').first().click();
    await page.fill('#rvSource [name=origin]','Example');
    await page.fill('#rvSource [name=date]','2025-01-01');
@@ -66,7 +81,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.click('#betaGuide summary');
    await page.fill('#betaText','Local feedback fixture');
    const [file]=await Promise.all([page.waitForEvent('download'),page.click('#betaSave')]);
-   assert.match(fs.readFileSync(await file.path(),'utf8'),/v4\.4[^]*Local feedback fixture/);
+   assert.match(fs.readFileSync(await file.path(),'utf8'),/v4\.5[^]*Local feedback fixture/);
    await page.click('#personalWatchOpen');
    await page.fill('#personalWatchName','Fixture');
    await page.fill('#personalWatchLat','60');
