@@ -44,10 +44,29 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.evaluate(()=>map.setZoom(8,{animate:false}));
    await page.waitForFunction(()=>document.querySelectorAll('.civil-ais-point').length===300);
    assert.equal(reads,1);
+   await page.click('#reviewOpen');
+   await page.click('#rvAll');
+   assert.match(await page.textContent('#rvCount'),/8 active/);
+   await page.locator('#rvList button').first().click();
+   await page.fill('#rvSource [name=origin]','Example');
+   await page.fill('#rvSource [name=date]','2025-01-01');
+   await page.fill('#rvSource [name=link]','https://example.org/review');
+   await page.fill('#rvSource [name=note]','<b>Fixture</b>');
+   await page.click('#rvSource button');
+   assert.match(await page.textContent('#rvEvidence'),/<b>Fixture/);
+   await page.click('#rvGnss summary');
+   for(const [name,value] of Object.entries({Referencedate:'2025-01-01',Referencehours:24,Referencetotal:10000,Referencehit:510,Comparisondate:'2025-01-02',Comparisonhours:6,Comparisontotal:40,Comparisonhit:12})){
+     await page.fill('#rvCalc [name='+name+']',String(value));
+   }
+   await page.check('#rvSame');
+   await page.click('#rvCalc button');
+   assert.match(await page.textContent('#rvResult'),/Trend withheld/);
+   assert(await page.evaluate(()=>document.querySelector('#review44').scrollWidth<=document.querySelector('#review44').clientWidth));
+   await page.click('#rvClose');
    await page.click('#betaGuide summary');
    await page.fill('#betaText','Local feedback fixture');
    const [file]=await Promise.all([page.waitForEvent('download'),page.click('#betaSave')]);
-   assert.match(fs.readFileSync(await file.path(),'utf8'),/v4\.3[^]*Local feedback fixture/);
+   assert.match(fs.readFileSync(await file.path(),'utf8'),/v4\.4[^]*Local feedback fixture/);
    await page.click('#personalWatchOpen');
    await page.fill('#personalWatchName','Fixture');
    await page.fill('#personalWatchLat','60');

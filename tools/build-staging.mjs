@@ -24,19 +24,30 @@ for(const file of files){
   if(!approved.has(file))continue;
   if(!lstatSync(file).isFile())throw Error('Unexpected asset type');
   let data=readFileSync(file);
+  if(file==='special-mission-analysis.js'){
+    // Proximity alone cannot establish support, eligibility or a score bonus.
+    const source=data.toString();
+    const start=source.indexOf(' if(roles.has("FIGHTER"))');
+    const end=source.indexOf(' return {score,level:',start);
+    if(start<0||end<0)throw Error('Review staging proximity policy');
+    const isolated=inject(source.slice(0,start)+source.slice(end),
+      'supported?"Possible supported ISR mission":"Mission geometry and location assessed from live aircraft data"',
+      '"Support unknown. Nearby roles alone cannot establish coordination."');
+    data=inject(isolated,'||supported)',')');
+  }
   if(file==='index.html'){
     const original=data.toString().replace('content="strict-origin-when-cross-origin"','content="strict-origin"');
     if(original.split(flag).length!==3)throw Error('Review staging mode gates');
     data=original.replaceAll(flag,'true')
-      .replaceAll('v1.2 · ADS-B STAGING','v4.3 STAGING · '+commit.slice(0,7))
-      .replaceAll('NORDIC OSINT SITUATIONAL AWARENESS · v4.3 STAGING','v4.3 STAGING')
-      .replace('NORDIC OSINT SITUATIONAL AWARENESS · v1.2','v4.3 STAGING · '+commit.slice(0,7))
-      .replace('<title>NordicWatch v1.2</title>','<title>NordicWatch v4.3 STAGING</title>')
+      .replaceAll('v1.2 · ADS-B STAGING','v4.4 STAGING · '+commit.slice(0,7))
+      .replaceAll('NORDIC OSINT SITUATIONAL AWARENESS · v4.4 STAGING','v4.4 STAGING')
+      .replace('NORDIC OSINT SITUATIONAL AWARENESS · v1.2','v4.4 STAGING · '+commit.slice(0,7))
+      .replace('<title>NordicWatch v1.2</title>','<title>NordicWatch v4.4 STAGING</title>')
       .replace('ADS-B STAGING · CACHED 5-MIN SNAPSHOTS · PARTIAL SENSOR COVERAGE','TEST DATA & CACHED ADS-B · PARTIAL COVERAGE');
     data=inject(data,'<button id="morningBrief">','<button id="showDashboard" type="button">Dashboard</button><button id="morningBrief">');
     const archive='<button id="showInsights" type="button">Insights</button><button id="reportArchive" type="button">Archive</button>';
     data=inject(data,'<button id="intelligenceHistory">',archive+'<button id="intelligenceHistory">');
-    data=inject(data,'NORDICWATCH DAILY BRIEF · v1.2','NORDICWATCH DAILY BRIEF · v4.3 STAGING');
+    data=inject(data,'NORDICWATCH DAILY BRIEF · v1.2','NORDICWATCH DAILY BRIEF · v4.4 STAGING');
     const card='<div class="card" id="adsbStagingCard"';
     data=inject(data,card,readFileSync('tools/command.html','utf8')+readFileSync('tools/briefing.html','utf8')+readFileSync('tools/watch.html','utf8')+readFileSync('tools/changes.html','utf8')+readFileSync('tools/baseline.html','utf8')+readFileSync('tools/staging-health.html','utf8')+readFileSync('tools/staging-sources.html','utf8')+readFileSync('tools/staging-news.html','utf8')+readFileSync('tools/ais-panel.html','utf8')+card);
     const accepted='rawAircraft=aircraft.filter(nordic);airFeedStatus="AVAILABLE";';
@@ -70,8 +81,8 @@ for(const file of files){
     data=inject(data,'NordicWatchADSBStagingPanel?.createReader()',
       'NordicWatchADSBStagingPanel?.createReader((...args)=>{if(!window.NWLicense?.permits("adsb","cache")||!window.NWHealth)throw Error("Staging access paused");return window.NWHealth.tracked(...args);})');
     data=inject(data,'</head>',readFileSync('tools/map-layout.html','utf8')+readFileSync('tools/staging-style.html','utf8')+readFileSync('tools/brief-layout.html','utf8')+'</head>');
-    data=inject(data,'</body>',readFileSync('tools/map-controls.html','utf8')+
-      '<script src="staging-trails.js"></script><script src="staging-map.js"></script><script src="staging-outlines.js"></script><script src="staging-geographic.js"></script><script src="staging-insights.js"></script><script src="staging-dashboard.js"></script><script src="staging-brief.js"></script><script src="staging-watch.js"></script><script src="staging-baseline.js"></script><script src="staging-ais.js"></script><script src="staging-news.js"></script><script src="staging-command.js"></script><script src="staging-changes.js"></script><script src="staging-briefing.js"></script></body>');
+    data=inject(data,'</body>',readFileSync('tools/map-controls.html','utf8')+readFileSync('tools/review.html','utf8')+
+      '<script src="staging-trails.js"></script><script src="staging-map.js"></script><script src="staging-outlines.js"></script><script src="staging-geographic.js"></script><script src="staging-insights.js"></script><script src="staging-dashboard.js"></script><script src="staging-brief.js"></script><script src="staging-watch.js"></script><script src="staging-baseline.js"></script><script src="staging-ais.js"></script><script src="staging-news.js"></script><script src="staging-command.js"></script><script src="staging-changes.js"></script><script src="staging-briefing.js"></script><script src="staging-review.js"></script></body>');
     if(!data.includes(commit.slice(0,7)))throw Error('Missing build marker');
   }
   if(['index.html','situation-ui.js','infrastructure-watch.js','collector-swarm.js','maritime-core.js'].includes(file)){
@@ -87,7 +98,7 @@ for(const file of files){
     // Keep the staging page independent of the production event worker.
     const head=data.toString().split('<section class="panel"');
     if(head.length<2||head[0].includes('<script'))throw Error('Review strategic staging template');
-    data=head[0].replace('EXPERIMENTAL','v4.3 STAGING')
+    data=head[0].replace('EXPERIMENTAL','v4.4 STAGING')
       .replace('Official publications → traceable signals → analytical review','Dated publication index · manual review')
       +readFileSync('tools/strategic-staging.html','utf8');
   }

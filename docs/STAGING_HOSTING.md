@@ -713,3 +713,36 @@ alerts, scores or exports are enabled. Dashes connect observations and cannot
 establish an actual route. Labels describe reported position changes with the
 sample count and elapsed time. They do not infer intent or flight manoeuvres.
 Validate the built site with tests/staging-map.browser.cjs using local fixtures.
+
+### v4.4 · Intelligence Validation & Evidence Review
+
+Command Center → Evidence Review opens a staging-only dialog. Choose one
+review question or start all eight. These are unverified prompts. The app
+never inserts them, the examples or analyst notes into observation history,
+reports, anomaly counts, maps or scores. Stored bulletin title matches are
+context only. The existing curated file uses same-origin beta authentication.
+There is no new external collector, background job, notification or API key.
+
+The 24-hour review window starts on activation. Each tab keeps its own
+sessionStorage list, up to 30 references per topic. Use a private browser
+and close the tab after review. Local notes can survive reloads, sign-out
+and session restoration. Never enter private material. Remove a review to
+delete its notes. The clock locks edits after 24 hours even if the tab was
+asleep. Reopening shows the closing state and gaps. Removing and restarting
+begins a separate window. Publication dates, origin labels, source categories
+and links are manual. Equivalent origin names count once after trimming and
+case folding. A named origin is not proof of independence. Confirmations and
+denials are reported claims. A single video cannot prove a basing change.
+The staging build strips proximity bonuses and eligibility from the special
+mission model. Co-visibility alone never proves coordination or repositioning.
+
+GNSS is an isolated manual calculator. The demo layer and news mentions
+supply no measurements. Use consecutive completed UTC days with 24 hours of
+coverage, consistent scope and method, and at least 100 observations per day.
+The minimum is a conservative beta setting, not a significance test. Missing
+or invalid counts have no rate. Partial or small samples may show proportions
+but get no comparison. Valid differences are descriptive percentage points
+only. No escalation or threat alert is generated.
+
+Regression coverage lives in tests/staging-review.test.js and
+tests/staging-beta.browser.cjs. Only synthetic examples exercise the lab.

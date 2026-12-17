@@ -121,7 +121,7 @@
     const input=get('archiveQuery'),state=get('archiveState');
     async function archive(){
       try{
-        const res=await fetch('data/staging-bulletins.json',{credentials:'omit',redirect:'error'});
+        const res=await fetch('data/staging-bulletins.json',{credentials:'same-origin',redirect:'error'});
         if(!res.ok)throw Error();
         const {rows,dates,state:status}=describe(await res.json(),Date.now());
         if(!rows.length)throw Error();
@@ -312,7 +312,7 @@
   }
   async function load(){
     try{
-      const response=await fetch('data/staging-bulletins.json',{credentials:'omit',redirect:'error'});
+      const response=await fetch('data/staging-bulletins.json',{credentials:'same-origin',redirect:'error'});
       if(response.ok)data=await response.json();
     }catch{/* Unavailable data stays unknown. */}
     finally{loading=false;update();document.dispatchEvent(new Event("nw-situation"));if(dialog.open)render();}

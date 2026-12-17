@@ -32,7 +32,7 @@ main{max-width:480px;margin:auto;background:linear-gradient(140deg,#123248,#0d1d
 small{color:#81e7fa;font-weight:bold;letter-spacing:.13em}h1{margin:.25em 0;font-size:30px}
 p{color:#bed1df}input,button,select{display:block;width:100%;margin:8px 0 16px;font:inherit;border:1px solid #42627d;background:#081727;color:inherit;padding:12px;border-radius:10px}
 button{color:#031829;background:#80e5fa;font-weight:700;cursor:pointer}a{color:#82e7f6}code{overflow-wrap:anywhere}strong{color:#ffcb77}
-</style><main><small>NORDICWATCH · v4.3 STAGING</small><h1>${label}</h1>${body}</main>${script?'<script nonce="'+nonce+'">'+script+'</script>':''}</html>`,
+</style><main><small>NORDICWATCH · v4.4 STAGING</small><h1>${label}</h1>${body}</main>${script?'<script nonce="'+nonce+'">'+script+'</script>':''}</html>`,
     {status,headers:headers({'content-type':'text/html;charset=utf-8','content-security-policy':csp})});
 }
 const redirect=(path,value)=>new Response(null,{status:303,headers:headers({location:path,...(value?{'set-cookie':cookie+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+lifetime}:{})})});
