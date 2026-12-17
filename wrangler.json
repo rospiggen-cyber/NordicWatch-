@@ -1,0 +1,7 @@
+{
+ "name":"nordicwatch-eu-coming-soon",
+ "compatibility_date":"2026-03-01",
+ "assets":{"directory":"./public"},
+ "workers_dev":false,
+ "preview_urls":false
+}
