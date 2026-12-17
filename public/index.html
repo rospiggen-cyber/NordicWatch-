@@ -68,7 +68,7 @@ function motion(){
 pause.onclick=()=>{stopped=!stopped;motion()};motion()
 for(let b of document.querySelectorAll('.lang button'))b.onclick=()=>{
  sv=b.lang==='sv';document.documentElement.lang=b.lang
- for(let e of document.querySelectorAll('[data-s]')){e.dataset.en??=e.innerText;e.textContent=sv?e.dataset.s:e.dataset.en}
+ for(let e of document.querySelectorAll('[data-s]')){e.dataset.en??=e.textContent;e.textContent=sv?e.dataset.s:e.dataset.en}
  for(let el of document.querySelectorAll('.lang button'))el.setAttribute('aria-pressed',el===b)
  email.placeholder=sv?'Din e-postadress':'Your email address';email.ariaLabel=email.placeholder
  $('#close').ariaLabel=sv?'Stäng':'Close';motion()
