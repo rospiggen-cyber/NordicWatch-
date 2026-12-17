@@ -5,6 +5,17 @@
 .nw-layout>header{background:#091728;gap:12px;padding:calc(7px + var(--safe-top)) 16px 7px}
 .nw-layout>header>div:first-of-type{display:flex;flex-direction:row-reverse;align-items:center;justify-content:flex-end;gap:14px;min-width:0}
 .nw-layout .brand-icon{border-radius:50%;filter:none}
+#manageTesters{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;border:1px solid #34738a;border-radius:10px;background:#103246;color:#98edff;text-decoration:none;font:650 13px system-ui}
+#manageTesters:hover{background:#1b485e}
+#manageTesters:focus-visible{outline:2px solid #98edff;outline-offset:2px}
+@media(max-width:370px){
+ .nw-layout>header:has(#manageTesters) #activityDetails{max-width:36vw}
+ .nw-layout>header:has(#manageTesters) #brandVersion{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:480px){
+ .nw-layout>header:has(#manageTesters) .brand-icon{display:none}
+ #manageTesters{padding:0 7px;font-size:12px}
+}
 .nw-layout h1{letter-spacing:-.7px;font-size:23px}
 .nw-layout #brandVersion{display:inline-block;color:#87e8fa;background:#103146;border:1px solid #245069;padding:5px 9px;border-radius:6px;letter-spacing:.045em;font:600 11px/1.3 ui-monospace,monospace;margin:0}
 .nw-layout #activityDetails{border-radius:10px;padding:5px 12px;min-height:44px;background:#102338;display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 10px;color:#d6e5f4}

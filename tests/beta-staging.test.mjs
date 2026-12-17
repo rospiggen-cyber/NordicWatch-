@@ -45,6 +45,8 @@ test('owner can retrieve ten separate codes, revoked slots lose access and rotat
   const {env,get,post,login}=setup();
   assert.equal((await get('/beta/login')).headers.get('referrer-policy'),'same-origin');
   const owner=await login(env.BETA_OWNER);
+  assert.equal((await get('/beta/session',owner)).headers.get('X-NW-Manage-Testers'),'1');
+  assert.match(await (await get('/beta/account',owner)).text(),/id="testers">Tester management/);
   assert.equal((await post('/beta/invite',{slot:'11'},owner)).status,400);
   const codes=new Set(),sessions=[];
   for(let i=1;i<=10;i++){
@@ -54,6 +56,8 @@ test('owner can retrieve ten separate codes, revoked slots lose access and rotat
     codes.add(code);
     const cookie=await login(code);
     sessions.push(cookie);
+    assert.equal((await get('/beta/session',cookie)).headers.has('X-NW-Manage-Testers'),false);
+    assert.doesNotMatch(await (await get('/beta/account',cookie)).text(),/id="testers"/);
     const asset=await get('/index.html',cookie);
     assert.equal(await asset.text(),'/index.html');
     assert.match(asset.headers.get('cache-control'),/no-store/);

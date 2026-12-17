@@ -164,7 +164,7 @@ function card(row,env){
 async function management(env){
   const rows=await directory(env,'list');
   const options=rows.filter(r=>r.enabled&&valid(env,r.id)&&!r.email);
-  return `<h2>Tester management</h2><p>${rows.filter(r=>r.email).length} of 10 contacts · Last login recorded from v4.6 onward.</p>
+  return `<h2 id="testers">Tester management</h2><p>${rows.filter(r=>r.email).length} of 10 contacts · Last login recorded from v4.6 onward.</p>
   <p class="notice">An unassigned slot may already have a working code. Confirm the slot before assigning it. You review and send each invitation in your mail app.</p>
   <div class="directory">${rows.map(r=>card(r,env)).join('')}</div>
   ${options.length?'<form method="post" action="/beta/invite"><label>Unassigned slot<select name="slot">'+options.map(r=>'<option>'+r.id+'</option>').join('')+'</select></label><button class="secondary">Show individual code</button></form>':''}`;
@@ -244,7 +244,11 @@ async function handle(request,env){
     (id==='00'?env:scoped(env,await directory(env,'check',id)));
   if(!scope||!await mac(key,scope,id,'session:'+end,sig))
     return !post&&(path==='/'||request.headers.get('sec-fetch-mode')==='navigate')?redirect('/beta/login'):deny();
-  if(!post&&path==='/beta/session')return deny(204);
+  if(!post&&path==='/beta/session'){
+    const session=deny(204);
+    if(id==='00')session.headers.set('X-NW-Manage-Testers','1');
+    return session;
+  }
   if(!post&&path==='/beta/account'){
     const manage=id==='00'?await management(env):'';
     return page(id==='00'?'Beta owner':'Tester '+id,manage+'<p>Sign out before leaving this device. Saved local data stays in this browser.</p><form method="post" action="/beta/logout"><button>Sign out</button></form><a href="/">Return to map</a>');
