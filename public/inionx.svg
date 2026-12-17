@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 249 52" role="img" aria-label="InionX"><defs><linearGradient id="ice" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#2151ff"/><stop offset="1" stop-color="#62daff"/></linearGradient></defs>
+<path transform="scale(.88 1)" fill="url(#ice)" d="M0 49 19 26 1 4H16L32 24 13 49ZM22 48 39 26 53 26 35 49ZM27 12 35 3H50L34 21ZM39 39 46 30 60 49H47Z"/>
+<path fill="white" fill-rule="evenodd" d="M66 12h5v28h-5ZM81 40V12h5l17 20V12h5v28h-5L86 20v20ZM118 12h5v28h-5ZM147 11a15 15 0 1 1-.01 0M147 16a10 10 0 1 0 .01 0M171 40V12h5l17 20V12h5v28h-5l-17-20v20ZM205 12h7l9 10 9-10h7l-13 14 13 14h-7l-9-10-9 10h-7l13-14Z"/></svg>
