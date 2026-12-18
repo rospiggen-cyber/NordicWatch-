@@ -143,7 +143,7 @@
       else if(mode==='Assessed')uncertainty='Elevated · indirect evidence';
     }
     return {recent:mode!==unknown&&kind!=='snapshot'&&kind!=='air'&&kind!=='maritime'&&
-      r.timeStatus!=='TIME_UNCERTAIN'&&r.timestampStatus!=='UNKNOWN'&&now-t<=86400000,
+      r.timeStatus!=='TIME_UNCERTAIN'&&r.timestampStatus!=='UNKNOWN'&&r.timestampSource!=='seendate'&&now-t<=86400000,
       mode,scope,source:source||unknown,timestamp,quality,uncertainty,gaps:gaps.join(' '),
       basis:mode===unknown?'':basis,flag:test?'TEST DATA':sample?'EXAMPLE':''};
   }
@@ -167,7 +167,7 @@
     box.querySelector('.nw-trace')?.remove();
     append(box,j?'snapshot':'empty',j||{});
   }
-  const api={latestSample:()=>latest,model,link,inherit,capture,rememberExamples,registerAIS,html,append,snapshot,testData};
+  const api={positionTime:a=>air.get(a),latestSample:()=>latest,model,link,inherit,capture,rememberExamples,registerAIS,html,append,snapshot,testData};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.NWTrace=api;
 })(globalThis);

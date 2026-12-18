@@ -5,11 +5,45 @@
   const KEY='nw.staging.briefs.v1',LIMIT=30,MAX=24;
   const modes=['Observed','Assessed','Unknown'];
   const date=t=>new Date(t).toISOString().slice(0,19).replace('T',' ')+' UTC';
-  const name=k=>k==='morning'?'Morning Brief':'Evening Brief';
+  const name=k=>k==='morning'?'Morning Intelligence Brief':'Evening Brief';
   const validTime=t=>Number.isSafeInteger(t)&&t>=1e12&&t<1e14;
   function clean(value){
     return String(value??'').replace(/https?:\/\/\S+|(?:bearer|(?:x-)?api[-_ ]?key|token|password|secret|authorization)\s*[:= ]\s*(?:(?:bearer|basic)\s+)?\S+/gi,'[redacted]')
       .replace(/[\x00-\x1f\x7f]+/g,' ').trim().slice(0,240).trimEnd();
+  }
+  function airReading(sample,at){
+    if(!sample||!validTime(sample.at)||sample.at>at||at-sample.at>600000||
+      !Number.isSafeInteger(sample.count)||sample.count<0||!Array.isArray(sample.times)||
+      sample.times.length!==sample.count||sample.times.some(t=>!validTime(t)||t>at||t>sample.at+1000))return null;
+    const count=sample.times.filter(t=>at-t<=600000).length;
+    return {count,expired:sample.count-count};
+  }
+  function assess(sea,baseline){
+    const points=[];
+    for(const p of (sea?.series||[]).slice(-18)){
+      if(!validTime(p?.at)||!Number.isSafeInteger(p.n)||p.n<=0){points.length=0;continue;}
+      const gap=p.at-points.at(-1)?.at;
+      if(gap>900000||gap<300000)points.length=0;
+      points.push(p);
+    }
+    if(!sea||points.at(-1)?.at!==sea.at||points.at(-1)?.n!==sea.total)points.length=0;
+    const b=baseline;
+    const aligned=sea&&b&&b.ref===sea.at&&b.current===sea.total;
+    const history=aligned&&!b.reason&&b.used>=5&&b.used<=7&&b.base>0&&Number.isFinite(b.base)&&
+      b.delta===sea.total-b.base&&b.threshold>=5;
+    let summary='No comparable AIS series available.';
+    if(points.length>=4){
+      const start=points[0],change=sea.total-start.n;
+      summary='AIS sample '+(change===0?'unchanged':change>0?'up '+change:'down '+Math.abs(change))+
+        ' over '+Math.round((sea.at-start.at)/60000)+' min ('+start.n+' → '+sea.total+').';
+    }
+    if(history)summary+=' '+(Math.abs(b.delta)>=b.threshold?'Review sample difference':'Within review threshold')+
+      ' · '+(b.delta>0?'+':'')+b.delta+' vs median '+b.base+' ('+b.used+'/7 prior days, same UTC hour, threshold ±'+b.threshold+').';
+    else if(sea)summary+=' Same-hour comparison needs 5 of 7 prior dates ('+(aligned?b.used:0)+' available).';
+    return {summary,points};
+  }
+  function displayTitle(title){
+    return title.replace(/(^|·\s*)[@?*#_–-]{2,}$/,'$1Unknown callsign');
   }
   function fingerprint(text){
     let h=2166136261;
@@ -90,7 +124,7 @@
       return data;
     }catch{return null;}
   }
-  if(typeof module==='object'&&module.exports){module.exports={build,valid,read,KEY,LIMIT,MAX};return;}
+  if(typeof module==='object'&&module.exports){module.exports={assess,airReading,displayTitle,build,valid,read,KEY,LIMIT,MAX};return;}
 
   const get=id=>document.getElementById(id);
   const drawer=get('briefDrawer'),sheet=drawer.querySelector('.sheet'),content=get('briefContent');
@@ -136,24 +170,23 @@
   }
   function activity(report,lead){
     const at=report.at,air=root.NWAirSummary;
-    const validAir=root.NWLicense?.permits('adsb','cache')&&root.NWHealth?.snapshot(at)?.d?.tone==='ok'&&
-      air&&air.at<=at&&at-air.at<=600000&&Number.isSafeInteger(air.count)&&air.count>=0&&
-      report.rows.some(r=>r.scope==='Cache sample'&&r.mode==='Observed'&&!r.flag);
+    const allowed=root.NWLicense?.permits('adsb','cache');
+    const health=allowed&&root.NWHealth?.snapshot(at)?.d;
+    const reading=health?.tone==='ok'&&report.rows.some(r=>r.scope==='Cache sample'&&r.mode==='Observed'&&!r.flag)
+      ?airReading(air,at):null;
     const sea=root.NWAIS?.briefing(at);
-    const airText=validAir?air.count+' aircraft in the delayed Nordic sample':'No current aircraft count';
-    const seaText=sea?sea.total+' eligible civil AIS positions':'no current AIS count';
-    lead.firstChild.after(node('strong',airText+' · '+seaText+'.'));
+    const {summary,points}=assess(sea,sea&&root.NWBaseline?.regional(at,7,-1));
+    const airText=!reading?'Air sample unavailable':reading.count?reading.count+' military-feed ADS-B '+(reading.count===1?'match':'matches'):
+      reading.expired?'All returned positions expired':'No matches in the military ADS-B sample';
+    lead.firstChild.after(node('strong',airText+' · '+(sea?sea.total+' civil AIS positions':'AIS unavailable')+'.'));
+    lead.append(node('p','Assessment · '+summary+' Counts depend on reception.'));
     const box=section('Air & Maritime Activity');
-    box.append(node('p',validAir?'ADSB.lol · '+air.count+' aircraft in delayed Nordic selection · '+date(air.at):
-      'ADSB.lol · Selection unavailable · '+(root.NWLicense?.permits('adsb','cache')?root.NWHealth?.snapshot(at)?.d?.label||'Awaiting cache':'Paused')));
-    box.append(node('p',sea?'Civil AIS · '+sea.total+' eligible positions · '+sea.selected+' in map sample · '+date(sea.at):
+    const status=!allowed?'Paused':health?.tone==='ok'?'Position timing unverified':health?.label||'Awaiting cache';
+    box.append(node('p','ADSB.lol /mil · '+(reading?date(air.at)+' · '+reading.count+' within 10 min'+
+      (reading.expired?' · '+reading.expired+' expired':''):status)),
+      node('small','54–71° N, 5–32° E · Partial coverage only.'));
+    box.append(node('p',sea?'Civil AIS · '+sea.total+' eligible · '+sea.selected+' mapped · '+date(sea.at):
       'Civil AIS · No validated aggregate within 20 minutes.'));
-    const series=sea?.series||[],points=series.slice(-18);
-    // Compare only contiguous pre-limit counts. No interpolation across gaps.
-    for(let i=points.length-1;i>0;i--){
-      const gap=points[i].at-points[i-1].at;
-      if(gap>900000||gap<300000){points.splice(0,i);break;}
-    }
     if(points.length>1){
       const graph=node('div',undefined,'mb-chart');
       const peak=Math.max(1,...points.map(p=>p.n));
@@ -174,6 +207,7 @@
       for(const r of sea.regions){
         const line=node('div',undefined,'mb-region');
         line.append(node('span',r.name),node('b',r.current));region.append(line);
+        line.style.setProperty('--share',100*r.current/sea.total+'%');
       }
     }else region.append(node('p','Regional counts unavailable. Coverage varies across the Nordic and Baltic region.'));
     region.append(node('small','Natural Earth · geographic context only'));
@@ -181,11 +215,15 @@
     const credit=node('small','© Fintraffic / Digitraffic · CC BY 4.0 · filtered AIS. ADSB.lol · ODbL 1.0. Sample changes may reflect reception.');
     content.append(credit);
   }
-  async function official(box,at){
+  async function official(box,at,key){
     const state=node('p','Checking official publications…');box.append(state);
     try{
       const data=await root.NWBriefPublications(at);
       if(!box.isConnected)return;
+      if(data.latest){
+        key.append(node('p','Publication · '+date(data.latest.at)+' · '+data.latest.publisher),
+          node('strong',data.latest.title),node('small',data.recent+' timed '+(data.recent===1?'match':'matches')+' · Publication does not establish incident time.'));
+      }else key.append(node('small',data.count?'No matched official titles with a confirmed publication time in this window. Date-only entries excluded.':'Official coverage unavailable.'));
       state.textContent=data.count?data.total+' topic matches among '+data.count+' titles · Showing '+data.items.length+' by publication date. Titles do not verify events.':
         'No current publication sample available.';
       for(const item of data.items){
@@ -205,15 +243,17 @@
       'Current evidence is insufficient to assess changes across the region.'));
     const key=section('Key Developments · Last 24 hours');
     const recent=known.filter(r=>r.recent);
-    for(const r of recent.slice(0,4))key.append(node('p',r.title+' · '+r.timestamp));
-    if(!recent.length)key.append(node('p','No qualifying developments with a verified time in this selection. Coverage is incomplete.'));
+    for(const r of recent.slice(0,4))key.append(node('p',displayTitle(r.title)+' · '+r.source+' · '+r.timestamp));
+    if(!recent.length)key.append(node('p','No timed developments in the selected evidence. Coverage is partial.'));
     else key.append(node('small','Showing '+Math.min(recent.length,4)+' of '+recent.length+' · Report times may differ from event times.'));
     content.append(lead,key);
     activity(report,lead);
     const news=section('News & Official Reports');
     news.append(node('p',report.news+' stored news items · GDELT and external event feeds paused on staging.'));
     content.append(news);
-    official(news,report.at);
+    const print=content.querySelector('.br-actions button:last-child');
+    print.disabled=true;
+    official(news,report.at,key).finally(()=>{print.disabled=false;});
   }
   function view(report,archived=false){
     const isMorning=report.kind==='morning';
@@ -248,16 +288,40 @@
     for(const gap of report.gaps)list.append(node('li',gap));
     gaps.append(list);
     if(!isMorning||archived)gaps.append(node('p','Relevant stored news evaluated: '+report.news));
-    content.append(gaps);
+    if(isMorning&&!archived){
+      const pair=node('div',undefined,'mb-quality');
+      pair.append(change,gaps);content.append(pair);
+    }else content.append(gaps);
     for(const mode of [...modes,'Examples']){
       const rows=report.rows.filter(r=>mode==='Examples'?r.flag:!r.flag&&r.mode===mode);
       if(!rows.length)continue;
       const group=node('section',undefined,'br-group');group.dataset.mode=mode;
+      if(isMorning&&!archived&&rows.length===1&&rows[0].scope==='Cache sample'&&mode==='Observed'){
+        const r=rows[0];
+        group.classList.add('mb-cache');
+        group.append(node('small','Observed · ADS-B cache sample · '+r.timestamp+' · '+r.gaps));
+        content.append(group);continue;
+      }
       group.append(node('h3',mode==='Examples'?'Examples & test data':mode));
+      if(isMorning&&mode==='Unknown'){
+        const table=node('table',undefined,'mb-unknown'),head=table.createTHead().insertRow();
+        const common=rows.every(r=>r.scope==='Archived record'&&r.source===rows[0].source&&r.gaps===rows[0].gaps);
+        if(common)group.append(node('small',rows[0].source+' · '+rows[0].gaps));
+        const labels=common?['Unverified record','Collection time','Report change']:['Unverified record','Source & time','Limitation'];
+        for(const label of labels)head.append(node('th',label));
+        const body=table.createTBody();
+        for(const r of rows){
+          const tr=body.insertRow();
+          const fields=common?[displayTitle(r.title),r.timestamp.replace(/^Collector · /,''),r.change||'—']:
+            [displayTitle(r.title),r.source+' · '+r.timestamp,r.gaps];
+          for(const value of fields)tr.append(node('td',value));
+        }
+        group.append(table);content.append(group);continue;
+      }
       for(const r of rows){
         const item=node('article');
         item.append(node('small',[r.flag||r.scope,r.change].filter(Boolean).join(' · ')),
-          node('h4',r.title),node('p',r.source+' · '+r.timestamp,'br-source'));
+          node('h4',displayTitle(r.title)),node('p',r.source+' · '+r.timestamp,'br-source'));
         if(r.basis)item.append(node('p','Evidence · '+r.basis));
         item.append(node('p','Data quality · '+r.quality+'  /  Uncertainty · '+r.uncertainty),node('p','Data gaps · '+r.gaps));
         group.append(item);
@@ -268,13 +332,13 @@
     content.append(node('p','Observed = measurement only. Assessed = interpretation supported by evidence. Neither establishes a threat.','br-note'),storageNote());
   }
   function geographic(current){
-    open('Geographic Insights','NordicWatch · v4.8 STAGING');
+    open('Geographic Insights','NordicWatch · v4.9 STAGING');
     root.NWGeographic.mount({reports:history(),current,node,button,date,name,content,view,insights});
   }
   function insights(current,days=7){
     const reports=history();
     current=current||reports[0];
-    open('Intelligence & Insights','NordicWatch · v4.8 STAGING');
+    open('Intelligence & Insights','NordicWatch · v4.9 STAGING');
     const nav=node('div',undefined,'br-head br-screen');
     const windows=node('div',undefined,'ins-windows');
     for(const n of [1,7,30]){
@@ -344,7 +408,7 @@
   }
   get('showInsights').onclick=()=>insights();
   function archive(){
-    open('Report archive','NordicWatch · v4.8 STAGING');
+    open('Report archive','NordicWatch · v4.9 STAGING');
     const reports=history();
     content.append(node('p','Open a saved snapshot without generating a new report.','br-note'));
     if(!reports.length)content.append(node('p','No briefs saved here. Open Morning Brief or Evening Brief to create one.'));

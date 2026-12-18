@@ -74,6 +74,17 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    }
    await click('#briefClose');
    await page.evaluate(()=>{
+     const t=Date.now();
+     const developments=['ABC · Q15','DEF · Q16','GHI · @@@@@@@@'].map((title,i)=>({signal:{
+       id:'local-'+i,title,domain:'AVIATION',source:'Public ADS-B',timestamp:t-85000000}}));
+     NWBrief.present({snapshot:{kind:'morning',t},developments},{});
+   });
+   assert.equal(await page.locator('.mb-unknown tbody tr').count(),3);
+   assert.match(await page.innerText('#briefContent'),/Unknown callsign/);
+   assert.equal(await page.locator('.mb-unknown th').last().innerText(),'Report change');
+   assert(await page.locator('#briefDrawer .sheet').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   await click('#briefClose');
+   await page.evaluate(()=>{
      for(let i=0;i<31;i++)NWBrief.present({snapshot:{kind:'morning',t:1700000000000+i}},{});
    });
    const capped=await read();

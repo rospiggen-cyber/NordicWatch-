@@ -62,3 +62,24 @@ test('24 hour selection excludes stale, future, imprecise and example reports',(
   for(const item of [timed(-86400001),timed(1),{...news,timePrecision:'DATE'},{...news,mock:true},{...news,timeStatus:'TIME_UNCERTAIN'}])
     assert.ok(!report([item]).rows[0].recent);
 });
+test('military cache separates empty, expired, missing and future samples',()=>{
+  const data={at:now-120000,count:0,times:[]};
+  assert.deepEqual(api.airReading(data,now),{count:0,expired:0});
+  assert.deepEqual(api.airReading({...data,count:2,times:[now-601000,now-120000]},now),{count:1,expired:1});
+  for(const x of [null,{...data,at:now+1},{...data,at:now-600001},{...data,count:1}])assert.equal(api.airReading(x,now),null);
+});
+test('AIS assessment requires continuous samples and aligned historical reference',()=>{
+  const sea={at:now,total:120,series:[0,1,2,3].map(i=>({at:now-(3-i)*600000,n:90+i*10}))};
+  const b={current:120,ref:now,used:5,delta:20,base:100,threshold:25};
+  assert.match(api.assess(sea,b).summary,/up 30.*median 100/);
+  for(const x of [{...b,used:4},{...b,ref:now-1},{...b,current:100},null])
+    assert.doesNotMatch(api.assess(sea,x).summary,/median/);
+  sea.series.splice(1,1);
+  assert.equal(api.assess(sea,null).points.length,2);
+  assert.doesNotMatch(api.assess(sea,null).summary,/up 30/);
+});
+test('placeholder callsigns are labelled and indexed news is not a timed development',()=>{
+  assert.equal(api.displayTitle('AN28 · @@@@@@@@'),'AN28 · Unknown callsign');
+  assert.equal(api.displayTitle('LJ35 · BR301'),'LJ35 · BR301');
+  assert.ok(!report([{...news,timestampSource:'seendate'}]).rows[0].recent);
+});

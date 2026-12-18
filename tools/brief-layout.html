@@ -192,3 +192,31 @@
  #briefDrawer.show #briefContent .br-group:last-of-type article:last-child{break-after:avoid}
 }
 </style>
+<style>
+.mb-quality{display:grid;grid-template-columns:1fr 1.25fr;gap:8px}
+@media screen and (max-width:680px){.mb-quality{display:block}}
+.mb-unknown{table-layout:fixed;width:100%;border-collapse:collapse;font-size:12px}
+.mb-unknown td,.mb-unknown th{text-align:left;vertical-align:top;padding:6px;border-bottom:1px solid #33516b}
+.mb-unknown th:first-child{width:24%}
+.mb-unknown tr{break-inside:avoid}
+#briefContent .mb-panel svg{width:42%;max-width:164px}
+.mb-region{background:linear-gradient(to right,#1a4c63 var(--share),transparent var(--share));margin-bottom:2px;padding:1px 3px}
+#briefContent .mb-panel strong{color:#e2f6ff}
+@media print{
+ @page morning{size:A4;margin:0}
+ body.nw-layout:has(#briefDrawer.show .mb-grid){page:morning}
+ #briefDrawer.show:has(.mb-grid) .brief-sheet{padding:8mm 11mm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+ #briefDrawer.show:has(.mb-grid) .sheethead{position:static;margin:0 0 3mm 14mm}
+ #briefDrawer.show:has(.mb-grid) .sheethead h2{font-size:15pt}
+ #briefDrawer.show #briefContent .mb-region{background:linear-gradient(to right,#c6e6f4 var(--share),transparent var(--share))!important;print-color-adjust:exact}
+ #briefDrawer.show #briefContent .mb-quality{break-inside:avoid;font-size:8pt}
+ #briefDrawer.show #briefContent .mb-quality :is(ul,p){font-size:8pt}
+ #briefDrawer.show #briefContent .mb-cache{margin:2pt 0}
+ #briefDrawer.show #briefContent .mb-quality .br-gaps li{line-height:1.15}
+ #briefDrawer.show #briefContent .mb-unknown{font-size:8pt}
+ #briefDrawer.show #briefContent .mb-unknown :is(td,th){padding:2pt}
+ #briefDrawer.show #briefContent .mb-unknown thead{display:table-header-group}
+ #briefDrawer.show #briefContent .mb-panel svg{max-width:100pt}
+ #briefDrawer.show #briefContent .mb-grid{grid-template-columns:1fr 1.2fr}
+}
+</style>

@@ -243,7 +243,9 @@
     const {articles,health}=publications(cache,at,permitted);
     const current=articles.filter(d=>!d.stale&&d.received<=at);
     const matches=current.filter(d=>briefMatch(d.title));
-    return {health,count:current.length,total:matches.length,items:matches.slice(0,3)};
+    const timed=matches.filter(d=>d.date.length>10&&d.at<=at&&at-d.at<=day);
+    return {health,count:current.length,total:matches.length,items:matches.slice(0,3),
+      recent:timed.length,latest:timed[0]};
   };
   async function loadCache(){
     pending=true;readAt=Date.now();showPublications();

@@ -901,3 +901,24 @@ selection and excludes sample metadata, positions, unknowns and fixtures.
 The local archive retains the selected evidence, not the live supplement.
 Save the generated report as PDF to retain the chart and publications.
 Disable browser headers and footers in the print dialog.
+
+### v4.9 · Morning Intelligence Brief
+
+The /mil cache covers a limited ADSB.lol selection (54–71° N, 5–32° E).
+At report time, check the validated cache and each estimated position time
+against ten minutes. Empty, expired and unavailable samples have distinct
+labels. No raw tracks enter the evidence archive.
+
+The short AIS change compares endpoints of at least four consecutive
+positive eligible counts, 5–15 minutes apart, up to 18 samples. Only use
+the local seven-day reference if it matches the same sample timestamp and
+total and has at least five prior same-hour UTC dates. The review threshold
+is the largest of 5, 25% of the median or three median absolute deviations
+(rounded up). Changes can reflect reception or selection.
+
+The 24-hour panel separately labels timed official publications. Date-only
+and indexed-only items cannot qualify on that basis. A title is not event
+confirmation. No new upstream calls, scoring rules or alert changes.
+Generate a fresh morning report for the full printable supplement.
+Print uses a named A4 page with internal margins. Large tables can continue
+onto subsequent pages with repeated headings.
