@@ -70,6 +70,44 @@ async function request(path,send){
   if(text.length>4000000)throw {status:res.status,kind:'SIZE_LIMIT'};
   try{return JSON.parse(text);}catch{throw {status:res.status,kind:'INVALID_JSON'};}
 }
+const hour=3600000;
+const floorDay=now=>Math.floor(now/day)-90;
+export function hourly(history,now){
+  const slots=new Map();
+  for(const h of (Array.isArray(history)?history.slice(-36):[])){
+    if(!h||test(h)||h.scope!=='baltic-v1'||!Number.isSafeInteger(h.at)||h.at>now||h.at<floorDay(now)*day||
+      !Number.isSafeInteger(h.eligible)||h.eligible<=0||h.eligible>10000000||
+      h.count!==Math.min(MAX,h.eligible)||h.capped!==(h.eligible>MAX)||
+      !Array.isArray(h.regionalV1)||h.regionalV1.length!==7||
+      !h.regionalV1.every(n=>Number.isSafeInteger(n)&&n>=0)||
+      h.regionalV1.reduce((a,b)=>a+b,0)!==h.eligible)continue;
+    const slot=Math.floor(h.at/hour);
+    if(!slots.has(slot)||slots.get(slot).at<h.at)slots.set(slot,{slot,at:h.at,bins:h.regionalV1});
+  }
+  return [...slots.values()];
+}
+// SQLite is attached to the existing staging Durable Object. Only hour, sample time
+// and regional totals enter the long-lived table. Replaying a tick is idempotent.
+function retain(sql,history,now){
+  sql.exec('DELETE FROM civil_hour_v1 WHERE slot < ?',floorDay(now)*24);
+  for(const p of hourly(history,now)){
+    sql.exec(`INSERT INTO civil_hour_v1(slot,at,bins) VALUES (?,?,?)
+      ON CONFLICT(slot) DO UPDATE SET at=excluded.at,bins=excluded.bins
+      WHERE excluded.at>civil_hour_v1.at`,p.slot,p.at,JSON.stringify(p.bins));
+  }
+}
+function baseline(sql,now,at,health){
+  const min=floorDay(now)*24,max=Math.floor(now/hour);
+  const stats=sql.exec('SELECT COUNT(*) AS hours, MIN(at) AS first, MAX(at) AS last FROM civil_hour_v1 WHERE slot BETWEEN ? AND ?',min,max).one();
+  const result={scope:'baltic-v1',...stats};
+  if(!health&&Number.isSafeInteger(at)&&at<=now&&now-at<=1200000){
+    // Only the matching UTC hour is needed for all three rolling comparisons.
+    const ref=Math.floor(at/hour);
+    result.points=sql.exec('SELECT at,bins FROM civil_hour_v1 WHERE slot BETWEEN ? AND ? AND slot%24=? ORDER BY slot',
+      ref-90*24,ref,ref%24).toArray().map(p=>({at:p.at,bins:JSON.parse(p.bins)}));
+  }
+  return result;
+}
 export async function collect(store,now,send=(url,options)=>globalThis.fetch(url,options)){
   const state=await store.get('state')||{history:[]};
   if(now<state.next){
@@ -122,12 +160,20 @@ export async function collect(store,now,send=(url,options)=>globalThis.fetch(url
     }
   }
   await store.put('state',state);
+  if(store.sql)retain(store.sql,state.history,now);
 }
 function response(data,status=200){
   return Response.json(data,{status,headers:{'Access-Control-Allow-Origin':origin,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 }
 export class Pilot {
-  constructor(ctx){this.ctx=ctx;this.store=ctx.storage;}
+  constructor(ctx){
+    this.ctx=ctx;this.store=ctx.storage;
+    const sql=this.store.sql;
+    if(sql)ctx.blockConcurrencyWhile(async()=>{
+      sql.exec('CREATE TABLE IF NOT EXISTS civil_hour_v1(slot INTEGER PRIMARY KEY, at INTEGER NOT NULL, bins TEXT NOT NULL)');
+      retain(sql,(await this.store.get('state'))?.history,Date.now());
+    });
+  }
   async run(){
     if(!this.running)this.running=collect(this.store,Date.now()).finally(()=>{this.running=null;});
     return this.running;
@@ -142,6 +188,7 @@ export class Pilot {
       if(!state&&await this.store.getAlarm()===null)await this.store.setAlarm(Date.now()+1000);
       const {sample,history,...info}=state||{status:'STARTING'};
       const body={source:'Fintraffic / Digitraffic',license:'CC BY 4.0',stage:'ais-staging',...info};
+      if(this.store.sql)body.baseline=baseline(this.store.sql,Date.now(),sample?.at,url.pathname==='/health');
       return response(url.pathname==='/health'?body:{...body,history:history||[],sample:sample||null});
     }catch{return response({status:'STORAGE_ERROR'},503);}
   }

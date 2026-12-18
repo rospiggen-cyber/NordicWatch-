@@ -30,6 +30,11 @@ const mf=new Miniflare(convertV4MiniflareOptions({workers:[{
    assert.equal(data.sample.rows.length,1);
    assert.deepEqual(data.sample.regionalV1,[0,0,0,0,0,1,0]);
    assert.deepEqual(data.history[0].regionalV1,data.sample.regionalV1);
+   assert.equal(data.baseline.hours,1);
+   assert.deepEqual(data.baseline.points,[{at:data.sample.at,bins:data.sample.regionalV1}]);
+   const health=await (await mf.dispatchFetch('https://localhost/health')).json();
+   assert.equal(health.baseline.last,data.sample.at);
+   assert.equal(health.baseline.points,undefined);
    await Promise.all([read(),read(),read()]);
    assert.deepEqual(calls,['locations','vessels']);
    console.log('AIS runtime, shared cache and isolated outbound fixture passed');

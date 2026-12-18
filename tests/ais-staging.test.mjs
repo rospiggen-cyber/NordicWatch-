@@ -104,3 +104,13 @@ test('seven pre-limit windows include each eligible position once and match the 
  assert.equal(state.history[0].eligible,351);
  assert.doesNotMatch(JSON.stringify(state.history),/mmsi|rows|lat|lon/);
 });
+test('central hourly history selects latest valid pre-cap counts, no identifiers or gap filling',async()=>{
+ const {hourly}=await import('../cloudflare/ais-staging.mjs');
+ const t=Math.floor(now/3600000)*3600000+600000;
+ const h={scope:'baltic-v1',at:t,count:300,capped:true,eligible:305,regionalV1:[1,2,3,4,5,6,284],rows:['private']};
+ const invalid=[{test:true},{capped:false},{at:t+1},{at:t-91*86400000},{count:1},{eligible:300},{regionalV1:[305]}];
+ assert.deepEqual(hourly(invalid.map(b=>({...h,...b})),t),[]);
+ const rows=hourly([h,{...h,at:t-600000},{...h,at:t-7200000}],t);
+ assert.equal(rows.length,2);
+ assert.deepEqual(rows[0],{at:t,slot:Math.floor(t/3600000),bins:h.regionalV1});
+});
