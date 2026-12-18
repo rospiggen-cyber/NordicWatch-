@@ -189,10 +189,24 @@
     toggle.className='mb-lang';
     lead.firstChild.append(toggle);
     const title=node('strong'),analysis=node('p'),refs=node('small');
-    lead.append(title,analysis,refs);
+    const press=node('p',undefined,'br-source');
+    lead.append(title,analysis,refs,press);
+    let coverage;
+    function summarize(){
+      if(coverage===undefined)return;
+      if(!coverage?.ready){
+        press.textContent=swedish?'Regional nyhetsbevakning saknas.':'Regional news coverage unavailable.';
+        return;
+      }
+      const {matched,ready,items}=coverage;
+      const countries=items.filter(c=>c.rows.length).length;
+      press.textContent=swedish?
+        'Regionala nyheter · '+matched+(matched===1?' strategisk träff':' strategiska träffar')+' från '+countries+' utgivarländer · '+ready+'/8 flöden tillgängliga.':
+        'Regional news · '+matched+' strategic '+(matched===1?'match':'matches')+' from '+countries+' publisher '+(countries===1?'country':'countries')+' · '+ready+'/8 feeds available.';
+    }
     let swedish=false;
     function render(sv){
-      swedish=sv;
+      swedish=sv;summarize();
       lead.lang=sv?'sv':'en';
       toggle.textContent=sv?'EN':'SV';
       toggle.setAttribute('aria-label',sv?'Show English summary':'Visa svensk sammanfattning');
@@ -258,6 +272,72 @@
     const group=node('div',undefined,'mb-grid');group.append(box,region);content.append(group);
     const credit=node('small','© Fintraffic / Digitraffic · CC BY 4.0 · filtered AIS. ADSB.lol · ODbL 1.0. Sample changes may reflect reception.');
     content.append(credit);
+    return data=>{coverage=data;summarize();};
+  }
+  // Optional navigation hints only. Link terms never affect matching or scoring.
+  const linkTerms=[
+    ['NATO',/nato/],['Baltic Sea',/baltic-sea|ostersjon|ostersjoen/],
+    ['Rail',/railway|railways|togtrafikken|tagtrafik/],['Bridges',/bridge|bridges|brua/],
+    ['Flight restrictions',/flight-restrictions/],['Airspace',/airspace|luftrom|luftrum/],
+    ['Electricity market',/electricity-market|elmarknad/],['Power grid',/power-grid|kraftnett|elnat/],
+    ['Fuel stations',/petrol-stations|fuel-stations/],['Pipelines',/pipeline|pipelines/],
+    ['Emergency services',/emergency-agency|emergency-services/],['Sabotage',/sabotage/],
+    ['Military capabilities',/military-capabilities/],['Vehicles',/vehicles|biler|fordon/],
+    ['Russia',/russia|russland|ryssland/],['Ukraine',/ukraine|ukraina/],['Poland',/poland|polen/],
+    ['Microsoft',/microsoft/],['Vulnerabilities',/vulnerability|vulnerabilities/],
+    ['Cyberattacks',/cyberattack|cyberattacks|cyberattacker|cyber-attack/]
+  ].map(([label,re])=>[label,new RegExp('(?:^|[-_.])(?:'+re.source+')(?:[-_.]|$)','i')]);
+  function articleLabel(row){
+    const slug=new URL(row.url).pathname.split('/').filter(Boolean).pop()||'';
+    const hints=linkTerms.filter(([,re])=>re.test(slug)).slice(0,2).map(([label])=>label);
+    return row.tags.join(' · ')+(hints.length?' — '+hints.join(', '):'');
+  }
+  async function strategicNews(box,at,updateSummary){
+    const status=node('small','Checking regional publishers…');
+    box.append(status);
+    try{
+      const data=await root.NWBriefRegional(at);
+      if(!box.isConnected)return;
+      updateSummary(data);
+      status.textContent='Grouped by publisher country. Topics from headlines, keywords after the dash from article links. Publication times in UTC.';
+      const grid=node('div',undefined,'mb-press-grid');
+      const more=node('div',undefined,'mb-press-grid mb-extra');
+      let extra=0;
+      function article(row){
+        const line=node('div',undefined,'mb-article');
+        const label=articleLabel(row);
+        const link=node('a',label+' ↗');
+        link.href=row.url;link.target='_blank';link.rel='noopener noreferrer';
+        const time=date(row.at).slice(5,16);
+        link.setAttribute('aria-label',row.publisher+' · '+label+' · '+time+' UTC');
+        line.append(link,node('small',row.publisher+' · '+time));
+        return line;
+      }
+      for(const country of data.items){
+        const group=node('div');
+        group.dataset.country=country.id;
+        group.append(node('strong',country.name+' · '+country.total));
+        if(country.rows.length)group.append(article(country.rows[0]));
+        else group.append(node('small',country.complete?'No topic match':country.paused?'Paused in this tab':'Feed unavailable'));
+        grid.append(group);
+        for(const row of country.rows.slice(1)){
+          more.append(article(row));extra++;
+        }
+      }
+      box.append(grid);
+      if(extra){
+        const toggle=button('',()=>expand(toggle.getAttribute('aria-expanded')!=='true'));
+        function expand(open){
+          toggle.setAttribute('aria-expanded',String(open));
+          toggle.textContent=open?'Show latest per country':'Show '+extra+' more '+(extra===1?'article':'articles');
+          more.classList.toggle('mb-collapsed',!open);
+        }
+        expand(false);box.append(toggle,more);
+      }
+    }catch{
+      status.textContent='Regional news unavailable.';
+      updateSummary(null);
+    }
   }
   async function official(box,at,key){
     const state=node('p','Checking official publications…');box.append(state);
@@ -301,13 +381,16 @@
     if(!recent.length)key.append(node('small','No verified event times in this selection.'));
     else key.append(node('small','Showing '+Math.min(recent.length,4)+' of '+recent.length+' · Report times may differ from event times.'));
     content.append(lead,key);
-    activity(report,lead);
+    const regional=section('Strategic News · Nordic & Baltic · Last 24 hours');
+    regional.classList.add('mb-press');
+    content.append(regional);
+    const updateSummary=activity(report,lead);
     const news=section('News & Official Reports');
     if(report.news)news.append(node('small',report.news+' additional stored news items.'));
     content.append(news);
     const print=content.querySelector('.br-actions button:last-child');
     print.disabled=true;
-    official(news,report.at,key).finally(()=>{print.disabled=false;});
+    Promise.allSettled([official(news,report.at,key),strategicNews(regional,report.at,updateSummary)]).finally(()=>{print.disabled=false;});
   }
   function view(report,archived=false){
     const isMorning=report.kind==='morning';
@@ -320,7 +403,7 @@
       heading.prepend(logo);
       if(!archived)morning(report);
     }
-    if(isMorning&&archived)content.append(node('p','Historical evidence only. Charts and official publications are available in the original PDF if saved.'));
+    if(isMorning&&archived)content.append(node('p','Historical evidence only. Charts, regional news and official publications are available in the original PDF if saved.'));
     const counts=node('div',undefined,'br-counts');
     for(const mode of modes){
       const box=node('div');box.dataset.mode=mode;
@@ -386,13 +469,13 @@
     content.append(node('p','Observed = measurement only. Assessed = interpretation supported by evidence. Neither establishes a threat.','br-note'),storageNote());
   }
   function geographic(current){
-    open('Geographic Insights','NordicWatch · v5.3 STAGING');
+    open('Geographic Insights','NordicWatch · v5.4 STAGING');
     root.NWGeographic.mount({reports:history(),current,node,button,date,name,content,view,insights});
   }
   function insights(current,days=7){
     const reports=history();
     current=current||reports[0];
-    open('Intelligence & Insights','NordicWatch · v5.3 STAGING');
+    open('Intelligence & Insights','NordicWatch · v5.4 STAGING');
     const nav=node('div',undefined,'br-head br-screen');
     const windows=node('div',undefined,'ins-windows');
     for(const n of [1,7,30]){
@@ -462,7 +545,7 @@
   }
   get('showInsights').onclick=()=>insights();
   function archive(){
-    open('Report archive','NordicWatch · v5.3 STAGING');
+    open('Report archive','NordicWatch · v5.4 STAGING');
     const reports=history();
     content.append(node('p','Open a saved snapshot without generating a new report.','br-note'));
     if(!reports.length)content.append(node('p','No briefs saved here. Open Morning Brief or Evening Brief to create one.'));

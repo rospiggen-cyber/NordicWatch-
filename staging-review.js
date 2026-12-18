@@ -291,6 +291,11 @@
     return {at,rows,ready,health,history:ready===5?cache.geoDaily:[],
       regional:cache?.regional,regionalDaily:cache?.regionalDaily};
   };
+  window.NWBriefRegional=async at=>{
+    await checkCache(true);
+    // Reuse the map selection at the report cutoff, without a historical comparison.
+    return window.NWGeographic.regional({at,regional:cache?.regional},null,'strategic',window.NWLicense);
+  };
   window.NWBriefPublications=async at=>{
     await checkCache(true);
     return briefSources(cache,at,permitted);

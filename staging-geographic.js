@@ -99,7 +99,7 @@
       const complete=mode==='mentions'?ready===8:available.has(region.id);
       const prior=previous?.counts?.[region.id]?.[mode];
       const comparable=complete&&Number.isInteger(prior)&&prior>=0&&prior<=(mode==='mentions'?800:100);
-      return {...region,rows:list,total:complete?list.length:list.length?'≥'+list.length:'—',
+      return {...region,paused:!license.permits(region.id,'regional'),rows:list,total:complete?list.length:list.length?'≥'+list.length:'—',
         earlier:comparable?prior:'—',delta:comparable?list.length-prior:null,complete};
     });
     return {items,ready,health,previous,scanned:rows.length,matched:rows.filter(r=>
@@ -282,5 +282,5 @@
       if(live&&header.isConnected)go(index);
     })();
   }
-  root.NWGeographic={mount};
+  root.NWGeographic={mount,regional};
 })(globalThis);

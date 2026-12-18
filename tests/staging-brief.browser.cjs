@@ -13,8 +13,19 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    page.setDefaultTimeout(6000);
    const errors=[];
    page.on('pageerror',e=>errors.push(e.message));
+   let reads=0;
    await page.route('**/*',route=>{
      const u=new URL(route.request().url());
+     if(u.pathname==='/publications'){
+       reads++;
+       const success=Date.now()-60000;
+       const item=(n,tags,at=success)=>({url:'https://www.svt.se/nyheter/'+n,tags,mentions:[],at});
+       const rows=[item(1,['Defence']),item('microsoft-vulnerability',['Cyber security'],success-60000),item(1,['Defence']),
+         item(3,[]),item(4,['Defence'],success-86400000)];
+       const regional={SWE:{success,status:'OK',count:rows.length,rows},
+         FIN:{success,status:'OK',count:0,rows:[]},NOR:{success:success-7200000,status:'OK',count:0,rows:[]}};
+       return route.fulfill({json:{stage:'evidence-staging',sources:{},regional},headers:{'access-control-allow-origin':origin}});
+     }
      if(u.origin!==origin)return route.abort();
      const file=path.join(dir,u.pathname==='/'?'index.html':u.pathname);
      if(!file.startsWith(dir+path.sep)||!fs.existsSync(file))return route.abort();
@@ -32,6 +43,20 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    assert.match(await page.innerText('#briefContent'),/No briefs saved/);
    await click('#briefClose');
    await menu('#morningBrief');
+   await page.locator('.mb-press-grid').first().waitFor();
+   assert.equal(reads,1);
+   assert.equal(await page.locator('.mb-press [data-country]').count(),8);
+   assert.match(await page.innerText('.mb-press [data-country=SWE]'),/Sweden · 2.*Defence/s);
+   assert.match(await page.innerText('.mb-press [data-country=FIN]'),/Finland · 0.*No topic match/s);
+   assert.match(await page.innerText('.mb-press [data-country=NOR]'),/Feed unavailable/);
+   assert.equal(await page.locator('.mb-press a:visible').count(),1);
+   await click('.mb-press button');
+   assert.equal(await page.locator('.mb-press a:visible').count(),2);
+   assert.match(await page.innerText('.mb-extra'),/Microsoft, Vulnerabilities/);
+   await click('.mb-press button');
+   await page.emulateMedia({media:'print'});
+   assert.equal(await page.locator('.mb-press a:visible').count(),2);
+   await page.emulateMedia({media:'screen'});
    assert.match(await page.innerText('#briefContent'),/first snapshot/);
    assert.match(await page.innerText('#briefContent'),/no current verified snapshot/);
    for(const label of ['Executive Summary','Key Developments','Air & Maritime Activity','Regional Overview','News & Official Reports','Data Quality'])
@@ -41,6 +66,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    assert(await page.locator('#briefDrawer .sheet').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    if(!mobile&&process.env.NW_BRIEF_OUT)await page.pdf({preferCSSPageSize:true,path:process.env.NW_BRIEF_OUT+'-morning.pdf'});
    await click('.mb-lang');
+   assert.match(await page.innerText('#briefContent'),/Regionala nyheter · 2 strategiska/);
    assert.match(await page.innerText('#briefContent'),/Sammanfattning/);
    assert.match(await page.innerText('#briefContent'),/Mottagningen påverkar/);
    await click('.mb-lang');
@@ -57,6 +83,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.locator('.br-entry').last().click();
    assert.match(await page.innerText('#briefTitle'),/Morning/);
    assert.match(await page.innerText('#briefContent'),/Historical snapshot/);
+   assert.equal(await page.locator('.mb-press').count(),0);
    assert.deepEqual((await read())[1],original);
    assert.equal((await read()).length,2);
    assert(await page.locator('#briefDrawer .sheet').evaluate(el=>el.scrollWidth<=el.clientWidth+1));

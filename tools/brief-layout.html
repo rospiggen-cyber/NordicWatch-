@@ -233,3 +233,19 @@
 #briefContent .mb-lang{float:right;min-width:44px;margin:-5px 0 2px 6px;font-size:13px;border-radius:8px}
 #briefContent .mb-lang:focus-visible{outline:2px solid #81e7fb}
 </style>
+<style>
+.mb-press-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin:9px 0}
+.mb-press-grid>div{border-top:1px solid #33516b;padding-top:6px;break-inside:avoid}
+.mb-article{overflow-wrap:anywhere;font-size:13px}
+.mb-article a{display:inline-block;padding:4px 0;text-underline-offset:3px}
+@media screen{.mb-press .mb-collapsed{display:none}}
+@media screen and (max-width:620px){.mb-press-grid{grid-template-columns:1fr}}
+@media print{
+ #briefDrawer.show #briefContent .mb-press{break-inside:auto}
+ .mb-press button{display:none}
+ .mb-press-grid{gap:3pt 8pt;margin:3pt 0}
+ .mb-press-grid>div{padding-top:2pt}
+ .mb-article a{padding:0}
+ #briefDrawer.show #briefContent .mb-press-grid :is(strong,small){font-size:7.8pt}
+}
+</style>

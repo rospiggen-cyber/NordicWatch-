@@ -1014,3 +1014,14 @@ review for wider use. Free staging uses derived topics, country codes, times
 and direct links only. No article copy, images or RSS descriptions displayed.
 See https://yle.fi/aihe/a/20-10008076 for Yle restrictions including paid
 services and advertising. Tab pauses do not change the central collector.
+
+### v5.4 Morning Brief
+
+The live morning report reads the existing publications cache once for both
+official and regional selections. Strategic News uses Geographic Insights'
+regional strategic filter at the report timestamp. Country means publisher
+country. Optional dictionary labels after the dash derive from URL terms
+and never influence selection. The summary counts articles, not events.
+Show the latest per publisher country first, with remaining links available
+on expansion and in print. As with official publications, save the PDF for
+a historical copy. No regional feed payload is written to the local archive.
