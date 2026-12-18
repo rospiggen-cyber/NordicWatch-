@@ -96,7 +96,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.click('#betaGuide summary');
    await page.fill('#betaText','Local feedback fixture');
    const [file]=await Promise.all([page.waitForEvent('download'),page.click('#betaSave')]);
-   assert.match(fs.readFileSync(await file.path(),'utf8'),/v5\.1[^]*Local feedback fixture/);
+   assert.match(fs.readFileSync(await file.path(),'utf8'),/v5\.2[^]*Local feedback fixture/);
    await page.click('#personalWatchOpen');
    await page.fill('#personalWatchName','Fixture');
    await page.fill('#personalWatchLat','60');

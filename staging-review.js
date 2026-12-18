@@ -279,6 +279,17 @@
     if((brief!==true&&!dialog.open)||document.hidden||Date.now()-readAt<300000||!Object.keys(providers).some(permitted))return;
     return request=loadCache();
   }
+  window.NWGeoPublications=async()=>{
+    await checkCache(true);
+    const at=Date.now();
+    const {articles,health}=publications(cache,at,permitted);
+    const rows=articles.filter(a=>!a.stale);
+    const ready=Object.keys(providers).filter(key=>{
+      const size=rows.filter(a=>a.feed===key).length;
+      return size>0&&size===cache.sources[key].count;
+    }).length;
+    return {at,rows,ready,health,history:ready===5?cache.geoDaily:[]};
+  };
   window.NWBriefPublications=async at=>{
     await checkCache(true);
     return briefSources(cache,at,permitted);

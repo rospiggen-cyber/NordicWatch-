@@ -120,26 +120,70 @@ export async function collect(store,key,now,send=fetch,clock=Date.now){
 function response(data,status=200){
   return Response.json({stage,...data},{status,headers:{'Access-Control-Allow-Origin':origin,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 }
+// Keep literal name patterns in sync with staging-geographic.js (covered by parity test).
+  const countries=[
+    ['ISL','Iceland','ísland'],
+    ['NOR','Norway','norge|noreg'],
+    ['SWE','Sweden','sverige'],
+    ['FIN','Finland','suomi'],
+    ['DNK','Denmark','danmark'],
+    ['EST','Estonia','estland|eesti'],
+    ['LVA','Latvia','lettland|latvija'],
+    ['LTU','Lithuania','litauen|lietuva']
+  ].map(([id,name,aliases])=>({id,
+    match:new RegExp('(?<![\\p{L}\\p{N}_])(?:'+name+'|'+aliases+')(?![\\p{L}\\p{N}_])','iu')}));
+
+export function dailySample(sources,now){
+  const counts=Object.fromEntries(countries.map(r=>[r.id,0]));
+  const sizes={};
+  for(const key of Object.keys(feeds)){
+    const feed=sources[key];
+    if(feed?.status!=='OK'||!Number.isSafeInteger(feed.success)||feed.success>now||
+       now-feed.success>2*hour||!feed.rows?.length||feed.rows.length>100)return null;
+    sizes[key]=feed.rows.length;
+    for(const row of feed.rows){
+      if(fixture(row)||!row.title)return null;
+      for(const r of countries)if(r.match.test(row.title.normalize('NFC')))counts[r.id]++;
+    }
+  }
+  return {at:now,counts,sizes};
+}
+const historyKey='geo-daily-v1';
+export async function saveSample(store){
+  const data=await store.get([...Object.keys(feeds),historyKey]);
+  const now=Date.now(),today=Math.floor(now/day);
+  const history=(data.get(historyKey)||[]).filter(x=>Math.floor(x.at/day)>=today-90);
+  const sample=dailySample(Object.fromEntries(data),now);
+  if(sample){
+    if(Math.floor(history.at(-1)?.at/day)===today)history.pop();
+    history.push(sample);
+  }
+  await store.put(historyKey,history);
+}
 export class EvidenceIndex{
   constructor(ctx){this.store=ctx.storage;}
   async alarm(){
     // Schedule first so an upstream failure cannot stop subsequent collections.
     await this.store.setAlarm(Date.now()+hour+5000);
     await Promise.all(Object.keys(feeds).map(key=>collect(this.store,key,Date.now())));
+    await saveSample(this.store);
   }
   async fetch(req){
     const now=Date.now(),sources={};
     const alarm=await this.store.getAlarm();
     // Bootstrap newly added feeds once. Existing per-source reservations still apply.
     if(alarm===null||(alarm>now+5000&&!await this.store.get('council')))await this.store.setAlarm(now+1500);
+    // Seed from existing validated cache on upgrade, without extra publisher requests.
+    if(!await this.store.get(historyKey))await saveSample(this.store);
+    const snapshot=await this.store.get([...Object.keys(feeds),historyKey]);
     for(const key of Object.keys(feeds)){
-      const {rows=[],...info}=await this.store.get(key)||{status:'STARTING'};
+      const {rows=[],...info}=snapshot.get(key)||{status:'STARTING'};
       const stale=!info.success||now-info.success>2*hour;
       const available=info.success&&now-info.success<=day?rows:[];
       sources[key]={...info,stale,count:available.length};
       if(new URL(req.url).pathname==='/publications')sources[key].rows=available;
     }
-    return response({sources});
+    return response({sources,geoDaily:snapshot.get(historyKey)});
   }
 }
 export default {

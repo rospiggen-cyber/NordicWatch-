@@ -49,3 +49,35 @@ test('exclude fixtures, unknowns, degraded data, unrelated scopes and sources wi
     assert.equal(get(current).rows.length,0);
   }
 });
+
+import {dailySample,saveSample} from '../cloudflare/evidence-staging.mjs';
+test('official feeds match daily server counts, compare exact dates and withhold partial deltas',async()=>{
+  const keys=['se','prop','no','eu','council'];
+  const sources=Object.fromEntries(keys.map((k,i)=>[k,{status:'OK',success:at,rows:[{title:[
+    'Sverige Sverige Suomi','Norway and Ísland','Denmark Danmark Eesti','Latvija Lietuva','Sweden Finlandia'
+  ][i]}]}]));
+  const older=dailySample(sources,at);
+  const sample={ready:5,rows:Object.values(sources).flatMap(s=>s.rows),history:[older],at:at+7*86400000};
+  const items=geo.official(sample,7).items;
+  assert.equal(items.length,8);
+  for(const item of items){
+    assert.equal(item.total,item.id==='SWE'?2:1);
+    assert.equal(item.delta,0);
+  }
+  assert.equal(geo.official(sample,30).items[0].delta,null);
+  sample.ready=4;sample.rows.pop();
+  assert.equal(geo.official(sample,7).items[2].total,'≥1');
+  assert.equal(geo.official({...sample,rows:[]},7).items[0].total,'—');
+  assert.equal(geo.official(sample,7).items[0].delta,null);
+  assert.equal(dailySample(sources,at+7200001),null);
+  const now=Date.now();
+  for(const s of Object.values(sources))s.success=now;
+  let saved=[{at:now-91*86400000},{at:now-90*86400000}];
+  const store={get:async()=>new Map(Object.entries({...sources,'geo-daily-v1':saved})),put:async(k,v)=>saved=v};
+  await saveSample(store);await saveSample(store);
+  assert.equal(saved.length,2);
+  assert.equal(saved[1].counts.SWE,2);
+  assert.equal(JSON.stringify(saved).includes('Sverige'),false);
+  sources.no.status='TIMEOUT';
+  assert.equal(dailySample(sources,now),null);
+});

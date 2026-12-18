@@ -31,6 +31,8 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await menu('#showInsights');
    const geo=()=>page.getByRole('button',{name:'Geographic Insights'}).click();
    await geo();
+   await page.getByText('Insufficient data for comparison').waitFor();
+   await page.getByRole('button',{name:'Saved briefs'}).click();
    assert.match(await page.innerText('#briefContent'),/Insufficient data/);
    assert.equal(await read(),null);
    await click('#briefClose');
@@ -48,12 +50,13 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    });
    const saved=await read();
    await geo();
+   await page.getByRole('button',{name:'Saved briefs'}).click();
    await click('.geo-map [data-id=SWE] text');
    const body=()=>page.innerText('.geo-detail');
    assert.match(await body(),/\+2/);
    assert.doesNotMatch(await body(),/hidden/);
    if(process.env.NW_GEO_OUT)await page.screenshot({path:process.env.NW_GEO_OUT+mobile+'.png'});
-   await click('.geo-mode button:nth-child(2)');
+   await click('.geo-grid .geo-mode button:nth-child(2)');
    assert.equal(await page.textContent('.geo-map [data-id=SWE] text'),'SWE +2');
    assert.equal(await page.textContent('.geo-map [data-id=DNK] text'),'DNK —');
    await click('.geo-keys [data-id=LTU]');
@@ -74,6 +77,21 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    assert.deepEqual(await read(),saved);
    assert.deepEqual(errors,[]);
    console.log(mobile?'Pixel 7 Geographic passed':'Desktop Geographic passed');
+   await page.route('**/publications',route=>{
+     const success=Date.now()-10000;
+     const sources={};
+     for(const [key,id] of Object.entries({se:'HE111',prop:'HE031',eu:'ip_26_1',no:'123',council:'2025/01/01/example'})){
+       sources[key]={success,status:'OK',count:1,stale:false,rows:[{id,title:'Finland and Suomi',date:key==='eu'?'2025-01-01T00:00:00.000Z':'2025-01-01'}]};
+     }
+     return route.fulfill({json:{stage:'evidence-staging',sources},headers:{'access-control-allow-origin':origin}});
+   });
+   await page.reload();await menu('#showInsights');await geo();
+   await page.getByText('FIN 5',{exact:true}).waitFor();
+   assert.equal(await page.locator('.geo-detail a').count(),5);
+   assert.equal(await page.textContent('.geo-map [data-id=SWE] text'),'SWE 0');
+   await page.getByRole('button',{name:'90 days',exact:true}).click();
+   assert.match(await body(),/90 UTC days/);
+   assert.deepEqual(errors,[]);
    await page.close();
   }
  }finally{await browser.close();}

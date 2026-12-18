@@ -978,3 +978,17 @@ Use SV or EN in Executive Summary before printing. Source titles remain
 in their original language. Matching long headlines or numbered Russian
 sanctions packages can share related links across publishers within 48 h.
 Grouping is for reading only and does not increase evidence scores.
+
+### v5.2 Geographic Insights
+
+Official feeds reads the same permission-filtered publications cache as Review.
+Country labels count documents whose titles explicitly name the country, once per
+document and country. Publisher location and event location are not inferred.
+Only five complete fresh samples support a zero or delta. With incomplete data
+positive counts are lower bounds. Saved briefs retain their original selection.
+
+The staging EvidenceIndex alarm keeps the latest complete sample per UTC day
+for today and the preceding 90 days under geo-daily-v1. The upgrade seeds from
+the existing cache. Only time, feed sizes and eight counts are retained there.
+The 7/30/90 day controls compare rolling snapshots on exact dates, not cumulative
+publication volumes. Missing dates stay blank. No backfill or scoring changes.
