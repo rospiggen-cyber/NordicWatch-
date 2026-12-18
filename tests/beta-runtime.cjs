@@ -46,6 +46,11 @@ const request=(path,body,cookie='')=>mf.dispatchFetch(origin+path,{
    const oneTime=await draft('op=approve&ref='+ref+'&choice=04%3A0');
    const attempts=await Promise.all([1,2].map(()=>request('/beta/consume','token='+oneTime)));
    assert.deepEqual(attempts.map(r=>r.status).sort(),[303,409]);
+   const apk='/beta/android/NordicWatch-5.5-Beta.apk';
+   assert.equal((await request(apk)).status,401);
+   assert.ok(queue.includes('href="'+apk+'" download>Download Android Beta'));
+   assert.equal((await request('/beta/login')).status,200);
+   assert.equal((await request(apk,'force=1',cookie)).status,403);
    const home=await request('/',undefined,cookie);
    assert.equal(home.status,200);
    assert.ok((await home.text()).includes('v5.4 STAGING'));
@@ -56,12 +61,17 @@ const request=(path,body,cookie='')=>mf.dispatchFetch(origin+path,{
    const tester=await request('/beta/login','code='+code);
    assert.equal(tester.status,303);
    const session=tester.headers.get('set-cookie').split(';')[0];
+   const account=await (await request('/beta/account',undefined,session)).text();
+   assert.ok(account.includes('href="'+apk+'" download>Download Android Beta'));
+   assert.ok(!account.includes('Tester management'));
+   assert.equal((await request(apk,undefined,session)).status,503); // empty test storage
    assert.equal((await request('/version.json',undefined,session)).status,200);
    assert.equal((await request('/beta/invite','slot=01',session)).status,403);
    assert.equal((await request('/beta/logout','logout=1',session)).status,303);
    const assigned=await request('/beta/manage','slot=10&revision=0&action=assign&email=demo%40example.invalid',cookie);
    assert.equal(assigned.status,200);
    assert.equal((await request('/beta/session',undefined,session)).status,401);
+   assert.equal((await request(apk,undefined,session)).status,401);
    assert.ok((await (await request('/beta/account',undefined,cookie)).text()).includes('demo@example.invalid'));
    console.log('Isolated beta runtime, owner, tester and protected assets passed');
  }finally{await mf.dispose();}

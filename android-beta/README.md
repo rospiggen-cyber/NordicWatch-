@@ -17,3 +17,13 @@ Bump versionCode for updates. Verify the SHA-256 certificate against the
 staging worker's assetlinks.json. A Play-signed version requires the Play
 app signing certificate there before testing. Do not reuse the beta key
 for production.
+
+### Staging download
+
+The signed 5.5 APK is held in the separate android-staging-v1 Durable Object
+under its SHA-256 digest. The portal checks the session and current tester
+generation before serving the verified bytes as a private attachment. Only
+the APK is distributed. Never add the binary or signing keys to public Git.
+The temporary import route was removed after transfer. For updates, provision
+the new signed APK in staging storage and verify its digest before changing
+the version, path and hash. A missing or mismatched object returns 503.

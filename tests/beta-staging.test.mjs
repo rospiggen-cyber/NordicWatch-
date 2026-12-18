@@ -211,3 +211,23 @@ test('delivery adapter, rejected and expired applications, and fallback on provi
   t.mock.method(Date,'now',()=>later);
   assert.equal((await post('/beta/consume',{token:expired})).status,409);
 });
+
+test('Android download requires an active session and returns a private attachment',async()=>{
+  const {env,get,login}=setup();
+  const path='/beta/android/NordicWatch-5.5-Beta.apk';
+  const owner=await login(env.BETA_OWNER);
+  assert.equal((await get(path)).status,401);
+  assert.equal((await get(path,owner)).status,503);
+  const bytes=new Uint8Array([80,75,3,4]);
+  const storage=env.TESTERS.get;
+  env.TESTERS.get=id=>id==='android-staging-v1'?{fetch:async url=>{
+    assert.equal(url,'https://internal/android');
+    return new Response(bytes);
+  }}:storage(id);
+  const res=await get(path,owner);
+  assert.equal(res.status,200);
+  assert.equal(res.headers.get('content-type'),'application/vnd.android.package-archive');
+  assert.equal(res.headers.get('content-disposition'),'attachment; filename="NordicWatch-5.5-Beta.apk"');
+  assert.equal(res.headers.get('cache-control'),'private, no-store');
+  assert.deepEqual(new Uint8Array(await res.arrayBuffer()),bytes);
+});

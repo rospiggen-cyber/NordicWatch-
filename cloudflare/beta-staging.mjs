@@ -43,6 +43,9 @@ main:has(.directory){max-width:880px}
 .flex button,.flex form{flex:1;min-width:110px;margin:0}
 .flex button{margin:4px 0;font-size:14px;min-height:44px;padding:9px}
 .flex span{border:1px solid currentColor;border-radius:30px;color:#75dfc5;padding:3px 9px;font-size:12px}
+.download{display:block;text-align:center;background:#80e5fa;color:#031829;margin:12px 0;padding:13px;border-radius:10px;font-size:16px;font-weight:700;text-decoration:none}
+.download:hover,.download:focus-visible{background:#bcf3ff}
+#android{margin:16px 0}#android details{margin-top:10px;color:#a6eafa}#android summary{cursor:pointer}
 button.secondary{color:#afe4ff;background:#18364e}
 button.danger{color:#ffb5a2;background:#301c22;border-color:#76424a}
 details{margin-top:8px;border-top:1px solid #29455b}
@@ -115,11 +118,6 @@ export class TesterDirectory {
   }
   async fetch(req){
     if(req.url==='https://internal/android'){
-      if(req.method==='PUT'){
-        const data=await req.arrayBuffer();
-        if(await digest(data)!==apkHash)return deny(400);
-        await this.store.put(apkHash,data);
-      }
       const apk=await this.store.get(apkHash);
       if(!apk||await digest(apk)!==apkHash)return deny(503);
       return new Response(apk);
@@ -460,7 +458,14 @@ async function review(request,env,key){
   }
   return redirect('/beta/account#testers');
 }
-const testerPanel=`<a href="/">Return to map</a><h2>Feedback</h2>
+const androidPath='/beta/android/NordicWatch-5.5-Beta.apk';
+const androidPanel=`<section class="notice" id="android" aria-label="Android beta">
+  <div class="flex"><b>NordicWatch 5.5 Beta</b><span>Android 8+ · APK</span></div>
+  <a class="download" href="${androidPath}" download>Download Android Beta</a>
+  Open the APK on your Android phone and sign in with your beta account. If prompted, allow installation from your browser only for this install.
+  <details><summary>Verify download · SHA-256</summary><code>${apkHash}</code></details>
+</section>`;
+const testerPanel=`<h2>Feedback</h2>
   <form action="/beta/feedback" method="post">
   <label>Topic<select name="category"><option>Bug</option><option>Suggestion</option><option>Other</option></select></label>
   <label>Message<textarea name="message" maxlength="700" required></textarea></label>
@@ -486,14 +491,6 @@ function logout(){
 async function handle(request,env,ctx){
   const url=new URL(request.url),path=url.pathname;
   if(url.origin!==origin)return deny(403);
-  // Temporary transfer of a single pinned, signed build to isolated staging storage.
-  if(path==='/beta/android-import'&&request.method==='PUT'){
-    if(Date.now()>Date.parse('2026-12-18T13:03:00Z')||
-       await digest(encoder.encode(request.headers.get('X-NW-Import')||''))!=='4312ba8940ce9f387ce980c723e1be526734f6fb36f78d561b581a8b4e3d632b')return deny(403);
-    if(request.headers.get('content-length')!=='25072')return deny(400);
-    const result=await androidStorage(env).fetch('https://internal/android',{method:'PUT',body:await request.arrayBuffer()});
-    return result.ok?Response.json({stored:await digest(await result.arrayBuffer())}):deny(result.status);
-  }
   const post=request.method==='POST';
   if(!post&&!['GET','HEAD'].includes(request.method))return deny(405);
   if(post&&request.headers.get('origin')!==origin)return deny(403);
@@ -549,6 +546,15 @@ async function handle(request,env,ctx){
     (id==='00'?env:scoped(env,await directory(env,'check',id)));
   if(!scope||!await mac(key,scope,id,'session:'+end,sig))
     return !post&&(path==='/'||request.headers.get('sec-fetch-mode')==='navigate')?redirect('/beta/login'):deny();
+  if(!post&&path===androidPath){
+    const file=await androidStorage(env).fetch('https://internal/android');
+    if(!file.ok)return page('Download unavailable','<p>Please try again later.</p>'+back,503);
+    return new Response(request.method==='HEAD'?null:file.body,{headers:headers({
+      'content-type':'application/vnd.android.package-archive',
+      'content-disposition':'attachment; filename="NordicWatch-5.5-Beta.apk"',
+      'cross-origin-resource-policy':'same-origin'
+    })});
+  }
   if(!post&&path==='/beta/session'){
     const session=deny(204);
     if(id==='00')session.headers.set('X-NW-Manage-Testers','1');
@@ -558,7 +564,7 @@ async function handle(request,env,ctx){
   if(post&&id!=='00'&&['/beta/feedback','/beta/leave'].includes(path))return testerAction(request,env,path,id,scope);
   if(!post&&path==='/beta/account'){
     const manage=id==='00'?await management(env):testerPanel;
-    return page(id==='00'?'Beta owner':'Tester '+id,manage+'<p>Sign out before leaving this device. Saved local data stays in this browser.</p><form method="post" action="/beta/logout"><button>Sign out</button></form><a href="/">Return to map</a>');
+    return page(id==='00'?'Beta owner':'Tester '+id,'<a href="/">Return to map</a>'+androidPanel+manage+'<p>Sign out before leaving this device. Saved local data stays in this browser.</p><form method="post" action="/beta/logout"><button>Sign out</button></form><a href="/">Return to map</a>');
   }
   if(post&&['/beta/invite','/beta/manage'].includes(path)&&id==='00')return manage(request,env,key,path);
   if(post)return deny(403);
