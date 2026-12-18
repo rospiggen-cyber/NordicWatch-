@@ -26,7 +26,8 @@ export function addTrace(file,text){
     if(start<0||end<=start)throw Error('Review staging brief integration');
     text=text.slice(0,start)+`  NWBrief.present(brief,{
       build:document.getElementById('brandVersion').textContent,
-      sample:NWTrace.latestSample(),aisChecked:!!window.NWAIS?.available(),
+      sample:window.NWLicense?.permits('adsb','cache')?NWTrace.latestSample():null,
+      aisChecked:!!window.NWLicense?.permits('ais','cache')&&!!window.NWAIS?.available(),
       maritime:maritimeRecords,events:activeEvents
     });
     NordicWatchStorage.setItem('NORDICWATCH_BRIEF_V2',JSON.stringify(brief.snapshot));
@@ -39,7 +40,7 @@ export function addTrace(file,text){
   }
   if(file!=='index.html')return text;
   before('<script src="adsb-staging-panel.js">','<script src="staging-trace.js"></script>');
-  before('<div class="card" id="adsbStagingCard"',readFileSync('tools/trace-layout.html','utf8'));
+  before('<div class="card" id="adsbStagingCard"',readFileSync('tools/brief-region.html','utf8')+readFileSync('tools/trace-layout.html','utf8'));
   // Collector normalization strips provenance. Carry it in a WeakMap, without
   // changing membership, sorting, timestamps or the original data structure.
   for(const [prefix,kind,obj,end] of [

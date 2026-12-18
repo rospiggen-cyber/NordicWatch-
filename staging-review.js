@@ -53,6 +53,10 @@
   function titleMatch(id,title){
     return typeof title==='string'?topics[id]?.[1].test(title)===true:false;
   }
+  function briefMatch(title){
+    return topics.some((_,i)=>titleMatch(i,title))||
+      /cybersäkerhet|cybersecurity|vindkraft|kraftverk|elnät|energiförsörjning|järnväg|krisberedskap|military mobility|defence readiness|sanctions against russia|ukraine defence|critical infrastructure/i.test(title);
+  }
   const globalEye=8;
   const milestones=new Map([
     ['decision','NL acquisition plan'],
@@ -119,7 +123,7 @@
     }catch{return false;}
   }
   function active(item,now){return item.start<=now&&now<item.start+day;}
-  if(typeof module==='object'){module.exports={review,compare,valid,active,publications,titleMatch,milestoneState,validStep};return;}
+  if(typeof module==='object'){module.exports={briefMatch,review,compare,valid,active,publications,titleMatch,milestoneState,validStep};return;}
   const $=id=>document.getElementById(id);
   const dialog=$('review44'),topic=$('rvTopic'),key='nw-review-44';
   const add=(parent,tag,text)=>{
@@ -228,8 +232,20 @@
     }
   }
   function activeReview(id,now){return items.has(id)&&active(items.get(id),now);}
-  async function checkCache(){
-    if(pending||!dialog.open||document.hidden||Date.now()-readAt<300000||!Object.keys(providers).some(permitted))return;
+  let request;
+  function checkCache(brief=false){
+    if(pending)return request;
+    if((brief!==true&&!dialog.open)||document.hidden||Date.now()-readAt<300000||!Object.keys(providers).some(permitted))return;
+    return request=loadCache();
+  }
+  window.NWBriefPublications=async at=>{
+    await checkCache(true);
+    const {articles,health}=publications(cache,at,permitted);
+    const current=articles.filter(d=>!d.stale&&d.received<=at);
+    const matches=current.filter(d=>briefMatch(d.title));
+    return {health,count:current.length,total:matches.length,items:matches.slice(0,3)};
+  };
+  async function loadCache(){
     pending=true;readAt=Date.now();showPublications();
     try{
       const response=await fetch('https://nordicwatch-evidence-staging.rospiggen.workers.dev/publications',

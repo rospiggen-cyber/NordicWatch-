@@ -53,7 +53,7 @@
  .br-entry span:last-child{grid-row:1/3;grid-column:2}
 }
 @media print{
- @page{size:A4;margin:16mm}
+ @page{size:A4;margin:11mm 13mm}
  body.nw-layout:has(#briefDrawer.show){display:block;height:auto;overflow:visible;background:white;color-scheme:light}
  body:has(#briefDrawer.show)>:not(#briefDrawer),#briefDrawer.show button,#briefDrawer.show .br-screen,#briefDrawer.show .br-actions{display:none!important}
  #briefDrawer.show,#briefDrawer.show .brief-sheet,#briefDrawer.show .sheethead,#briefDrawer.show #briefContent{display:block;position:static;overflow:visible;max-height:none;max-width:none;height:auto;padding:0;margin:0;border:0}
@@ -144,4 +144,51 @@
 .dash-bars>div:last-child{color:#74e9ff}
 #briefContent .dash .br-note{margin:8px 0 0}
 @media(max-width:740px){.dash-grid{grid-template-columns:minmax(0,1fr)}.dash section{padding:10px}.dash .ins-values{gap:4px}.dash .ins-values>div{padding:6px}}
+</style>
+<style>
+#briefContent .mb-panel{margin:12px 0;padding:14px;border:1px solid #33516b;border-radius:12px;background:#102237;display:flow-root}
+#briefContent .mb-panel h3{color:#92e7fb}
+#briefContent .mb-panel a{color:#a7eaff;text-decoration:underline}
+#briefContent .mb-panel small,#briefContent>small{display:block;color:#abc5da;font-size:12px}
+#briefContent .mb-grid{display:grid;grid-template-columns:1fr 1.15fr;gap:12px}
+#briefContent .mb-grid section{margin:0 0 6px}
+#briefContent .mb-panel svg{float:right;width:36%;max-width:145px;margin:0 0 6px 9px;border-radius:7px}
+.mb-region{display:flex;justify-content:space-between;font-size:12px;gap:4px;line-height:1.55}
+.mb-region b{font-variant-numeric:tabular-nums;color:#8ce5f6}
+.mb-chart{height:65px;display:flex;align-items:end;gap:3px;margin:14px 0 6px;border-bottom:1px solid #7d9bb4}
+.mb-chart span{flex:1;background:#558eae}
+.mb-chart span:last-child{background:#75e9ef}
+@media screen and (max-width:730px){#briefContent .mb-grid{grid-template-columns:1fr}}
+@media print{
+ #briefDrawer.show:has(.mb-grid) .sheethead{margin:0 0 3mm 14mm;padding:0}
+ #briefDrawer.show:has(.mb-grid) .br-head{margin-top:-12mm;height:12mm}
+ #briefDrawer.show:has(.mb-grid) .br-head span{font-size:9pt}
+ #briefDrawer.show #briefContent{font-size:9pt;line-height:1.3}
+ #briefDrawer.show #briefContent .br-change strong{margin:2pt 0}
+ #briefDrawer.show #briefContent .br-gaps li{margin:0}
+ #briefDrawer.show #briefContent .mb-panel a{font-size:8pt}
+ #briefDrawer.show #briefContent .mb-panel>small{line-height:1.2}
+ #briefDrawer.show #briefContent :is(.mb-panel,.br-change,.br-gaps,.br-counts>div,.br-group article){padding:5pt;margin:3pt 0;border-radius:4pt;break-inside:avoid}
+ #briefDrawer.show #briefContent :is(p,.br-note,.br-notice,ul){font-size:8.5pt;margin:2pt 0}
+ #briefDrawer.show #briefContent :is(h3,h4){font-size:10pt;margin:2pt 0;color:#145575!important;break-after:avoid}
+ #briefDrawer.show #briefContent :is(small,.mb-region){font-size:7.8pt;line-height:1.3}
+ #briefDrawer.show #briefContent .mb-grid{break-inside:avoid}
+ #briefDrawer.show #briefContent .mb-chart{height:34pt;margin:5pt 0}
+ #briefDrawer.show #briefContent .mb-chart span{background:#43718a!important;print-color-adjust:exact}
+ #briefDrawer.show #briefContent .mb-chart span:last-child{background:#00858b!important}
+ #briefDrawer.show #briefContent .br-group{margin:5pt 0}
+ #briefDrawer.show #briefContent .br-counts{padding:0}
+ #briefDrawer.show #briefContent .br-counts b{font-size:14pt}
+ #briefDrawer.show #briefContent .br-group article p{display:inline;margin-right:5pt}
+ #briefDrawer.show #briefContent .br-group article p.br-source{display:block}
+}
+</style>
+<style>
+#briefContent .mb-title span{font-size:12px;color:#bad3e9}
+@media print{
+ #briefDrawer.show #briefContent .mb-title span{font-size:7.8pt}
+ #briefDrawer.show #briefContent .br-counts>div{padding:3pt 6pt}
+ #briefDrawer.show #briefContent .mb-panel p.mb-title{margin:1pt 0}
+ #briefDrawer.show #briefContent .br-group:last-of-type article:last-child{break-after:avoid}
+}
 </style>

@@ -56,3 +56,9 @@ test('authorization schemes are removed and raw URLs in saved content are reject
   r.rows[0].title='https://example.org/?token=sample';
   assert(!api.valid(r));
 });
+test('24 hour selection excludes stale, future, imprecise and example reports',()=>{
+  const timed=offset=>({...news,articlePublishedAt:new Date(now+offset).toISOString()});
+  assert.equal(report([timed(-86400000)]).rows[0].recent,true);
+  for(const item of [timed(-86400001),timed(1),{...news,timePrecision:'DATE'},{...news,mock:true},{...news,timeStatus:'TIME_UNCERTAIN'}])
+    assert.ok(!report([item]).rows[0].recent);
+});

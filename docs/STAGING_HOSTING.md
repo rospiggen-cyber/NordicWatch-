@@ -880,3 +880,24 @@ of recipient addresses and private links by the provider before enabling.
 No key is required for manual delivery. Provider failures leave drafts available.
 Provider acceptance is not a delivery receipt. Test with synthetic accounts in
 tests/beta-staging.test.mjs, tests/beta-login.browser.cjs and tests/beta-runtime.cjs.
+
+### v4.8 · Morning Brief
+
+Open Reports → Morning Brief after the staging caches load. The report
+uses the validated Nordic air selection (10 minutes) and eligible civil
+AIS counts (20 minutes). The chart uses up to 18 consecutive aggregate
+samples, spaced 5–15 minutes apart. Counts precede the map limit of 300.
+Regional context uses simplified Natural Earth 1:50m country polygons
+(public domain). The map does not indicate positions or coverage.
+
+Official titles use the existing Evidence Review cache, shared across
+both views with the same five-minute throttle and source permission
+checks. Up to three topic matches from fresh samples are shown by
+publication date outside the 24-hour evidence window. These are reading
+suggestions only. Staging GDELT and event collection remain paused.
+The rolling 24-hour section uses timed, supported records from the brief
+selection and excludes sample metadata, positions, unknowns and fixtures.
+
+The local archive retains the selected evidence, not the live supplement.
+Save the generated report as PDF to retain the chart and publications.
+Disable browser headers and footers in the print dialog.

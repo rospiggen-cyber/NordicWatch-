@@ -3,7 +3,7 @@
   'use strict';
   const stamp=t=>new Date(t).toISOString().slice(0,19).replace('T',' ')+' UTC';
   const signed=n=>n>0?'+'+n:String(n);
-  const title='NordicWatch v4.7 · STAGING · Intelligence Briefing';
+  const title='NordicWatch v4.8 · STAGING · Intelligence Briefing';
   const credit='© Fintraffic / Digitraffic · https://www.digitraffic.fi/en/marine-traffic/ · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ · filtered, rounded and aggregated civil AIS.';
   const limits='Partial reception. No independent confirmation. Missing data or zero matches cannot establish inactivity. Selection changes do not establish intent or threats.';
   const clean=x=>x&&!x.test&&!x.demo&&!x.fixture&&!x.traceTest&&!x.mock&&!x.synthetic;
@@ -96,7 +96,7 @@
     const now=Date.now(),sea=root.NWAIS?.briefing(now);
     const air=root.NWLicense?.permits('adsb','cache')&&root.NWHealth?.snapshot()?.d?.tone==='ok'?root.NWAirSummary:null;
     const r=snapshot=build(now,sea,air,root.NWWatch?.briefing(now,sea?.at));
-    get('Time').textContent='v4.7 STAGING · Snapshot · '+stamp(now)+' · Test layers excluded';
+    get('Time').textContent='v4.8 STAGING · Snapshot · '+stamp(now)+' · Test layers excluded';
     get('Headline').textContent=r.headline;get('Summary').textContent=r.summary+(r.watches.length?' Watch areas with a comparison · '+r.watches.filter(w=>w.usable).length+' of '+r.watches.length+'.':'');
     get('Include').disabled=!r.watches.length;
     if(!r.watches.length)get('Include').checked=false;

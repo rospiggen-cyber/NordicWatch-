@@ -38,7 +38,7 @@ const request=(path,body,cookie='')=>mf.dispatchFetch(origin+path,{
    assert.deepEqual(attempts.map(r=>r.status).sort(),[303,409]);
    const home=await request('/',undefined,cookie);
    assert.equal(home.status,200);
-   assert.ok((await home.text()).includes('v4.7 STAGING'));
+   assert.ok((await home.text()).includes('v4.8 STAGING'));
    assert.ok(home.headers.get('content-security-policy'));
    const invite=await request('/beta/invite','slot=10',cookie);
    assert.equal(invite.status,200);

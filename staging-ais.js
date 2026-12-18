@@ -670,7 +670,8 @@
     const q=latestQuality;
     if(!q||now<q.at||now-q.at>1200000)return null;
     const points=regionalSeries(payload?.history,q,now);
-    return {at:q.at,total:q.total,selected:q.selected,regions:windows.map(([,name],i)=>{
+    return {at:q.at,total:q.total,selected:q.selected,
+      series:points.map(p=>({at:p.at,n:p.bins.reduce((sum,n)=>sum+n,0)})),regions:windows.map(([,name],i)=>{
       const r=regionalStats(points,i);
       return {name,...r,history:r.history.slice(r.history.length-r.used)};
     })};

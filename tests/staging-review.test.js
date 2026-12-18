@@ -84,3 +84,9 @@ test('GlobalEye procurement timing, shared access, delivery and operational read
   assert.equal(state(rows,'pool'),'Unknown');
   assert.ok(!validStep({step:'payment',kind:'Official confirmation',year:'2031'}));
 });
+test('morning brief includes infrastructure topics without changing review questions',()=>{
+  const {briefMatch}=require('../staging-review.js');
+  assert.ok(briefMatch('AI- och cybersäkerhet'));
+  assert.ok(briefMatch('European defence readiness'));
+  assert.ok(!briefMatch('European travel VAT'));
+});

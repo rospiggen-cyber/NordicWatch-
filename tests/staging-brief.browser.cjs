@@ -34,6 +34,12 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await menu('#morningBrief');
    assert.match(await page.innerText('#briefContent'),/first snapshot/);
    assert.match(await page.innerText('#briefContent'),/no current verified snapshot/);
+   for(const label of ['Executive Summary','Key Developments','Air & Maritime Activity','Regional Overview','News & Official Reports','Data Quality'])
+     assert.ok((await page.innerText('#briefContent')).includes(label));
+   assert.equal(await page.locator('#briefContent .mb-panel svg').count(),1);
+   assert.match(await page.innerText('#briefContent'),/AIS trend unavailable/);
+   assert(await page.locator('#briefDrawer .sheet').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   if(!mobile&&process.env.NW_BRIEF_OUT)await page.pdf({preferCSSPageSize:true,path:process.env.NW_BRIEF_OUT+'-morning.pdf'});
    const original=(await read())[0];
    assert.equal(original.kind,'morning');
    if(process.env.NW_BRIEF_OUT)await page.screenshot({path:process.env.NW_BRIEF_OUT+mobile+'.png'});

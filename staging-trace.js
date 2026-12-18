@@ -142,7 +142,9 @@
       else if(['LOW','MEDIUM','HIGH'].includes(r.uncertainty))uncertainty=r.uncertainty+' · source reported';
       else if(mode==='Assessed')uncertainty='Elevated · indirect evidence';
     }
-    return {mode,scope,source:source||unknown,timestamp,quality,uncertainty,gaps:gaps.join(' '),
+    return {recent:mode!==unknown&&kind!=='snapshot'&&kind!=='air'&&kind!=='maritime'&&
+      r.timeStatus!=='TIME_UNCERTAIN'&&r.timestampStatus!=='UNKNOWN'&&now-t<=86400000,
+      mode,scope,source:source||unknown,timestamp,quality,uncertainty,gaps:gaps.join(' '),
       basis:mode===unknown?'':basis,flag:test?'TEST DATA':sample?'EXAMPLE':''};
   }
   const escape=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
