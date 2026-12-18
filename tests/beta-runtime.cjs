@@ -19,6 +19,16 @@ const request=(path,body,cookie='')=>mf.dispatchFetch(origin+path,{
 (async()=>{
  try{
    assert.equal((await request('/index.html')).status,401);
+   const links=await request('/.well-known/assetlinks.json');
+   assert.equal(links.status,200);
+   assert.equal(links.headers.get('content-type'),'application/json');
+   assert.equal(links.headers.get('set-cookie'),null);
+   const statements=await links.json();
+   assert.equal(statements.length,1);
+   assert.deepEqual(statements[0].relation,['delegate_permission/common.handle_all_urls']);
+   assert.equal(statements[0].target.package_name,'eu.nordicwatch.beta');
+   assert.match(statements[0].target.sha256_cert_fingerprints[0],/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+   assert.equal((await request('/.well-known/other.json')).status,401);
    assert.equal((await request('/sw.js')).status,200);
    const login=await request('/beta/login','code='+owner);
    assert.equal(login.status,303);

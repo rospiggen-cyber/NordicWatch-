@@ -474,6 +474,15 @@ async function handle(request,env,ctx){
   const post=request.method==='POST';
   if(!post&&!['GET','HEAD'].includes(request.method))return deny(405);
   if(post&&request.headers.get('origin')!==origin)return deny(403);
+  // Public Digital Asset Links for the independently signed Android staging beta.
+  if(!post&&path==='/.well-known/assetlinks.json'){
+    const links=[{relation:['delegate_permission/common.handle_all_urls'],target:{
+      namespace:'android_app',package_name:'eu.nordicwatch.beta',
+      sha256_cert_fingerprints:['CC:A1:9C:4D:9A:8E:DB:2A:11:A7:4E:01:06:08:B9:5B:C3:C1:88:56:18:98:54:2A:62:72:05:05:A1:C7:CF:4B']
+    }}];
+    return new Response(request.method==='HEAD'?null:JSON.stringify(links),{
+      headers:headers({'content-type':'application/json','cache-control':'public, max-age=300'})});
+  }
   if(!post&&path==='/sw.js')return env.ASSETS.fetch(new Request(origin+'/sw.js'));
   if(post&&path==='/beta/logout')return logout();
   const configured=typeof env.BETA_OWNER==='string'&&keyPattern.test(env.BETA_OWNER);
