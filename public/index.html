@@ -674,6 +674,26 @@
           color: CanvasText;
         }
       }
+      .portrait {
+        width: 100%;
+        height: auto;
+        max-width: 440px;
+        justify-self: center;
+        border-radius: 12px;
+      }
+      #about .profile { display: inline-block; margin-top: 24px; }
+      aside .experience { width: 180px; flex: none; margin: 0; }
+      aside .pause { bottom: -12px; }
+      @media (max-width: 820px) {
+        .portrait {
+          display: block;
+          margin: 0 auto 30px;
+          aspect-ratio: 1.1;
+          object-fit: cover;
+          object-position: center 6%;
+        }
+        aside .experience { margin: 0 auto; }
+      }
     </style>
   </head>
   <body id="home">
@@ -898,37 +918,10 @@
         </div>
       </section>
       <section id="about" class="split wrap">
+        <img class="portrait" src="mats.webp" alt="Mats Pettersson" width="1122" height="1402" loading="lazy" />
         <div>
           <div class="tag" data-s="Ägare och senior konsult">Owner and senior consultant</div>
           <h2>Mats Pettersson</h2>
-          <a
-            href="https://www.linkedin.com/in/inionix/"
-            rel="noopener"
-            class="profile"
-            data-s="Se profil på LinkedIn"
-          >
-            View LinkedIn profile
-          </a>
-          <div class="experience">
-            <div class="orb" aria-hidden="true">
-            <svg viewBox="0 0 1000 1000" id="network">
-              <g stroke="#589bff" fill="none" opacity=".48" stroke-width=".8">
-                <ellipse
-                  cx="500"
-                  cy="500"
-                  rx="435"
-                  ry="182"
-                  transform="rotate(-29 500 500)"
-                  stroke-dasharray="2 6"
-                />
-                <circle cx="500" cy="500" r="375" stroke-dasharray="1 9" />
-              </g>
-            </svg>
-          </div>
-            <button class="pause" aria-controls="network">Pause</button>
-          </div>
-        </div>
-        <div>
           <p
             data-s="Från arbete i produktionen 1983 till globala ledarroller inom Life Science. Mats kombinerar praktiskt ingenjörsarbete med strategiskt ledarskap och mer än fyra decenniers branscherfarenhet."
           >
@@ -947,10 +940,36 @@
             Today he runs InionX in Uppsala, Sweden. His hands-on GMP engineering work ranges from testing
             automation systems to investigating deviations in sterile manufacturing.
           </p>
+          <a
+            href="https://www.linkedin.com/in/inionix/"
+            rel="noopener"
+            class="profile"
+            data-s="Se profil på LinkedIn"
+          >
+            View LinkedIn profile
+          </a>
         </div>
       </section>
       <aside>
         <div class="wrap row">
+          <div class="experience">
+            <div class="orb" aria-hidden="true">
+            <svg viewBox="0 0 1000 1000" id="network">
+              <g stroke="#589bff" fill="none" opacity=".48" stroke-width=".8">
+                <ellipse
+                  cx="500"
+                  cy="500"
+                  rx="435"
+                  ry="182"
+                  transform="rotate(-29 500 500)"
+                  stroke-dasharray="2 6"
+                />
+                <circle cx="500" cy="500" r="375" stroke-dasharray="1 9" />
+              </g>
+            </svg>
+          </div>
+            <button class="pause" aria-controls="network">Pause</button>
+          </div>
           <h2 class="tag" data-s="Innovationslabbet">Innovation Lab</h2>
           <p data-s="Ett fristående projekt som visar flygtrafik och sjöfart i Norden och Baltikum.">
             A separate project mapping air and sea traffic in the Nordic and Baltic region.
