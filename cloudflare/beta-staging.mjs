@@ -56,7 +56,7 @@ summary{cursor:pointer;padding:12px 0;color:#80e5fa}
 article,.notice,p{overflow-wrap:anywhere}
 h3{margin:24px 0 8px}
 [hidden]{display:none}
-</style><main><small>NORDICWATCH · v5.0 STAGING</small><h1>${label}</h1>${body}</main>${script?'<script nonce="'+nonce+'">'+script+'</script>':''}</html>`,
+</style><main><small>NORDICWATCH · v5.1 STAGING</small><h1>${label}</h1>${body}</main>${script?'<script nonce="'+nonce+'">'+script+'</script>':''}</html>`,
     {status,headers:headers({'content-type':'text/html;charset=utf-8','content-security-policy':csp})});
 }
 const redirect=(path,value)=>new Response(null,{status:303,headers:headers({location:path,...(value?{'set-cookie':cookie+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+lifetime}:{})})});

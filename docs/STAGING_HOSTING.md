@@ -952,3 +952,29 @@ No activation of GDELT or production services.
 AIS percentages describe changes in eligible sample counts. The 7, 30 and
 90 day local baselines need 5, 15 and 45 comparable dates respectively,
 at the same UTC hour. A dash indicates no matches with uncertain coverage.
+
+### v5.1 · Shared civil AIS baseline
+
+The existing staging AIS cron runs every ten minutes with no browser open.
+The same SQLite Durable Object retains the latest successful eligible sample
+per UTC hour for today and the previous 90 UTC dates (at most 2,184 slots).
+It seeds from validated entries in the existing 36-sample aggregate history.
+Gaps stay missing. A newer valid point replaces the prior point in its hour.
+The table contains the slot, timestamp and seven pre-limit civil counts only.
+No extra upstream requests or new secrets are needed.
+
+Read /health for baseline.hours, first and last. The /ais response includes
+only the matching UTC hour for a fresh current sample. The UI validates
+the latest time and all seven counts before using the series. Central
+measurements take precedence over local ones for the same hour. Browser
+history fills missing hours and stays local. Open Historical Baseline for
+storage status. An hourly sample count is not a count of comparable days.
+Test the scheduler without an initial read using NW_CRON_FIRST=1 with
+tests/ais-runtime.cjs and the pinned staging CLI dependencies.
+
+Morning briefs save sample timestamps for comparison with the previous
+morning brief in this browser. Ages are measured at generation time.
+Use SV or EN in Executive Summary before printing. Source titles remain
+in their original language. Matching long headlines or numbered Russian
+sanctions packages can share related links across publishers within 48 h.
+Grouping is for reading only and does not increase evidence scores.

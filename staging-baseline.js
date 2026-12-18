@@ -22,6 +22,24 @@
     }
     return [...map.values()].sort((a,b)=>a.at-b.at);
   }
+  function integrate(local,current,remote,now){
+    const fallback={rows:local,hours:null};
+    if(!current||remote?.scope!=='baltic-v1'||!number(remote.hours)||remote.hours>2184||
+      !Array.isArray(remote.points)||remote.points.length>91||remote.points.length>remote.hours||
+      ['test','demo','mock','synthetic','traceTest','fixture'].some(k=>remote[k]))return fallback;
+    const central=new Map();
+    for(const p of remote.points){
+      if(!Array.isArray(p?.bins)||p.bins.length!==7||!p.bins.every(number))return fallback;
+      const row=clean({...p,total:p.bins.reduce((a,b)=>a+b,0),regionalVersion:1},now);
+      if(!row||row.at>current.at||slot(row.at)%24!==slot(current.at)%24||central.has(slot(row.at)))return fallback;
+      central.set(slot(row.at),row);
+    }
+    const last=central.get(slot(current.at));
+    if(last?.at!==current.at||last.total!==current.total||!current.bins?.every((n,i)=>n===last.bins[i]))return fallback;
+    const byHour=new Map(local.map(p=>[slot(p.at),p]));
+    for(const [key,row] of central)byHour.set(key,row);
+    return {rows:[...byHour.values()].sort((a,b)=>a.at-b.at),hours:remote.hours};
+  }
   const median=values=>{
     const sorted=[...values].sort((a,b)=>a-b),mid=Math.floor(values.length/2);
     return sorted.length%2?sorted[mid]:(sorted[mid-1]+sorted[mid])/2;
@@ -49,7 +67,7 @@
     const threshold=Math.max(5,Math.ceil(.25*base),Math.ceil(3*mad)),delta=currentCount-base;
     return {...result,base,mad,threshold,delta,flag:Math.abs(delta)>=threshold};
   }
-  if(typeof module==='object'&&module.exports){module.exports={merge,compare};return;}
+  if(typeof module==='object'&&module.exports){module.exports={merge,compare,integrate};return;}
   const get=id=>document.getElementById(id),dialog=get('baselineDialog');
   if(!dialog)return;
   document.body.append(dialog);
@@ -59,13 +77,16 @@
   function load(){
     try{return JSON.parse(store.getItem(key))||[];}catch{return [];}
   }
-  function observe(entry,total,bins){
+  let hours=null;
+  function observe(entry,total,bins,remote){
     const now=Date.now();
     current=entry&&entry.n===Math.min(total,300)&&entry.capped===(total>300)?
       clean({at:entry.at,total,bins:bins||entry.bins,regionalVersion:bins?1:0},now):null;
     const raw=load();
-    saved=merge(raw,current,now);
-    if(JSON.stringify(saved)!==JSON.stringify(raw))temporary=!store.setItem(key,JSON.stringify(saved));
+    const local=merge(raw,current,now);
+    if(JSON.stringify(local)!==JSON.stringify(raw))temporary=!store.setItem(key,JSON.stringify(local));
+    const joined=integrate(local,current,remote,now);
+    saved=joined.rows;hours=joined.hours;
     if(dialog.open)render();
   }
   function render(){
@@ -80,12 +101,13 @@
       ' · difference '+(r.delta>0?'+':'')+r.delta+' · threshold ±'+r.threshold);
     text('Coverage',r.used+' / '+r.history.length+' prior dates comparable · minimum '+r.required+
       ' · '+(same?'same weekday · ':'')+new Date(r.ref).toISOString().slice(11,13)+':00–59 UTC');
-    text('Local',(temporary?'Session only':'This browser')+' · '+saved.length+' hourly samples. History grows while staging is open.');
+    text('Local',hours===null?(temporary?'Session only':'Local fallback · central sample unavailable'):
+      'Central history · '+hours+' hourly samples · Local history fills missing hours.');
     const evidence={scores:[{scope:'AIS baseline',feed:'ais',at:r.current?r.ref:null,usable:!r.reason,
       coverage:get('baselineCoverage').textContent,partial:r.used<r.history.length,reason:r.reason}],at:Date.now(),topic:'Historical baseline · '+get('baselineArea').selectedOptions[0].textContent,
       headline:get('baselineResult').textContent,detail:get('baselineCoverage').textContent,
       kind:r.reason?'Unknown':'Assessed',source:'Fintraffic / Digitraffic · CC BY 4.0 · civil AIS',
-      quality:days+' days · '+(area<0?'eligible positions before map limit':'regional counts before map limit')+' · local history.',
+      quality:days+' days · '+(area<0?'eligible positions before map limit':'regional counts before map limit')+(hours===null?' · local history.':' · central with local fallback.'),
       uncertainty:r.reason?'Unknown · '+r.reason:'Changes in reception can affect the median.',
       gaps:(r.history.length-r.used)+' of '+r.history.length+' prior dates without comparable evidence.',
       lines:[get('baselineSource').textContent+' · count '+(r.current??'unknown'),
@@ -117,7 +139,7 @@
     render();
   };
   setInterval(()=>{if(dialog.open&&!document.hidden)render();},30000);
-  root.NWBaseline={observe,regional(now,days,area){
+  root.NWBaseline={observe,hours:()=>hours,regional(now,days,area){
     if(!root.NWLicense?.permits("ais","cache"))return null;
     return compare(saved,current,now,days,area);
   },selection(days=0){

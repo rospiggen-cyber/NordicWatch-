@@ -101,3 +101,17 @@ test('dated council and Norwegian updates remain outside timed claims and stale 
   data.sources.council.rows[0].id='2026/12/15/security';
   assert.equal(get(now).count,2);
 });
+test('group same numbered sanctions package across sources without conflating different rounds',()=>{
+ const {briefSources,briefMatch}=require('../staging-review.js');
+ assert.equal(briefMatch('En mer uavhengig prosess for valg'),false);
+ assert.equal(briefMatch('Report on UAVs'),true);
+ const feed=(id,title,date)=>({status:'OK',success:now,stale:false,count:1,rows:[{id,title,date}]});
+ const sources={eu:feed('ip_26_11','EU adopts 22nd package of sanctions against Russia',new Date(now-60000).toISOString()),
+  council:feed('2026/12/16/package','22nd package of sanctions targets Russia','2026-12-16')};
+ const get=()=>briefSources({stage:'evidence-staging',sources},now,()=>true);
+ assert.equal(get().latest.related[0].publisher,'Council of the EU');
+ assert.equal(get().items.length,0);
+ sources.council.rows[0].title='23rd package of sanctions targets Russia';
+ assert.equal(get().latest.related.length,0);
+ assert.equal(get().items.length,1);
+});

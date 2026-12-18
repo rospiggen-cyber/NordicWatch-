@@ -11,7 +11,7 @@
     ['Baltic exercise areas · maritime reports',/(?=.*(?:baltic|östersjö))(?=.*(?:exercises?\b|övning|maritime|sjöfart|naval|marine traffic))/i,'Compare published notices with dated coverage. A notice cannot establish observed participation.'],
     ['Zapadnaya Litsa · K-572 Perm basing claims',/litsa|\bk-?572\b|submarine|ubåt/i,'Compare image capture date, video provenance, prior expectations and a dated capability record. Presence alone cannot establish permanent basing. Review support vessel, ASW and exercise reports separately.'],
     ['GNSS · daily coverage',/\b(?:gnss|gps)\b|(?:gnss|gps)(?:stör|signal|jamm|spoof)|satellitnavig|satellite navigation/i,'Use Daily comparison below. A high percentage on a partial day cannot establish escalation.'],
-    ['Official reports · drones, infrastructure and cables',/drone|drönar|uav|infrastruktur|infrastructure|cable|kabel/i,'Compare incident and publication dates. Separate an authority update from a new incident.'],
+    ['Official reports · drones, infrastructure and cables',/drone|drönar|\buavs?\b|infrastruktur|infrastructure|cable|kabel/i,'Compare incident and publication dates. Separate an authority update from a new incident.'],
     ['GlobalEye · Netherlands and Sweden',/\bglobal[ -]?eye\b/i,'Review each milestone separately. Earlier contracting does not change delivery. Access to Swedish aircraft does not establish Dutch readiness.']
   ];
   const kinds=['Observation','Image or video','Historical expectation','Capability record','Possible correlation','Official confirmation','Official denial','Publication only'];
@@ -49,7 +49,7 @@
       }
       const status=feed.status==='OK'?(stale?'Stale':'Cached'):feed.status.replaceAll('_',' ');
       health.push(p.name+' · '+status+(Number.isInteger(feed.http)?' · HTTP '+feed.http:'')+
-        (seen.size?' · '+seen.size+' titles · fetched '+stamp(feed.success):' · no usable sample')+
+        (seen.size?' · '+seen.size+' titles · '+Math.floor(age/60000)+' min ago':' · no usable sample')+
         (feed.status!=='OK'&&Number.isSafeInteger(feed.next)&&feed.next>now&&feed.next<=8640000000000000?' · retry no earlier than '+stamp(feed.next):''));
     }
     return {health,articles:articles.sort((a,b)=>b.at-a.at)};
@@ -67,14 +67,30 @@
     const current=articles.filter(d=>!d.stale&&d.received<=at);
     const matches=current.filter(d=>briefMatch(d.title));
     const timed=matches.filter(d=>d.date.length>10&&d.at<=at&&at-d.at<=day);
-    // Prefer different publishers within the last week. Never infer an event from agreement.
-    const items=[],titles=new Set(),issuers=new Set();
+    // Related reading, never event verification. Keep separate source URLs.
     const normalize=d=>d.title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-    if(timed[0])titles.add(normalize(timed[0]));
-    for(const d of matches){
-      if(d===timed[0]||at-d.at>7*day)continue;
+    function topic(d){
       const title=normalize(d);
-      const issuer=d.feed==='prop'?'se':d.feed;
+      const n=title.match(/\b(\d{1,3})(?:st|nd|rd|th) package of sanctions\b/);
+      if(n&&/\brussia\b/.test(title))return 'russia-sanctions-'+n[1];
+      if(title.length>=24)return title;
+      return d.url;
+    }
+    const groups=new Map(),items=[],issuers=new Set(),titles=new Set();
+    for(const d of [timed[0],...matches]){
+      if(!d||at-d.at>7*day)continue;
+      const k=topic(d),same=groups.get(k);
+      if(same){
+        if(d.publisher!==same.publisher&&Math.abs(d.at-same.at)<=2*day&&
+          !same.related.some(r=>r.publisher===d.publisher))same.related.push(d);
+        continue;
+      }
+      d.related=[];groups.set(k,d);
+    }
+    if(timed[0])titles.add(normalize(timed[0]));
+    for(const d of groups.values()){
+      if(d===timed[0])continue;
+      const title=normalize(d),issuer=d.feed==='prop'?'se':d.feed;
       if(titles.has(title)||issuers.has(issuer))continue;
       titles.add(title);issuers.add(issuer);items.push(d);
       if(items.length===3)break;

@@ -405,7 +405,7 @@
     activeAt=entry?.at??null;
     latestQuality=quality(entry,info,now);
     drawQuality();
-    root.NWBaseline?.observe(entry,latestQuality?.total,latestQuality?.bins);
+    root.NWBaseline?.observe(entry,latestQuality?.total,latestQuality?.bins,entry?info?.baseline:null);
     drawRegions();
     root.NWWatch?.observe(entry,entry?info.sample.rows:[]);
     points=series(allowed?info?.history:null,stored,entry,now);

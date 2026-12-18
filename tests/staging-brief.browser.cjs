@@ -40,6 +40,11 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    assert.match(await page.innerText('#briefContent'),/AIS trend unavailable/);
    assert(await page.locator('#briefDrawer .sheet').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    if(!mobile&&process.env.NW_BRIEF_OUT)await page.pdf({preferCSSPageSize:true,path:process.env.NW_BRIEF_OUT+'-morning.pdf'});
+   await click('.mb-lang');
+   assert.match(await page.innerText('#briefContent'),/Sammanfattning/);
+   assert.match(await page.innerText('#briefContent'),/Mottagningen påverkar/);
+   await click('.mb-lang');
+   assert.match(await page.innerText('#briefContent'),/Executive Summary/);
    const original=(await read())[0];
    assert.equal(original.kind,'morning');
    if(process.env.NW_BRIEF_OUT)await page.screenshot({path:process.env.NW_BRIEF_OUT+mobile+'.png'});

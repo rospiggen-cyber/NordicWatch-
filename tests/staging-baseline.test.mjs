@@ -43,3 +43,12 @@ test('versioned full counts survive capped map samples without upgrading legacy 
  assert.equal(api.compare(past.map(p=>({...p,regionalVersion:undefined})),complete(0),now,7,0).used,0);
  assert.equal(api.merge([{...complete(0),bins:[300,0,0,0,0,0,0]}],null,now).length,0);
 });
+test('central counts take precedence for the same hour without losing local gaps or accepting mixed snapshots',()=>{
+ const local=[entry(2),entry(1,9)],current=entry(0);
+ const remote={scope:'baltic-v1',hours:44,points:[entry(1),current]};
+ const out=api.integrate(local,current,remote,now);
+ assert.deepEqual(out.rows.map(x=>x.total),[20,20,20]);
+ assert.equal(local[1].total,9);
+ for(const points of [[entry(1)], [entry(0,8)], [entry(1),entry(1),current], [{...entry(1),test:true},current],[{...entry(1),at:now-3600000},current]])
+   assert.equal(api.integrate(local,current,{...remote,points},now).hours,null);
+});

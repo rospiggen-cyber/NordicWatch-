@@ -114,6 +114,7 @@
       !safeText(report.build)||!Number.isSafeInteger(report.news)||report.news<0||
       !Array.isArray(report.gaps)||report.gaps.length>10||!report.gaps.every(safeText)||
       !Array.isArray(report.rows)||report.rows.length>MAX)return false;
+    if(['seaAt','airAt','previousSea','previousAir'].some(k=>report[k]!==undefined&&(!validTime(report[k])||report[k]>report.at)))return false;
     const c=report.comparison;
     if(c!==null&&(!c||!validTime(c.at)||!['morning','evening'].includes(c.kind)||
       ![c.added,c.updated,c.missing].every(n=>Number.isInteger(n)&&n>=0&&n<=MAX)))return false;
@@ -183,15 +184,52 @@
     const {summary,points,references}=assess(sea,days=>root.NWBaseline?.regional(at,days,-1));
     const airText=!reading?'Air sample unavailable':reading.count?reading.count+' military-feed ADS-B '+(reading.count===1?'match':'matches'):
       reading.expired?'All returned positions expired':'No matches in the military ADS-B sample';
-    lead.firstChild.after(node('strong',airText+' · '+(sea?sea.total+' civil AIS positions':'AIS unavailable')+'.'));
-    lead.append(node('p','Assessment · '+summary+' Counts depend on reception.'));
-    if(sea)lead.append(node('small','Same UTC hour · '+references.join('  |  ')));
+    const hours=root.NWBaseline?.hours?.();
+    const toggle=button('SV',()=>render(!swedish));
+    toggle.className='mb-lang';
+    lead.firstChild.append(toggle);
+    const title=node('strong'),analysis=node('p'),refs=node('small');
+    lead.append(title,analysis,refs);
+    let swedish=false;
+    function render(sv){
+      swedish=sv;
+      lead.lang=sv?'sv':'en';
+      toggle.textContent=sv?'EN':'SV';
+      toggle.setAttribute('aria-label',sv?'Show English summary':'Visa svensk sammanfattning');
+      lead.firstChild.firstChild.nodeValue=sv?'Sammanfattning':'Executive Summary';
+      const same=[];
+      if(sea&&report.previousSea===sea.at)same.push('AIS');
+      if(reading&&report.previousAir===air.at)same.push('ADS-B');
+      const airSv=!reading?'Flygdata saknas':reading.count?'Militärt ADS-B-urval · '+reading.count+(reading.count===1?' träff':' träffar'):
+        reading.expired?'Flygpositionerna är för gamla':'Inga träffar i det militära ADS-B-urvalet';
+      title.textContent=sv?airSv+' · '+(sea?sea.total+' civila AIS-positioner':'AIS-data saknas'):
+        airText+' · '+(sea?sea.total+' civil AIS positions':'AIS unavailable')+'.';
+      let trend='Ingen jämförbar AIS-serie.';
+      if(points.length>=4){
+        const first=points[0],change=sea.total-first.n;
+        trend='AIS-urvalet '+(change===0?'var oförändrat':(change>0?'ökade':'minskade')+' med '+
+          Math.abs(100*change/first.n).toFixed(1).replace('.',',')+' %')+' på '+
+          Math.round((sea.at-first.at)/60000)+' min ('+first.n+' → '+sea.total+').';
+      }
+      if(sea&&!references.some(x=>x.includes('median')))trend+=' Historiken räcker ännu inte för att avgöra om förändringen är ovanlig.';
+      analysis.textContent=sv?trend+' Mottagningen påverkar antalet.':summary+' Counts depend on reception.';
+      if(same.length)analysis.textContent+=sv?' Samma mätning som i förra morgonrapporten för '+same.join(' och ')+'.':
+        ' Same '+same.join(' and ')+' sample as the previous morning brief.';
+      const scope=hours==null?(sv?'Lokal historik':'Local history'):(sv?'Centralt · '+hours+' timvärden + lokala data':'Central · '+hours+' hourly samples + local data');
+      refs.textContent=sea?scope+(sv?' · samma UTC-timme · ':' · same UTC hour · ')+references.map(x=>sv?
+        x.replace('d ·',' dygn ·').replace('required dates','dygn som krävs').replace('dates','dygn').replace('review','granska'):x).join(' | '):'';
+    }
+    render(false);
     const box=section('Air & Maritime Activity');
+    function sampleTime(t,previous){
+      return date(t).slice(11,19)+' UTC · '+Math.floor((at-t)/60000)+' min ago'+
+        (previous===t?' · unchanged sample':previous>t?' · older sample':'');
+    }
     const status=!allowed?'Paused':health?.tone==='ok'?'Position timing unverified':health?.label||'Awaiting cache';
-    box.append(node('p','ADSB.lol /mil · '+(reading?date(air.at)+' · '+reading.count+' within 10 min'+
+    box.append(node('p','ADSB.lol /mil · '+(reading?sampleTime(air.at,report.previousAir)+' · '+reading.count+' within 10 min'+
       (reading.expired?' · '+reading.expired+' expired':''):status)),
       node('small','54–71° N, 5–32° E · Partial coverage only.'));
-    box.append(node('p',sea?'Civil AIS · '+sea.total+' eligible · '+sea.selected+' mapped · '+date(sea.at):
+    box.append(node('p',sea?'Civil AIS · '+sea.total+' eligible · '+sea.selected+' mapped · '+sampleTime(sea.at,report.previousSea):
       'Civil AIS · No validated aggregate within 20 minutes.'));
     if(points.length>1){
       const graph=node('div',undefined,'mb-chart');
@@ -226,17 +264,25 @@
     try{
       const data=await root.NWBriefPublications(at);
       if(!box.isConnected)return;
+      function related(parent,item){
+        for(const other of item.related||[]){
+          const link=node('a',other.publisher+' · '+other.date.slice(0,10));
+          link.href=other.url;link.target='_blank';link.rel='noopener noreferrer';link.title=other.title;
+          parent.append(' · Related ',link);
+        }
+      }
       if(data.latest){
         const link=node('a',data.latest.title);
         link.href=data.latest.url;link.target='_blank';link.rel='noopener noreferrer';
         key.append(node('small',data.latest.publisher+' · Published '+date(data.latest.at)+' · '+data.recent+' timed '+(data.recent===1?'publication':'publications')+', incident time unknown'),link);
+        related(key,data.latest);
       }else key.append(node('small',data.count?'No matched official titles with a confirmed publication time in this window. Date-only entries excluded.':'Official coverage unavailable.'));
       state.textContent=data.count?data.total+' topic matches in '+data.count+' titles · '+data.items.length+' further selections from the last week · Metadata only.':
         'No current publication sample available.';
       for(const item of data.items){
         const line=node('p',undefined,'mb-title'),link=node('a',item.title);
         link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';
-        line.append(node('span',item.publisher+(item.feed==='no'?' · updated ':' · ')+item.date.slice(0,10)+' · '),link);box.append(line);
+        line.append(node('span',item.publisher+(item.feed==='no'?' · updated ':' · ')+item.date.slice(0,10)),' · ',link);related(line,item);box.append(line);
       }
       const sources=node('div',undefined,'mb-feeds');
       for(const label of data.health)sources.append(node('small',label.replace('Cached · HTTP 200 · ','')));
@@ -340,13 +386,13 @@
     content.append(node('p','Observed = measurement only. Assessed = interpretation supported by evidence. Neither establishes a threat.','br-note'),storageNote());
   }
   function geographic(current){
-    open('Geographic Insights','NordicWatch · v5.0 STAGING');
+    open('Geographic Insights','NordicWatch · v5.1 STAGING');
     root.NWGeographic.mount({reports:history(),current,node,button,date,name,content,view,insights});
   }
   function insights(current,days=7){
     const reports=history();
     current=current||reports[0];
-    open('Intelligence & Insights','NordicWatch · v5.0 STAGING');
+    open('Intelligence & Insights','NordicWatch · v5.1 STAGING');
     const nav=node('div',undefined,'br-head br-screen');
     const windows=node('div',undefined,'ins-windows');
     for(const n of [1,7,30]){
@@ -416,7 +462,7 @@
   }
   get('showInsights').onclick=()=>insights();
   function archive(){
-    open('Report archive','NordicWatch · v5.0 STAGING');
+    open('Report archive','NordicWatch · v5.1 STAGING');
     const reports=history();
     content.append(node('p','Open a saved snapshot without generating a new report.','br-note'));
     if(!reports.length)content.append(node('p','No briefs saved here. Open Morning Brief or Evening Brief to create one.'));
@@ -430,6 +476,13 @@
     const stored=read(storage);
     const reports=stored??session;
     const report=build(brief,inputs,reports[0]);
+    const previous=reports.find(r=>r.kind===report.kind&&r.at<=report.at);
+    const sea=report.kind==='morning'&&root.NWAIS?.briefing(report.at);
+    if(sea)report.seaAt=sea.at;
+    if(report.kind==='morning'&&inputs.sample&&report.rows.some(r=>r.scope==='Cache sample'&&r.mode==='Observed'))
+      report.airAt=Date.parse(inputs.sample.snapshotAt);
+    if(previous?.seaAt<=report.at)report.previousSea=previous.seaAt;
+    if(previous?.airAt<=report.at)report.previousAir=previous.airAt;
     session=[report,...reports].slice(0,LIMIT);
     temporary=stored===null||!storage.setItem(KEY,JSON.stringify(session));
     view(report);

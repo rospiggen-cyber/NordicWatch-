@@ -22,6 +22,11 @@ const mf=new Miniflare(convertV4MiniflareOptions({workers:[{
 (async()=>{
  try{
    const read=async()=>await (await mf.dispatchFetch('https://localhost/ais')).json();
+   if(process.env.NW_CRON_FIRST){
+     const worker=await mf.getWorker('ais');
+     await worker.scheduled({cron:'*/10 * * * *',scheduledTime:Date.now()});
+     assert.deepEqual(calls,['locations','vessels']);
+   }
    let data=await read();
    for(let i=0;i<30&&['STARTING','UPDATING'].includes(data.status);i++){
      await new Promise(resolve=>setTimeout(resolve,300));data=await read();
