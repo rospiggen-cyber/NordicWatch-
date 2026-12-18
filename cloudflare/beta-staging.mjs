@@ -97,6 +97,11 @@ function invitation(name,code){
 // Keep legacy slot derivation until the first management action on that slot.
 function blank(id){return {id,name:'',email:'',enabled:true,generation:'',revision:0,lastLogin:null};}
 const rotate=()=>hex(crypto.getRandomValues(new Uint8Array(16)));
+const apkHash='cd6ba46d2fda1b34f82f757741b9ed824bea56ee66dd2bae4bf4515c91ed518c';
+const digest=async data=>hex(await crypto.subtle.digest('SHA-256',data));
+function androidStorage(env){
+  return env.TESTERS.get(env.TESTERS.idFromName('android-staging-v1'));
+}
 export class TesterDirectory {
   constructor(ctx){this.store=ctx.storage;}
   async alarm(){
@@ -109,6 +114,16 @@ export class TesterDirectory {
     });
   }
   async fetch(req){
+    if(req.url==='https://internal/android'){
+      if(req.method==='PUT'){
+        const data=await req.arrayBuffer();
+        if(await digest(data)!==apkHash)return deny(400);
+        await this.store.put(apkHash,data);
+      }
+      const apk=await this.store.get(apkHash);
+      if(!apk||await digest(apk)!==apkHash)return deny(503);
+      return new Response(apk);
+    }
     const input=await req.json();
     const {action,id,revision,email,name,generation}=input;
     return this.store.transaction(async tx=>{
@@ -471,6 +486,14 @@ function logout(){
 async function handle(request,env,ctx){
   const url=new URL(request.url),path=url.pathname;
   if(url.origin!==origin)return deny(403);
+  // Temporary transfer of a single pinned, signed build to isolated staging storage.
+  if(path==='/beta/android-import'&&request.method==='PUT'){
+    if(Date.now()>Date.parse('2026-12-18T13:03:00Z')||
+       await digest(encoder.encode(request.headers.get('X-NW-Import')||''))!=='4312ba8940ce9f387ce980c723e1be526734f6fb36f78d561b581a8b4e3d632b')return deny(403);
+    if(request.headers.get('content-length')!=='25072')return deny(400);
+    const result=await androidStorage(env).fetch('https://internal/android',{method:'PUT',body:await request.arrayBuffer()});
+    return result.ok?Response.json({stored:await digest(await result.arrayBuffer())}):deny(result.status);
+  }
   const post=request.method==='POST';
   if(!post&&!['GET','HEAD'].includes(request.method))return deny(405);
   if(post&&request.headers.get('origin')!==origin)return deny(403);
