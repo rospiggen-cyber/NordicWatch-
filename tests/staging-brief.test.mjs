@@ -71,9 +71,10 @@ test('military cache separates empty, expired, missing and future samples',()=>{
 test('AIS assessment requires continuous samples and aligned historical reference',()=>{
   const sea={at:now,total:120,series:[0,1,2,3].map(i=>({at:now-(3-i)*600000,n:90+i*10}))};
   const b={current:120,ref:now,used:5,delta:20,base:100,threshold:25};
-  assert.match(api.assess(sea,b).summary,/up 30.*median 100/);
+  assert.match(api.assess(sea,b).summary,/up 30 .*33.3%/);
+  assert.match(api.assess(sea,b).references[0],/median 100/);
   for(const x of [{...b,used:4},{...b,ref:now-1},{...b,current:100},null])
-    assert.doesNotMatch(api.assess(sea,x).summary,/median/);
+    assert.doesNotMatch(api.assess(sea,x).references.join(),/median/);
   sea.series.splice(1,1);
   assert.equal(api.assess(sea,null).points.length,2);
   assert.doesNotMatch(api.assess(sea,null).summary,/up 30/);
@@ -82,4 +83,12 @@ test('placeholder callsigns are labelled and indexed news is not a timed develop
   assert.equal(api.displayTitle('AN28 · @@@@@@@@'),'AN28 · Unknown callsign');
   assert.equal(api.displayTitle('LJ35 · BR301'),'LJ35 · BR301');
   assert.ok(!report([{...news,timestampSource:'seendate'}]).rows[0].recent);
+});
+test('same-hour references require 5, 15 or 45 matching dates and the current total',()=>{
+  for(const [days,used] of [[7,5],[30,15],[90,45]]){
+    const sea={at:now,total:140},b={used,ref:now,current:140,base:100,delta:40,threshold:25};
+    assert.match(api.reference(sea,b,days),/median 100.*review/);
+    for(const bad of [{used:used-1},{current:130},{ref:now-1},{reason:'Missing'}])
+      assert.doesNotMatch(api.reference(sea,{...b,...bad},days),/median/);
+  }
 });

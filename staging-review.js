@@ -16,6 +16,9 @@
   ];
   const kinds=['Observation','Image or video','Historical expectation','Capability record','Possible correlation','Official confirmation','Official denial','Publication only'];
   const providers={
+    prop:{name:'Sveriges riksdag · Bills',type:'Government bill',pattern:/^H[A-Z]03[1-9]\d{0,5}$/,base:'https://data.riksdagen.se/dokument/',suffix:'.html'},
+    no:{name:'Stortinget',type:'Parliamentary case · updated',pattern:/^[1-9]\d{0,7}$/,base:'https://www.stortinget.no/no/Saker-og-publikasjoner/Saker/Sak/?p=',suffix:''},
+    council:{name:'Council of the EU',type:'Press release',pattern:/^\d{4}\/\d\d\/\d\d\/[a-z0-9-]{1,220}$/,base:'https://www.consilium.europa.eu/en/press/press-releases/',suffix:'/' },
     se:{name:'Sveriges riksdag',type:'Written question',pattern:/^H[A-Z]11[1-9]\d{0,5}$/,base:'https://data.riksdagen.se/dokument/',suffix:'.html'},
     eu:{name:'European Commission',type:'Press release',pattern:/^ip_\d{2}_\d{1,6}$/,base:'https://ec.europa.eu/commission/presscorner/detail/en/',suffix:''}
   };
@@ -25,7 +28,7 @@
     const articles=[],health=[];
     for(const [key,p] of Object.entries(providers)){
       const feed=data?.sources?.[key];
-      const time=v=>Number.isSafeInteger(v)&&v>0&&v<=now+30000;
+      const time=v=>Number.isSafeInteger(v)&&v>0&&v<=now;
       if(!allowed(key)){health.push(p.name+' · paused in tab');continue;}
       if(data?.stage!=='evidence-staging'||flagged(data)||flagged(data.sources)||flagged(feed)||
          !states.has(feed?.status)||!Array.isArray(feed.rows)||feed.count!==feed.rows.length||feed.count>100){
@@ -38,9 +41,10 @@
         if(!r||flagged(r)||typeof r.id!=='string'||!p.pattern.test(r.id)||seen.has(r.id)||
            typeof r.title!=='string'||!r.title.trim()||r.title.length>280||/[<>\x00-\x1f]/.test(r.title)||
            typeof r.date!=='string'||!time(Date.parse(r.date))||Date.parse(r.date)>feed.success)continue;
-        if(r.date!==(key==='se'?utc(Date.parse(r.date)):new Date(r.date).toISOString()))continue;
+        if(r.date!==(key!=='eu'?utc(Date.parse(r.date)):new Date(r.date).toISOString()))continue;
+        if(key==='council'&&r.id.slice(0,10).replaceAll('/','-')!==r.date)continue;
         seen.add(r.id);
-        articles.push({publisher:p.name,kind:p.type,title:r.title,date:r.date,at:Date.parse(r.date),
+        articles.push({feed:key,publisher:p.name,kind:p.type,title:r.title,date:r.date,at:Date.parse(r.date),
           url:p.base+r.id+p.suffix,stale,received:feed.success});
       }
       const status=feed.status==='OK'?(stale?'Stale':'Cached'):feed.status.replaceAll('_',' ');
@@ -55,7 +59,28 @@
   }
   function briefMatch(title){
     return topics.some((_,i)=>titleMatch(i,title))||
+      /försvarssamarbete|försvarsberedskap|totalförsvar|beredskap|samfunnssikkerhet|kraftforsyning|strømforsyning|forsvarssamarbeid|sjøsikkerhet|jernbane|maritime security|energy security|baltic sea|\bsanctions?\b.*\brussia/i.test(title)||
       /cybersäkerhet|cybersecurity|vindkraft|kraftverk|elnät|energiförsörjning|järnväg|krisberedskap|military mobility|defence readiness|sanctions against russia|ukraine defence|critical infrastructure/i.test(title);
+  }
+  function briefSources(cache,at,permitted){
+    const {articles,health}=publications(cache,at,permitted);
+    const current=articles.filter(d=>!d.stale&&d.received<=at);
+    const matches=current.filter(d=>briefMatch(d.title));
+    const timed=matches.filter(d=>d.date.length>10&&d.at<=at&&at-d.at<=day);
+    // Prefer different publishers within the last week. Never infer an event from agreement.
+    const items=[],titles=new Set(),issuers=new Set();
+    const normalize=d=>d.title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+    if(timed[0])titles.add(normalize(timed[0]));
+    for(const d of matches){
+      if(d===timed[0]||at-d.at>7*day)continue;
+      const title=normalize(d);
+      const issuer=d.feed==='prop'?'se':d.feed;
+      if(titles.has(title)||issuers.has(issuer))continue;
+      titles.add(title);issuers.add(issuer);items.push(d);
+      if(items.length===3)break;
+    }
+    return {health,count:current.length,total:matches.length,items,
+      recent:timed.length,latest:timed[0]};
   }
   const globalEye=8;
   const milestones=new Map([
@@ -123,7 +148,7 @@
     }catch{return false;}
   }
   function active(item,now){return item.start<=now&&now<item.start+day;}
-  if(typeof module==='object'){module.exports={briefMatch,review,compare,valid,active,publications,titleMatch,milestoneState,validStep};return;}
+  if(typeof module==='object'){module.exports={briefSources,briefMatch,review,compare,valid,active,publications,titleMatch,milestoneState,validStep};return;}
   const $=id=>document.getElementById(id);
   const dialog=$('review44'),topic=$('rvTopic'),key='nw-review-44';
   const add=(parent,tag,text)=>{
@@ -240,12 +265,7 @@
   }
   window.NWBriefPublications=async at=>{
     await checkCache(true);
-    const {articles,health}=publications(cache,at,permitted);
-    const current=articles.filter(d=>!d.stale&&d.received<=at);
-    const matches=current.filter(d=>briefMatch(d.title));
-    const timed=matches.filter(d=>d.date.length>10&&d.at<=at&&at-d.at<=day);
-    return {health,count:current.length,total:matches.length,items:matches.slice(0,3),
-      recent:timed.length,latest:timed[0]};
+    return briefSources(cache,at,permitted);
   };
   async function loadCache(){
     pending=true;readAt=Date.now();showPublications();

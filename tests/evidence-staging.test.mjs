@@ -40,3 +40,13 @@ test('no manual refresh, custom URL or credential forwarding',async()=>{
     assert.equal((await worker.fetch(new Request('https://localhost'+path,{method}),{})).status,404);
   assert.equal((await worker.fetch(new Request('https://localhost/health'),{})).status,503);
 });
+test('official extensions constrain permalinks, update dates and bill ids',()=>{
+  const item='<item><link>https://www.consilium.europa.eu/en/press/press-releases/2026/12/14/energy-security/</link><title>Energy security</title><a10:updated>2026-12-16T10:00:00Z</a10:updated></item>';
+  const xml='<rss><channel><title>Council of the EU</title>'+item+item+'</channel></rss>';
+  assert.deepEqual(parse('council',xml,now),[{id:'2026/12/14/energy-security',date:'2026-12-14',title:'Energy security'}]);
+  assert.throws(()=>parse('council',xml.replaceAll('www.consilium.europa.eu','example.com'),now));
+  const n={id:123,korttittel:'Beredskap',sist_oppdatert_dato:'/Date('+Date.parse('2026-12-15T23:00Z')+'+0100)/'};
+  assert.deepEqual(parse('no',JSON.stringify({saker_liste:[n,n,{...n,id:124,test:true}]}),now),[{id:'123',title:'Beredskap',date:'2026-12-16'}]);
+  assert.equal(parse('prop',body([{...se,doktyp:'prop',dok_id:'HE031'}]),now).length,1);
+  assert.throws(()=>parse('prop',body([se]),now));
+});

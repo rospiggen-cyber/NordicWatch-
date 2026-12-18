@@ -90,3 +90,14 @@ test('morning brief includes infrastructure topics without changing review quest
   assert.ok(briefMatch('European defence readiness'));
   assert.ok(!briefMatch('European travel VAT'));
 });
+test('dated council and Norwegian updates remain outside timed claims and stale sources drop out',()=>{
+  const {briefSources}=require('../staging-review.js');
+  const feed=(id,title)=>({status:'OK',success:now,stale:false,count:1,rows:[{id,title,date:'2026-12-16'}]});
+  const data={stage:'evidence-staging',sources:{council:feed('2026/12/16/security','Energy security'),no:feed('123','Beredskap'),prop:feed('HE031','Energy security')}};
+  const get=at=>briefSources(data,at,()=>true);
+  assert.equal(get(now).recent,0);
+  assert.equal(get(now).items.length,2);
+  assert.equal(get(now+7200001).count,0);
+  data.sources.council.rows[0].id='2026/12/15/security';
+  assert.equal(get(now).count,2);
+});

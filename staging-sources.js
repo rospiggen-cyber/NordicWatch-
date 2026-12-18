@@ -45,6 +45,13 @@
       use:'Selected Press Corner titles and dates. Exclude third-party works, images and logos.',
       retention:'Dated static index plus latest automatic selection. Stale after 2 h. Automatic results hidden after 24 h.',credit:'© European Union · European Commission · CC BY 4.0 · selected metadata',
       cost:'Open data',budget:'One shared collection per hour at most.'},
+    ...[
+      ['prop','Sveriges riksdag · Bills','Parliament open data','https://www.riksdagen.se/sv/dokument-och-lagar/riksdagens-oppna-data/anvandarstod/anvandningsvillkor/','Government bill titles and dates'],
+      ['no','Stortinget','NLOD','https://data.stortinget.no/om-datatjenesten/bruksvilkar/','Case titles and update dates · session 2026–27'],
+      ['council','Council of the EU','Attribution, preserve meaning and indicate changes','https://www.consilium.europa.eu/en/about-site/copyright/','Press titles and permalink dates']
+    ].map(([key,name,license,url,use])=>({id:key+'Docs',name,license,url,use,reviewed:'2026-12-18',
+      group:'Publications',policy:'Open',access:'evidence',credit:name+' · selected metadata',
+      retention:'Latest selection. Stale after 2 h. Hidden after 24 h.',cost:'Open data',budget:'One shared collection per hour at most.'})),
     {id:'news',name:'GDELT & event feed',group:'News',policy:'Paused',access:'none',
       license:'Rights unconfirmed',url:'https://www.gdeltproject.org/',
       use:'Remote news and production feed connections blocked by staging policy. Underlying publisher rights must be reviewed.',

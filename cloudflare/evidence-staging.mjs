@@ -1,6 +1,9 @@
 // Fixed publication feeds. Never send watch topics, credentials or user input.
 const hour=3600000,day=24*hour,stage='evidence-staging';
 const feeds={
+  council:'https://www.consilium.europa.eu/en/rss/pressreleases.ashx',
+  prop:'https://data.riksdagen.se/dokumentlista/?doktyp=prop&sort=datum&sortorder=desc&utformat=json&sz=40',
+  no:'https://data.stortinget.no/eksport/saker?sesjonid=2026-2027&format=json',
   se:'https://data.riksdagen.se/dokumentlista/?doktyp=fr&sort=datum&sortorder=desc&utformat=json&sz=80',
   eu:'https://ec.europa.eu/commission/presscorner/api/rss?language=en&pagesize=100'
 };
@@ -20,15 +23,39 @@ function rss(text){
     return {id,title,date:new Date(date).toISOString()};
   });
 }
+function council(text){
+  if(/<!DOCTYPE|<!ENTITY|<(?:demo|synthetic|mock|test|fixture)\b/i.test(text)||
+    !text.includes('<channel><title>Council of the EU</title>')||!text.trimEnd().endsWith('</rss>'))throw Error();
+  return text.split('<item>').slice(1,101).map(part=>{
+    const item=part.split('</item>')[0];
+    const id=item.match(/<link>https:\/\/www\.consilium\.europa\.eu\/en\/press\/press-releases\/(\d{4}\/\d\d\/\d\d\/[a-z0-9-]{1,220})\/<\/link>/)?.[1];
+    const title=item.match(/<title>([^<]+)<\/title>/)?.[1]?.replaceAll('&amp;','&').replaceAll('&quot;','"').replaceAll('&apos;',"'");
+    if(!id||!title||/joint statement|third.party|copyright|all rights reserved|©/i.test(item))return null;
+    // The permalink supplies the publication day. a10:updated is not publication time.
+    return {id,title,date:id.slice(0,10).replaceAll('/','-')};
+  });
+}
+function parliament(text){
+  const root=JSON.parse(text);
+  if(fixture(root)||!Array.isArray(root?.saker_liste)||root.saker_liste.length>5000)throw Error();
+  return root.saker_liste.map(d=>{
+    const stamp=d?.sist_oppdatert_dato?.match?.(/^\/Date\((\d{13})\+0([12])00\)\/$/);
+    if(!stamp||fixture(d)||!Number.isSafeInteger(d.id)||d.id<1||d.id>99999999)return null;
+    return {id:String(d.id),title:d.korttittel,date:new Date(+stamp[1]+Number(stamp[2])*hour).toISOString().slice(0,10)};
+  });
+}
 export function parse(key,text,now){
   let items;
-  if(key==='se'){
+  if(key==='se'||key==='prop'){
+    const prop=key==='prop';
     const root=JSON.parse(text);
     if(fixture(root)||fixture(root?.dokumentlista)||!Array.isArray(root?.dokumentlista?.dokument))throw Error();
     items=root.dokumentlista.dokument.slice(0,80).map(d=>
-      !fixture(d)&&d?.doktyp==='fr'&&typeof d.dok_id==='string'&&/^H[A-Z]11[1-9]\d{0,5}$/.test(d.dok_id)
+      !fixture(d)&&d?.doktyp===(prop?'prop':'fr')&&typeof d.dok_id==='string'&&(prop?/^H[A-Z]03[1-9]\d{0,5}$/:/^H[A-Z]11[1-9]\d{0,5}$/).test(d.dok_id)
         ?{id:d.dok_id,title:d.titel,date:d.publicerad}:null);
   }else if(key==='eu')items=rss(text);
+  else if(key==='no')items=parliament(text);
+  else if(key==='council')items=council(text);
   else throw Error();
   const seen=new Set(),rows=[];
   for(const item of items){
@@ -36,12 +63,12 @@ export function parse(key,text,now){
     const {id,date}=item,title=item.title.replace(/\s+/g,' ').trim(),ms=Date.parse(date);
     if(!title||title.length>280||/[<>\x00-\x1f@]|https?:|\b(?:fixture|synthetic)\b/i.test(title)||
       !Number.isFinite(ms)||ms>now||seen.has(id))continue;
-    if(key==='se'&&date!==new Date(ms).toISOString().slice(0,10))continue;
+    if(key!=='eu'&&date!==new Date(ms).toISOString().slice(0,10))continue;
     seen.add(id);
     rows.push({id,date,title});
   }
   if(!rows.length)throw Error();
-  return rows.sort((a,b)=>b.date.localeCompare(a.date));
+  return rows.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,100);
 }
 export function deadline(value,now,status){
   const seconds=/^\d+$/.test(value);
@@ -63,13 +90,15 @@ async function read(res){
   }
 }
 export async function collect(store,key,now,send=fetch,clock=Date.now){
+  if(!Object.hasOwn(feeds,key))throw Error('Unknown publication feed');
+  const json=['no','se','prop'].includes(key);
   const old=await store.get(key);
   if(old&&(!Number.isSafeInteger(old.next)||old.next>now))return;
   const state={checked:now,next:now+hour,status:'PENDING',http:null,success:old?.success??null,rows:old?.rows||[],attempts:(old?.attempts||0)+1,limited:old?.limited||0};
   await store.put(key,state);
   try{
     const res=await send(feeds[key],{redirect:'manual',signal:AbortSignal.timeout(20000),headers:{
-      Accept:key==='se'?'application/json':'application/rss+xml','User-Agent':'NordicWatch-Evidence-Staging/4.5'}});
+      Accept:json?'application/json':'application/rss+xml','User-Agent':'NordicWatch-Evidence-Staging/5.0'}});
     state.http=res.status;
     if(!res.ok){
       state.status=res.status===429?'RATE_LIMITED':'UPSTREAM_ERROR';
@@ -77,7 +106,7 @@ export async function collect(store,key,now,send=fetch,clock=Date.now){
       if(res.status===429)state.limited++;
     }else{
       const type=res.headers.get('content-type')||'';
-      if(!(key==='se'?/^application\/json\b/i:/^(application\/(rss\+)?xml|text\/xml)\b/i).test(type))throw Error();
+      if(!(json?/^application\/json\b/i:/^(application\/(rss\+)?xml|text\/xml)\b/i).test(type))throw Error();
       const rows=parse(key,await read(res),clock());
       state.rows=rows;
       state.success=clock();
@@ -100,7 +129,9 @@ export class EvidenceIndex{
   }
   async fetch(req){
     const now=Date.now(),sources={};
-    if(await this.store.getAlarm()===null)await this.store.setAlarm(now+1500);
+    const alarm=await this.store.getAlarm();
+    // Bootstrap newly added feeds once. Existing per-source reservations still apply.
+    if(alarm===null||(alarm>now+5000&&!await this.store.get('council')))await this.store.setAlarm(now+1500);
     for(const key of Object.keys(feeds)){
       const {rows=[],...info}=await this.store.get(key)||{status:'STARTING'};
       const stale=!info.success||now-info.success>2*hour;

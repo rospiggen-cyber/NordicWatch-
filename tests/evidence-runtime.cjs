@@ -23,7 +23,7 @@ const mf=new Miniflare(convertV4MiniflareOptions({workers:[{
    assert.equal(data.sources.eu.status,'RATE_LIMITED');
    assert.equal((await read('/health')).sources.se.rows,undefined);
    await Promise.all([read(),read(),read()]);
-   assert.deepEqual(calls.sort(),['data.riksdagen.se','ec.europa.eu']);
+   assert.deepEqual(calls.sort(),['data.riksdagen.se','data.riksdagen.se','data.stortinget.no','ec.europa.eu','www.consilium.europa.eu']);
    console.log('Isolated SQLite alarm, partial outage and cache reads passed');
  }finally{await mf.dispose();}
 })();

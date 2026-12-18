@@ -922,3 +922,33 @@ confirmation. No new upstream calls, scoring rules or alert changes.
 Generate a fresh morning report for the full printable supplement.
 Print uses a named A4 page with internal margins. Large tables can continue
 onto subsequent pages with repeated headings.
+
+### v5.0 · Publication coverage and context
+
+Morning Intelligence Brief and Evidence Review share five feeds. The
+curated static index remains separate. Only validated metadata is used.
+On 18 December 2026 the following public feeds and reuse conditions were checked.
+
+* [Swedish government bills](https://data.riksdagen.se/dokumentlista/?doktyp=prop&sort=datum&sortorder=desc&utformat=json&sz=40)
+  use the same [Swedish Parliament terms](https://www.riksdagen.se/sv/dokument-och-lagar/riksdagens-oppna-data/anvandarstod/anvandningsvillkor/)
+  as written questions. Exclude undated annexes.
+* [Stortinget](https://data.stortinget.no/eksport/saker?sesjonid=2026-2027&format=json)
+  supplies short titles and local update days from the 2026–27 session.
+  [NLOD terms](https://data.stortinget.no/om-datatjenesten/bruksvilkar/).
+  Review session ID before the next parliamentary year. Keep at most 100.
+* [Council of the EU](https://www.consilium.europa.eu/en/rss/pressreleases.ashx)
+  supplies original titles and dates from official permalinks. Attribute the
+  Council and preserve meaning per [copyright terms](https://www.consilium.europa.eu/en/about-site/copyright/).
+  Exclude joint statements, markup and third-party material.
+
+The 24-hour panel accepts exact publication times only. The additional
+reading list shows up to three distinct titles from different publishers
+over seven days. Totals count matching metadata records, not independent
+events. Source checks remain hourly. Stale or failed feeds are excluded
+from brief selections. Review can inspect labelled previous samples for
+up to a day. Existing license switches apply independently per feed.
+No activation of GDELT or production services.
+
+AIS percentages describe changes in eligible sample counts. The 7, 30 and
+90 day local baselines need 5, 15 and 45 comparable dates respectively,
+at the same UTC hour. A dash indicates no matches with uncertain coverage.
