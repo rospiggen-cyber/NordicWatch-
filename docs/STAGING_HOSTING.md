@@ -992,3 +992,25 @@ for today and the preceding 90 days under geo-daily-v1. The upgrade seeds from
 the existing cache. Only time, feed sizes and eight counts are retained there.
 The 7/30/90 day controls compare rolling snapshots on exact dates, not cumulative
 publication volumes. Missing dates stay blank. No backfill or scoring changes.
+
+### v5.3 Regional press
+
+Geographic Insights opens on Strategic Relevance. This view filters the
+preceding 24 hours of available RSS samples by explicit headline terms.
+News Coverage includes general news. Both group by publisher country.
+Country Mentions groups the same regional sample by literal country names.
+The five official sources and local briefs remain independent tabs and
+retain their original baselines. No regional data enters risk scoring.
+
+The EvidenceIndex alarm checks each fixed feed at most hourly. Deduplication
+uses canonical links and case-normalized titles per publisher. Syndicated
+coverage across publishers can count more than once. Samples may be shorter
+than a full day. An unavailable publisher blocks that country's source
+comparison and all regional mention deltas. Only counts enter regional-v1
+history. No event location, full coverage or independent confirmation implied.
+
+SVT, Aftenposten, Yle, Copenhagen Post, RÚV, ERR, LSM and LRT remain under
+review for wider use. Free staging uses derived topics, country codes, times
+and direct links only. No article copy, images or RSS descriptions displayed.
+See https://yle.fi/aihe/a/20-10008076 for Yle restrictions including paid
+services and advertising. Tab pauses do not change the central collector.

@@ -83,9 +83,20 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
      for(const [key,id] of Object.entries({se:'HE111',prop:'HE031',eu:'ip_26_1',no:'123',council:'2025/01/01/example'})){
        sources[key]={success,status:'OK',count:1,stale:false,rows:[{id,title:'Finland and Suomi',date:key==='eu'?'2025-01-01T00:00:00.000Z':'2025-01-01'}]};
      }
-     return route.fulfill({json:{stage:'evidence-staging',sources},headers:{'access-control-allow-origin':origin}});
+     const regional={SWE:{success,status:'OK',count:2,rows:[
+       {url:'https://www.svt.se/nyheter/example',at:success,tags:['Cyber security'],mentions:['FIN']},
+       {url:'https://www.svt.se/nyheter/other',at:success,tags:[],mentions:[]}
+     ]}};
+     return route.fulfill({json:{stage:'evidence-staging',sources,regional},headers:{'access-control-allow-origin':origin}});
    });
    await page.reload();await menu('#showInsights');await geo();
+   await page.getByText('SWE 1',{exact:true}).waitFor();
+   assert.match(await body(),/Cyber security/);
+   await click('[data-scope=coverage]');
+   assert.equal(await page.textContent('.geo-map [data-id=SWE] text'),'SWE 2');
+   await click('[data-scope=mentions]');
+   assert.equal(await page.textContent('.geo-map [data-id=FIN] text'),'FIN ≥1');
+   await click('[data-scope=official]');
    await page.getByText('FIN 5',{exact:true}).waitFor();
    assert.equal(await page.locator('.geo-detail a').count(),5);
    assert.equal(await page.textContent('.geo-map [data-id=SWE] text'),'SWE 0');

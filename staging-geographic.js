@@ -62,18 +62,68 @@
     });
     return {items,previous};
   }
-  if(typeof module==='object'&&module.exports){module.exports={analyze,official};return;}
+  // Publisher country and countries named in an article are separate dimensions.
+  function regional(sample,days,mode,license){
+    const health=[],rows=[],available=new Set(),seen=new Set();
+    for(const {id} of regions){
+      const [publisher,host]=license.publishers[id];
+      const feed=sample.regional?.[id];
+      const enabled=license.permits(id,'regional');
+      const fresh=enabled&&feed?.status==='OK'&&Number.isSafeInteger(feed.success)&&
+        feed.success<=sample.at&&sample.at-feed.success<=7200000&&
+        Array.isArray(feed.rows)&&feed.count===feed.rows.length&&feed.count<=100;
+      let valid=fresh;
+      const start=rows.length;
+      if(fresh)for(const row of feed.rows){
+        let url;
+        try{url=new URL(row.url);}catch{valid=false;continue;}
+        if(url.origin!=='https://'+host||url.username||url.password||url.search||url.hash||
+          !Number.isSafeInteger(row.at)||row.at>feed.success||!Array.isArray(row.tags)||
+          !row.tags.every(t=>typeof t==='string'&&t.length<=40)||!Array.isArray(row.mentions)||
+          row.fixture||row.synthetic||row.test||row.mock||row.demo||row.traceTest){valid=false;continue;}
+        if(row.at<=sample.at-86400000||seen.has(url.href))continue;
+        seen.add(url.href);
+        rows.push({id,publisher,url:url.href,at:row.at,tags:row.tags,mentions:row.mentions});
+      }
+      if(valid)available.add(id);
+      health.push(id+' · '+publisher+' · '+(!enabled?'paused':valid?
+        (rows.length-start)+' articles · checked '+Math.floor((sample.at-feed.success)/60000)+' min ago':
+        feed?.status==='OK'?'incomplete':feed?.status||'unavailable'));
+    }
+    const ready=available.size;
+    const previous=Array.isArray(sample.regionalDaily)&&sample.regionalDaily.find(h=>
+      Number.isSafeInteger(h?.at)&&utc(h)===utc(sample)-days);
+    const items=regions.map(region=>{
+      const list=rows.filter(r=>mode==='mentions'?r.mentions.includes(region.id):
+        r.id===region.id&&(mode==='coverage'||r.tags.length)).sort((a,b)=>b.at-a.at);
+      const complete=mode==='mentions'?ready===8:available.has(region.id);
+      const prior=previous?.counts?.[region.id]?.[mode];
+      const comparable=complete&&Number.isInteger(prior)&&prior>=0&&prior<=(mode==='mentions'?800:100);
+      return {...region,rows:list,total:complete?list.length:list.length?'≥'+list.length:'—',
+        earlier:comparable?prior:'—',delta:comparable?list.length-prior:null,complete};
+    });
+    return {items,ready,health,previous,scanned:rows.length,matched:rows.filter(r=>
+      mode==='strategic'?r.tags.length:mode==='mentions'?r.mentions.length:true).length};
+  }
+  if(typeof module==='object'&&module.exports){module.exports={analyze,official,regional};return;}
   function mount({reports,current,node,button,date,name,content,view,insights}){
     const timeline=[...reports].sort((a,b)=>a.at-b.at);
     let index=current?timeline.findIndex(r=>r.at===current.at&&r.kind===current.kind):timeline.length-1;
     if(index<0&&current){timeline.push(current);timeline.sort((a,b)=>a.at-b.at);index=timeline.indexOf(current);}
     const header=node('div',undefined,'br-head');
     header.append(node('strong','Nordic & Baltic · headline mentions'),button('← Insights',()=>insights(timeline[index])));
-    let live=true,days=7,sample;
+    let live=true,days=7,sample,scope='strategic';
+    const descriptions={
+      strategic:'Last 24 h · by publisher country. Topic matches in headlines, not confirmed events or threat levels.',
+      coverage:'Last 24 h · all articles by publisher country. Publication location does not establish event location.',
+      mentions:'Last 24 h · country names in regional headlines. One article can name several countries.'
+    };
     const tabs=node('div',undefined,'geo-mode geo-tabs');
-    const feeds=button('Official feeds',()=>switchTo(true));
-    const briefs=button('Saved briefs',()=>switchTo(false));
-    tabs.append(feeds,briefs);
+    const choices={strategic:'Strategic Relevance',coverage:'News Coverage',mentions:'Country Mentions',official:'Official feeds',archive:'Saved briefs'};
+    for(const [key,label] of Object.entries(choices)){
+      const tab=button(label,()=>switchTo(key));tab.dataset.scope=key;tabs.append(tab);
+    }
+
     const status=node('div'),period=node('div',undefined,'geo-mode geo-tabs');
     for(const n of [7,30,90]){
       const b=button(n+' days',()=>{days=n;go(index);});
@@ -104,29 +154,39 @@
     mode.append(counts,difference,jump);
     const signed=n=>n>0?'+'+n:String(n);
     function switchTo(value){
-      live=value;changes=false;choice=null;go(index);
+      scope=value;live=value!=='archive';changes=false;choice=null;go(index);
     }
     function go(i){
-      feeds.setAttribute('aria-pressed',String(live));
-      briefs.setAttribute('aria-pressed',String(!live));
+      for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.dataset.scope===scope));
+      const press=live&&scope!=='official';
+      const news=press&&sample?regional(sample,days,scope,root.NWLicense):null;
+      counts.textContent=press?'Articles':'Mentions';
       controls.style.display=live?'none':'grid';
       period.style.display=live?'flex':'none';
       for(const b of period.children)b.setAttribute('aria-pressed',String(Number(b.dataset.days)===days));
       status.replaceChildren();
-      note.textContent=live?'Each title counts once per named country. These are rolling publisher samples, not event counts or threat levels. Changes compare snapshots on exact UTC dates. Sample sizes can vary.':archiveNote;
+      note.textContent=press?'Daily comparisons use rolling 24-hour samples on exact UTC dates. Topic labels are automatic. Open the source for context.':live?'Each title counts once per named country. These are rolling publisher samples, not event counts or threat levels. Changes compare snapshots on exact UTC dates. Sample sizes can vary.':archiveNote;
       if(live){
-        if(!sample){status.append(node('p','Loading official feeds…'));left.replaceChildren();detail.replaceChildren();return;}
+        if(!sample){status.append(node('p','Loading feeds…'));left.replaceChildren();detail.replaceChildren();return;}
         const coverage=node('details',undefined,'ins-details');
-        coverage.append(node('summary',sample.ready+'/5 feeds · '+sample.rows.length+' titles · '+date(sample.at)));
-        for(const line of sample.health)coverage.append(node('p',line,'br-note'));
-        status.append(coverage);
-        if(sample.ready<5)status.append(node('p','Incomplete coverage · ≥ is a minimum. Missing data cannot establish inactivity.','br-source'));
+        if(news){
+          status.append(node('p',descriptions[scope],'br-note'));
+          coverage.append(node('summary',news.ready+'/8 feeds · '+news.matched+' of '+news.scanned+' articles · '+date(sample.at)));
+          for(const line of news.health)coverage.append(node('p',line,'br-note'));
+          status.append(coverage);
+          if(news.ready<8)status.append(node('p','Partial coverage · — unavailable · ≥ minimum observed','br-source'));
+        }else{
+          coverage.append(node('summary',sample.ready+'/5 feeds · '+sample.rows.length+' titles · '+date(sample.at)));
+          for(const line of sample.health)coverage.append(node('p',line,'br-note'));
+          status.append(coverage);
+          if(sample.ready<5)status.append(node('p','Incomplete coverage · ≥ is a minimum. Missing data cannot establish inactivity.','br-source'));
+        }
       }
       index=i;range.value=i;prev.disabled=i<=0;next.disabled=i>=timeline.length-1;range.disabled=timeline.length<2;
       const report=timeline[i];
       stamp.textContent=report?name(report.kind)+' · '+date(report.at):'No saved briefs';
       range.setAttribute('aria-valuetext',stamp.textContent);
-      const data=live?official(sample,days):analyze(timeline,report||{at:0,kind:'',rows:[],gaps:[]});
+      const data=news||(live?official(sample,days):analyze(timeline,report||{at:0,kind:'',rows:[],gaps:[]}));
       const {items,previous}=data;
       if(!choice&&live)choice=[...items].sort((a,b)=>b.rows.length-a.rows.length)[0].id;
       if(!choice)choice=(items.find(x=>x.delta!==null)||items.find(x=>x.rows.length)||items[2]).id;
@@ -151,7 +211,7 @@
       }
       const legend=changes?'Teal = more · violet = fewer · blue = same · — = unavailable':live?'Teal intensity · 1–2 / 3–5 / 6+ titles · 0 = no match · — = unavailable':'Teal = mention · — = no eligible data';
       left.append(map,node('p',legend+' · Natural Earth','br-note'),keys);
-      if(changes&&previous)left.append(node('p','Change since '+date(previous.at),'br-source'));
+      if(changes&&previous&&items.some(r=>r.delta!==null))left.append(node('p','Change since '+date(previous.at),'br-source'));
       function select(r){
         choice=r.id;
         jump.textContent=r.id+' ↓';jump.setAttribute('aria-label','View evidence for '+r.name);
@@ -162,6 +222,19 @@
           const metrics=node('div',undefined,'br-counts ins-values');
           for(const [key,value] of [['Latest',r.total],[days+'d ago',r.earlier],['Change',r.delta===null?'—':signed(r.delta)]]){
             const box=node('div');box.append(node('span',key),node('b',value));metrics.append(box);
+          }
+          if(news){
+            detail.append(metrics,node('p',!r.complete?'Insufficient data for comparison':r.delta===null?
+              'No complete snapshot '+days+' UTC days ago.':'Compared with '+date(previous.at),'br-note'));
+            if(!r.rows.length)detail.append(node('p',r.complete?'No matches in this sample.':'No confirmed count.'));
+            for(const row of r.rows){
+              const item=node('article'),link=node('a',undefined,'br-source');
+              link.href=row.url;link.target='_blank';link.rel='noopener noreferrer';
+              link.textContent=row.publisher+' · '+date(row.at).slice(0,16)+' UTC ↗';
+              item.append(node('strong',row.tags.join(' · ')||'General news'),node('br'),link);
+              detail.append(item);
+            }
+            return;
           }
           detail.append(metrics,node('p',previous?'Compared with '+date(previous.at)+' · '+Object.values(previous.sizes).reduce((a,b)=>a+b,0)+' titles':
             sample.ready<5?'Insufficient data for comparison':'No complete snapshot '+days+' UTC days ago.','br-note'));

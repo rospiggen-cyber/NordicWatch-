@@ -89,16 +89,102 @@ async function read(res){
     text+=decoder.decode(value,{stream:true});
   }
 }
+// Fixed publisher endpoints. Derive tags in memory, never store the RSS text.
+export const press={
+  SWE:'https://www.svt.se/rss.xml',
+  NOR:'https://www.aftenposten.no/rss',
+  FIN:'https://yle.fi/rss/news',
+  DNK:'https://cphpost.dk/feed/',
+  ISL:'https://www.ruv.is/rss/frettir',
+  EST:'https://news.err.ee/rss',
+  LVA:'https://eng.lsm.lv/rss/',
+  LTU:'https://www.lrt.lt/en/news-in-english?rss='
+};
+const topics=[
+  ['Cyber security',/cyber|ransomware|malware|data breach|dataintrång|dataangrep|nettangrep|netöryggi|netárás|it-attack|ddos|security vulnerability/],
+  ['Defence',/\bnato\b|militär|militær|military|defen[cs]e (plan|minister|forces|budget|system|spending|industry)|armed forces|försvarsmakt|forsvaret|forsvarsminister|missile|air defence|landmine|loftvarn|hernað|heræfing/],
+  ['Hybrid threats',/sabotage|hybrid (war|attack|threat)|hybridhot|hybridtrussel|espionage|spionage|spionasje|disinformation|påverkansoperation|gps (jamming|spoofing)|gps-störning/],
+  ['Energy & infrastructure',/power (grid|outage|plant)|electricity (market|grid|supply)|blackout|nuclear (plant|power)|undersea cable|subsea cable|pipeline|critical infrastructure|elnät|kraftnett|strömavbrott|strømbrudd|rafmagnsleysi|kärnkraft|sjökabel|sjøkabel|energiförsörjning/],
+  ['Maritime & aviation',/airspace|airspace violation|luftrom|luftrum|lofthelgi|shadow fleet|skuggflott|skyggeflåt|maritime security|coast guard|kustbevak|kystvakt|landhelgisgæsl|airport (closed|closure)|shipping disruption/],
+  ['Civil preparedness',/civil (defen[cs]e|protection)|emergency preparedness|state of emergency|totalförsvar|beredskap|almannavarn|evacuation order|evakueringsorder|rýming/],
+  ['Economic security',/sanctions|sanktioner|sanksjoner|export controls|trade embargo|supply chain disruption|critical minerals|strategic reserves/],
+  ['Geopolitics',/ceasefire|peace talks|vapenstillestånd|vapenvila|våpenhvile|vopnahlé|baltic tensions|border (security|closure|incursion)|invasion|ukrain.*(attack|angrep|angrepp|krig|war|support|aid|stöd)|(?:angrep|krig|war|attack|stöd|aid).*ukrain/]
+];
+export function classify(title){
+  const text=title.normalize('NFC').toLowerCase();
+  if(/football|fotboll|fotball|hockey|championship|sporting events|eurovision|olympic|olympiad|knattspyrn|íþrótt|champions league|box office|film festival|video game/.test(text))return [];
+  return topics.filter(([,pattern])=>pattern.test(text)).map(([label])=>label);
+}
+function field(item,key){
+  const value=item.match(new RegExp('<'+key+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+key+'>','i'))?.[1].trim()||'';
+  return value.replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/,'$1').replaceAll('&amp;','&').trim();
+}
+export function parsePress(key,xml,now){
+  if(/<!DOCTYPE|<!ENTITY|<(?:fixture|mock|synthetic|demo|test)\b/i.test(xml)||!/<\/rss>\s*$/i.test(xml))throw Error();
+  const origin=new URL(press[key]).origin;
+  const links=new Set(),titles=new Set(),rows=[];
+  for(const chunk of xml.split(/<item(?:\s[^>]*)?>/i).slice(1,151)){
+    const item=chunk.split('</item>')[0];
+    const title=field(item,'title').replace(/\s+/g,' ').normalize('NFC');
+    const at=Date.parse(field(item,'pubDate'));
+    if(!title||title.length>400||/[<>]|\b(fixture|synthetic)\b/i.test(title)||!Number.isFinite(at)||at<=0||at>now)continue;
+    let u;
+    try{u=new URL(field(item,'link'));}catch{continue;}
+    if(u.origin!==origin||u.username||u.password||u.pathname==='/'||u.href.length>600)continue;
+    u.hash='';u.search='';
+    const signature=title.toLowerCase();
+    if(links.has(u.href)||titles.has(signature))continue;
+    links.add(u.href);titles.add(signature);
+    const mentions=countries.filter(r=>r.match.test(title)).map(r=>r.id);
+    rows.push({url:u.href,at,mentions,tags:classify(title)});
+  }
+  if(!rows.length)throw Error();
+  return rows.sort((a,b)=>b.at-a.at).slice(0,100);
+}
+const pressKeys=Object.keys(press);
+const pressHistory='regional-v1';
+export function regionalSnapshot(data,now){
+  const sources={},counts={};
+  for(const key of pressKeys){
+    const feed=data.get(key);
+    const fresh=feed?.status==='OK'&&feed.success<=now&&feed.success>=now-2*hour;
+    const rows=fresh?feed.rows.filter(r=>r.at>now-day&&r.at<=now):[];
+    sources[key]={status:fresh?'OK':feed?.status==='OK'?'STALE':feed?.status||'STARTING',success:feed?.success,rows};
+    if(fresh)counts[key]={coverage:rows.length,strategic:rows.filter(r=>r.tags.length).length};
+  }
+  if(Object.keys(counts).length===pressKeys.length){
+    const rows=Object.values(sources).flatMap(f=>f.rows);
+    for(const key of pressKeys)counts[key].mentions=rows.filter(r=>r.mentions.includes(key)).length;
+  }
+  return {sources,counts};
+}
+async function saveRegional(store){
+  const data=await store.get([...pressKeys,pressHistory]),at=Date.now();
+  const today=Math.floor(at/day);
+  const history=(data.get(pressHistory)||[]).filter(s=>Math.floor(s.at/day)>=today-90);
+  const {counts}=regionalSnapshot(data,at);
+  if(Object.keys(counts).length){
+    const last=history.at(-1);
+    if(Math.floor(last?.at/day)===today){
+      if(Object.keys(last.counts).length>Object.keys(counts).length)return;
+      history.pop();
+    }
+    history.push({at,counts});
+  }
+  await store.put(pressHistory,history);
+}
+
 export async function collect(store,key,now,send=fetch,clock=Date.now){
-  if(!Object.hasOwn(feeds,key))throw Error('Unknown publication feed');
+  const regional=Object.hasOwn(press,key);
+  if(!regional&&!Object.hasOwn(feeds,key))throw Error('Unknown publication feed');
   const json=['no','se','prop'].includes(key);
   const old=await store.get(key);
   if(old&&(!Number.isSafeInteger(old.next)||old.next>now))return;
   const state={checked:now,next:now+hour,status:'PENDING',http:null,success:old?.success??null,rows:old?.rows||[],attempts:(old?.attempts||0)+1,limited:old?.limited||0};
   await store.put(key,state);
   try{
-    const res=await send(feeds[key],{redirect:'manual',signal:AbortSignal.timeout(20000),headers:{
-      Accept:json?'application/json':'application/rss+xml','User-Agent':'NordicWatch-Evidence-Staging/5.0'}});
+    const res=await send(regional?press[key]:feeds[key],{redirect:'manual',signal:AbortSignal.timeout(20000),headers:{
+      Accept:json?'application/json':'application/rss+xml','User-Agent':'NordicWatch-Evidence-Staging/5.3'}});
     state.http=res.status;
     if(!res.ok){
       state.status=res.status===429?'RATE_LIMITED':'UPSTREAM_ERROR';
@@ -107,7 +193,7 @@ export async function collect(store,key,now,send=fetch,clock=Date.now){
     }else{
       const type=res.headers.get('content-type')||'';
       if(!(json?/^application\/json\b/i:/^(application\/(rss\+)?xml|text\/xml)\b/i).test(type))throw Error();
-      const rows=parse(key,await read(res),clock());
+      const rows=(regional?parsePress:parse)(key,await read(res),clock());
       state.rows=rows;
       state.success=clock();
       state.status='OK';
@@ -167,15 +253,18 @@ export class EvidenceIndex{
     await this.store.setAlarm(Date.now()+hour+5000);
     await Promise.all(Object.keys(feeds).map(key=>collect(this.store,key,Date.now())));
     await saveSample(this.store);
+    // Keep press failures independent of official sampling.
+    await Promise.all(pressKeys.map(key=>collect(this.store,key,Date.now())));
+    await saveRegional(this.store);
   }
   async fetch(req){
     const now=Date.now(),sources={};
     const alarm=await this.store.getAlarm();
     // Bootstrap newly added feeds once. Existing per-source reservations still apply.
-    if(alarm===null||(alarm>now+5000&&!await this.store.get('council')))await this.store.setAlarm(now+1500);
+    if(alarm===null||(alarm>now+5000&&!await this.store.get('SWE')))await this.store.setAlarm(now+1500);
     // Seed from existing validated cache on upgrade, without extra publisher requests.
     if(!await this.store.get(historyKey))await saveSample(this.store);
-    const snapshot=await this.store.get([...Object.keys(feeds),historyKey]);
+    const snapshot=await this.store.get([...Object.keys(feeds),historyKey,...pressKeys,pressHistory]);
     for(const key of Object.keys(feeds)){
       const {rows=[],...info}=snapshot.get(key)||{status:'STARTING'};
       const stale=!info.success||now-info.success>2*hour;
@@ -183,7 +272,13 @@ export class EvidenceIndex{
       sources[key]={...info,stale,count:available.length};
       if(new URL(req.url).pathname==='/publications')sources[key].rows=available;
     }
-    return response({sources,geoDaily:snapshot.get(historyKey)});
+    const regional=regionalSnapshot(snapshot,now).sources;
+    const full=new URL(req.url).pathname==='/publications';
+    for(const feed of Object.values(regional)){
+      feed.count=feed.rows.length;
+      if(!full)delete feed.rows;
+    }
+    return response({sources,geoDaily:snapshot.get(historyKey),regional,regionalDaily:full?snapshot.get(pressHistory):undefined});
   }
 }
 export default {

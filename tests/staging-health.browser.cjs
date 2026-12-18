@@ -63,7 +63,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    assert.ok(await page.locator('#licenseDetail').evaluate(el=>el.scrollWidth<=el.clientWidth));
    const [download]=await Promise.all([page.waitForEvent('download'),page.click('#licenseExport')]);
    const report=fs.readFileSync(await download.path(),'utf8');
-   assert.equal(JSON.parse(report).entries.length,11);
+   assert.equal(JSON.parse(report).entries.length,22);
    assert.doesNotMatch(report,/fixture-private|x-api-key|workers.dev|aircraftId|ADSB_API_KEY/i);
    await page.keyboard.press('Escape');
    assert.equal(await page.isVisible('#licenseDialog'),false);

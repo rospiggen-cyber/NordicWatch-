@@ -2,6 +2,12 @@
 (function(root){
   'use strict';
   const reviewed='2026-12-16';
+  const publishers={
+    SWE:['SVT','www.svt.se'],NOR:['Aftenposten','www.aftenposten.no'],
+    FIN:['Yle','yle.fi'],DNK:['The Copenhagen Post','cphpost.dk'],
+    ISL:['RÚV','www.ruv.is'],EST:['ERR','news.err.ee'],
+    LVA:['LSM','eng.lsm.lv'],LTU:['LRT','www.lrt.lt']
+  };
   const entries=[
     {id:'adsb',name:'ADSB.lol',group:'Aviation',policy:'Review',access:'cache',
       license:'ODbL 1.0 · API terms separate',url:'https://www.adsb.lol/sponsor',
@@ -52,6 +58,14 @@
     ].map(([key,name,license,url,use])=>({id:key+'Docs',name,license,url,use,reviewed:'2026-12-18',
       group:'Publications',policy:'Open',access:'evidence',credit:name+' · selected metadata',
       retention:'Latest selection. Stale after 2 h. Hidden after 24 h.',cost:'Open data',budget:'One shared collection per hour at most.'})),
+    ...Object.entries(publishers).map(([id,[name,host]])=>({
+      id,group:'Regional press',name,policy:'Review',access:'regional',credit:name+' · direct links',
+      url:id==='FIN'?'https://yle.fi/aihe/a/20-10008076':'https://'+host+'/',
+      license:'Publisher rights reserved · review before wider use',
+      use:'Free staging only. Derived subject labels, dates and links. No publisher text or media displayed.',
+      retention:'Latest link sample · 24 h display window. Daily totals for today and 90 prior UTC dates.',
+      cost:'No paid access configured',budget:'One shared collection per hour at most.',reviewed:'2026-12-18'
+    })),
     {id:'news',name:'GDELT & event feed',group:'News',policy:'Paused',access:'none',
       license:'Rights unconfirmed',url:'https://www.gdeltproject.org/',
       use:'Remote news and production feed connections blocked by staging policy. Underlying publisher rights must be reviewed.',
@@ -74,8 +88,8 @@
   const index=new Map(entries.map(e=>[e.id,e]));
   // The client may narrow access only. Server permissions remain independent.
   function allowed(e,access,now){
-    if(!e||!['Open','Review'].includes(e.policy)||!['tiles','cache','asset','evidence'].includes(access)||e.access!==access)return false;
-    if(e.policy==='Review'&&e.id!=='adsb')return false;
+    if(!e||!['Open','Review'].includes(e.policy)||!['tiles','cache','asset','evidence','regional'].includes(access)||e.access!==access)return false;
+    if(e.policy==='Review'&&e.id!=='adsb'&&!(access==='regional'&&Object.hasOwn(publishers,e.id)))return false;
     if(e.expires===null)return true;
     const end=Date.parse(e.expires);
     return Number.isFinite(end)&&new Date(end).toISOString()===e.expires&&end>now;
@@ -94,7 +108,7 @@
     return {calls,percent:Math.round(calls*1000/6000)/10};
   }
   if(typeof module==='object'&&module.exports){module.exports={entries,allowed,permits,estimate};return;}
-  root.NWLicense=Object.freeze({permits});
+  root.NWLicense=Object.freeze({permits,publishers});
   const get=id=>document.getElementById(id);
   const dialog=get('licenseDialog'),launch=get('licenseOpen');
   if(!dialog||!launch)return;

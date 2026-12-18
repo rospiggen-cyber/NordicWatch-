@@ -276,7 +276,7 @@
   let request;
   function checkCache(brief=false){
     if(pending)return request;
-    if((brief!==true&&!dialog.open)||document.hidden||Date.now()-readAt<300000||!Object.keys(providers).some(permitted))return;
+    if((brief!==true&&!dialog.open)||document.hidden||Date.now()-readAt<300000||(!Object.keys(providers).some(permitted)&&!Object.keys(window.NWLicense?.publishers||{}).some(k=>window.NWLicense.permits(k,'regional'))))return;
     return request=loadCache();
   }
   window.NWGeoPublications=async()=>{
@@ -288,7 +288,8 @@
       const size=rows.filter(a=>a.feed===key).length;
       return size>0&&size===cache.sources[key].count;
     }).length;
-    return {at,rows,ready,health,history:ready===5?cache.geoDaily:[]};
+    return {at,rows,ready,health,history:ready===5?cache.geoDaily:[],
+      regional:cache?.regional,regionalDaily:cache?.regionalDaily};
   };
   window.NWBriefPublications=async at=>{
     await checkCache(true);

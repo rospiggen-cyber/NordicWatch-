@@ -50,3 +50,27 @@ test('official extensions constrain permalinks, update dates and bill ids',()=>{
   assert.equal(parse('prop',body([{...se,doktyp:'prop',dok_id:'HE031'}]),now).length,1);
   assert.throws(()=>parse('prop',body([se]),now));
 });
+
+import {press,parsePress,classify,regionalSnapshot} from '../cloudflare/evidence-staging.mjs';
+test('regional links are canonical, publisher-bound, dated and stripped of text',()=>{
+  const item=(url,title)=>'<item><title><![CDATA['+title+']]></title><link>'+url+'</link><pubDate>Thu, 17 Dec 2026 07:00:00 GMT</pubDate></item>';
+  const data=new Map();
+  for(const [key,feed] of Object.entries(press)){
+    const base=new URL(feed).origin;
+    const xml='<rss>'+item(base+'/a?utm_source=x','NATO and Sweden')+item(base+'/a','Other')+
+      item(base+'/b','NATO and Sweden')+item('https://example.org/a','NATO')+'</rss>';
+    const rows=parsePress(key,xml,now);
+    assert.deepEqual(rows,[{at:now-3600000,url:base+'/a',mentions:['SWE'],tags:['Defence']}]);
+    data.set(key,{rows,status:'OK',success:now});
+  }
+  assert.equal(regionalSnapshot(data,now).counts.SWE.mentions,8);
+  data.delete('FIN');
+  const partial=regionalSnapshot(data,now).counts;
+  assert.equal(partial.SWE.mentions,undefined);
+  assert.equal(partial.EST.strategic,1);
+  assert.deepEqual(regionalSnapshot(data,now+7200001).counts,{});
+});
+test('relevance prefers explicit security terms over broad country or sport matches',()=>{
+  for(const title of ['Russian football sanctions','Electric car sales','Sweden wins','NATO sporting events'])assert.deepEqual(classify(title),[]);
+  for(const title of ['Netöryggi','Försvarsmakten','Forsvaret','Cyber incidents','Baltic Sea sabotage','NATO exercise','Strømbrudd'])assert.ok(classify(title).length);
+});
