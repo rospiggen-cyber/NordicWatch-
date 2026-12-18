@@ -165,22 +165,22 @@
         border-bottom: 1px solid var(--line);
       }
       .hero {
-        isolation: isolate;
+        background: linear-gradient(90deg, #04152ff0, #04152fbf 34%, transparent 69%),
+          url(cleanroom.webp) center 44% / cover, #04152f;
         overflow: hidden;
         position: relative;
       }
       .hero .wrap {
         position: relative;
-        padding: clamp(75px, 7.6vw, 135px) 0;
+        padding: clamp(82px, 8.6vw, 158px) 0;
+      }
+      .experience {
+        position: relative;
+        max-width: 330px;
+        margin-top: 16px;
       }
       .orb {
-        position: absolute;
-        width: min(59vw, 965px);
-        left: 77%;
-        top: 50%;
         aspect-ratio: 1;
-        transform: translate(-50%, -50%);
-        z-index: -1;
         background: url(earth.webp) center/cover;
         mask-image: radial-gradient(closest-side, black 76%, transparent);
       }
@@ -211,10 +211,11 @@
         margin: 0;
       }
       h1 {
-        font-size: min(4.5vw, 71px);
+        font-size: min(5.15vw, 81px);
         line-height: 1.04;
-        letter-spacing: -0.063em;
-        font-weight: 750;
+        letter-spacing: -0.045em;
+        text-transform: uppercase;
+        font-weight: 800;
         margin: 26px 0 27px;
       }
       h1 span {
@@ -228,7 +229,8 @@
       .hero p {
         font-size: clamp(17px, 1.4vw, 23px);
         line-height: 1.6;
-        max-width: min(49%, 28em);
+        color: #eef6ff;
+        max-width: 58%;
       }
       .hero .actions {
         margin-top: 37px;
@@ -255,7 +257,7 @@
       }
       .pause {
         position: absolute;
-        bottom: 22px;
+        bottom: 0;
         right: 0;
         font: 11px monospace;
         letter-spacing: 1px;
@@ -330,10 +332,6 @@
         .actions {
           gap: 18px;
         }
-        .orb {
-          left: 82%;
-          width: 67vw;
-        }
       }
       @media (max-width: 820px) {
         nav {
@@ -363,8 +361,25 @@
         .wrap {
           width: 88%;
         }
+        .hero {
+          background: #04152f;
+        }
+        .hero::before {
+          content: "";
+          display: block;
+          height: min(65vw, 385px);
+          background: linear-gradient(transparent 52%, #04152f),
+            url(cleanroom.webp) right 35% / 140% auto no-repeat;
+        }
         .hero .wrap {
-          padding: 48px 0 min(94vw, 560px);
+          padding: 0 0 32px;
+          margin-top: -4vw;
+        }
+        .hero p {
+          font-size: clamp(13px, 3.85vw, 19px);
+        }
+        h1 {
+          margin: 18px 0;
         }
 
         .hero .btn {
@@ -372,13 +387,6 @@
         }
         .hero .plain {
           padding-inline: 0;
-        }
-        .orb {
-          width: min(115vw, 690px);
-          top: auto;
-          bottom: max(-10vw, -70px);
-          left: 50%;
-          transform: translateX(-50%);
         }
         .tag {
           font-size: 10px;
@@ -504,12 +512,7 @@
       }
       .hero .actions {
         flex-wrap: wrap;
-        max-width: 55%;
-      }
-      .hero .statement {
-        margin-top: 22px;
-        font-size: 15px;
-        color: #cad9ef;
+        max-width: 60%;
       }
       .pause {
         background: #050d20;
@@ -624,7 +627,7 @@
       }
       @media (max-width: 820px) {
         h1 {
-          font-size: min(8.35vw, 64px);
+          font-size: min(9.25vw, 64px);
         }
         .hero .tag,
         .hero p,
@@ -634,11 +637,18 @@
         .hero .tag {
           font-size: 10px;
         }
-        .hero .statement {
-          margin-top: 12px;
-        }
         .hero .actions {
           gap: 4px 18px;
+        }
+      }
+      @media (max-width: 540px) {
+        .hero .actions {
+          flex-direction: column;
+          align-items: stretch;
+          text-align: center;
+        }
+        .hero .btn {
+          justify-content: center;
         }
       }
       @media (max-width: 640px) {
@@ -703,34 +713,16 @@
     <main id="main" tabindex="-1">
       <section class="hero" aria-labelledby="headline">
         <div class="wrap">
-          <div class="orb" aria-hidden="true">
-            <svg viewBox="0 0 1000 1000" id="network">
-              <g stroke="#589bff" fill="none" opacity=".48" stroke-width=".8">
-                <ellipse
-                  cx="500"
-                  cy="500"
-                  rx="435"
-                  ry="182"
-                  transform="rotate(-29 500 500)"
-                  stroke-dasharray="2 6"
-                />
-                <circle cx="500" cy="500" r="375" stroke-dasharray="1 9" />
-              </g>
-            </svg>
-          </div>
-
           <div class="tag" data-s="Oberoende konsult inom Life Science · Uppsala, Sverige">
             Independent Life Science Consulting · Uppsala, Sweden
           </div>
           <h1 id="headline">
-            <b data-s="Komplexa utmaningar.">Complex challenges.</b>
-            <span data-s="Beprövad expertis.">Proven expertise.</span>
+            <b data-s="När erfarenhet">When experience</b>
+            <span data-s="gör skillnad.">matters.</span>
           </h1>
-          <p
-            data-s="Senior kompetens inom GMP-validering, processteknik, automation och tekniköverföring. Vi hjälper er att hantera komplexa tekniska utmaningar och hitta hållbara lösningar som uppfyller gällande krav."
-          >
-            Senior expertise in GMP validation, engineering, automation and technology transfer. From complex
-            technical challenges to sustainable, compliant solutions.
+          <p>
+            <span data-s="Renrum · Sterilisering · Aseptiska processer">Cleanrooms · Sterilisation · Aseptic Processes</span><br />
+            <span data-s="CQV · CSV · Automation · Felsökning">CQV · CSV · Automation · Troubleshooting</span>
           </p>
           <div class="actions">
             <a href="mailto:info@inionx.eu" class="btn primary">
@@ -746,10 +738,6 @@
               </svg>
             </a>
           </div>
-          <p class="statement" data-s="När vanliga lösningar inte räcker till.">
-            When conventional solutions aren't enough.
-          </p>
-          <button class="pause" aria-controls="network">Pause</button>
         </div>
       </section>
       <ul class="proof wrap">
@@ -921,6 +909,24 @@
           >
             View LinkedIn profile
           </a>
+          <div class="experience">
+            <div class="orb" aria-hidden="true">
+            <svg viewBox="0 0 1000 1000" id="network">
+              <g stroke="#589bff" fill="none" opacity=".48" stroke-width=".8">
+                <ellipse
+                  cx="500"
+                  cy="500"
+                  rx="435"
+                  ry="182"
+                  transform="rotate(-29 500 500)"
+                  stroke-dasharray="2 6"
+                />
+                <circle cx="500" cy="500" r="375" stroke-dasharray="1 9" />
+              </g>
+            </svg>
+          </div>
+            <button class="pause" aria-controls="network">Pause</button>
+          </div>
         </div>
         <div>
           <p
@@ -973,8 +979,8 @@
         <a href="inionx.svg" download data-s="Hämta logotyp (SVG)">Download logo (SVG)</a>
         <a href="#home" data-s="Till toppen ↑">Back to top ↑</a>
       </div>
-      <p class="wrap closing" data-s="När vanliga lösningar inte räcker till. InionX.">
-        When conventional solutions aren't enough. InionX.
+      <p class="wrap closing" data-s="InionX — Komplexa problem. Praktiska lösningar.">
+        InionX — Complex problems. Practical solutions.
       </p>
     </footer>
     <script>
