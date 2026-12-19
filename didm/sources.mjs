@@ -18,7 +18,7 @@ export const registry = Object.freeze(
   ),
 )
 export const nordic = 'SE NO DK FI IS EE LV LT'.split(' ')
-const countries = new Set([
+export const countries = new Set([
   ...nordic,
   ...'AL AD AT BY BE BA BG HR CY CZ FR DE GR HU IE IT LI LU MT MD MC ME NL MK PL PT RO RU SM RS SK SI ES CH UA GB VA'.split(
     ' ',

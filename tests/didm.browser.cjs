@@ -9,6 +9,9 @@ const { chromium } = require('playwright'),
   })
   try {
     const dir = path.resolve(process.argv[2])
+    const reviewed = fs
+      .readFileSync(path.join(dir, 'index.html'), 'utf8')
+      .includes('SOURCE MONITOR')
     const csp = fs
       .readFileSync(path.join(dir, '_headers'), 'utf8')
       .match(/Content-Security-Policy: (.+)/)[1]
@@ -25,9 +28,16 @@ const { chromium } = require('playwright'),
       p.setDefaultTimeout(4000)
       const errors = []
       p.on('pageerror', (e) => errors.push(e.message))
-      await p.route('**/*', (r) => {
-        const u = new URL(r.request().url()),
-          file = path.join(dir, u.pathname === '/' ? 'index.html' : u.pathname)
+      await p.route('**/*', async (r) => {
+        const u = new URL(r.request().url())
+        if (reviewed && u.pathname === '/beta/disruption-summary')
+          return r.fulfill({
+            json: (await import('../didm/service.mjs')).seed(),
+          })
+        const file = path.join(
+          dir,
+          u.pathname === '/' ? 'index.html' : u.pathname,
+        )
         if (
           u.origin !== 'https://staging.invalid' ||
           !file.startsWith(dir + path.sep) ||
@@ -63,7 +73,7 @@ const { chromium } = require('playwright'),
       await p.selectOption('#didmDays', '7')
       assert.match(
         await p.innerText('#didmMetrics'),
-        /Reported disruptions · 3/,
+        reviewed ? /No reviewed data in scope/ : /Reported disruptions · 3/,
       )
       assert(
         await p

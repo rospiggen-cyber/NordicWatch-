@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const dir=path.resolve(process.argv[2]);
 const origin='https://staging.invalid';
+const reviewed=fs.readFileSync(path.join(dir,'index.html'),'utf8').includes('SOURCE MONITOR');
 const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Security-Policy: (.+)/)[1];
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
@@ -34,8 +35,8 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    const clock=await page.textContent('#nwCountdown');
    await page.waitForFunction(before=>document.querySelector('#nwCountdown').textContent!==before,clock);
    assert.equal(reads,1);
-   assert.match(await page.title(),/v5\.4 STAGING/);
-   assert.match(await page.innerText('#brandVersion'),/v5\.4 STAGING · [a-f0-9]{7}/);
+   assert.match(await page.title(),reviewed?/v5\.6 STAGING/:/v5\.4 STAGING/);
+   assert.match(await page.innerText('#brandVersion'),reviewed?/v5\.6 STAGING · [a-f0-9]{7}/:/v5\.4 STAGING · [a-f0-9]{7}/);
    if(mobile)await click('#mobileIntel');
    await page.waitForSelector('#commandCenter');
    assert.equal(await page.locator('#ccGrid button').count(),5);

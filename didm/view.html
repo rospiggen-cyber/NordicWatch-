@@ -1,5 +1,6 @@
 <style>
 #didm {width:min(880px,96vw);overflow-wrap:anywhere}
+#didmContext {margin-bottom:16px}
 #didmClose {flex:none;white-space:nowrap}
 #didm label,#didm strong,#didm a {color:#93e5f8}
 #didm select,#didm a {display:inline-flex;align-items:center;background:#122e47;color:#def6ff;border:1px solid #42718a;padding:0 10px;border-radius:9px;min-height:44px;font:inherit}
@@ -23,6 +24,7 @@
 </div>
 <p id="didmScope" role="status"></p>
 <div id="didmMetrics"></div>
+<!--context-->
 <h3>Assessment &amp; limitations</h3>
 <p>Cause not established. Threat level: Not assessed. Reporting can vary with coverage, maintenance, industrial safety or expansion. These possibilities are unverified.</p>
 <details><summary>Sources &amp; methodology</summary>
@@ -32,7 +34,7 @@
 </dialog>
 <script>
 (()=>{
- const report=__DIDM_DATA__;
+ let report=__DIDM_DATA__;
  const get=id=>document.getElementById('didm'+id),panel=get(''),region=get('Region'),days=get('Days')
  const time=t=>new Date(t).toISOString().slice(0,10)
  const names=new Intl.DisplayNames(['en'],{type:'region'})
@@ -47,8 +49,8 @@
   history.replaceState(null,'',link)
   get('Metrics').replaceChildren()
   get('Sources').replaceChildren()
-  get('Scope').textContent=region.value+' · '+days.value+' days · '+(v?time(v.start)+' to '+time(v.end-1)+' UTC · Fixture snapshot '+time(report.at)+' · Baseline not established':report.status==='SUPPRESSED'?'Withheld for privacy':'No data')
-  if(!v)return
+  if(!report.health)get('Scope').textContent=region.value+' · '+days.value+' days · '+(v?time(v.start)+' to '+time(v.end-1)+' UTC · Fixture snapshot '+time(report.at)+' · Baseline not established':report.status==='SUPPRESSED'?'Withheld for privacy':'No data')
+  const live=Array.isArray(report.health)
   function card(title,rows){
    const el=write(get('Metrics'),'article','')
    write(el,'h3',title)
@@ -58,9 +60,42 @@
    }
    if(!Object.keys(rows).length)write(el,'p','No recorded observations')
   }
+  if(live){
+    const stamp=t=>new Date(t).toISOString().slice(0,16).replace('T',' ')+' UTC'
+    const hidden=report.status==='SUPPRESSED'
+    const scope=region.value+' · '+days.value+' days'
+    get('Scope').textContent=scope+' · '+(v?time(v.start)+' to '+time(v.end-1)+' UTC · ':'')+
+     (report.offline?'Refresh unavailable · last available data':report.statusData)+' · Baseline not established'
+    const current=report.health.filter(f=>f.status==='OK')
+    const count=media=>current.filter(f=>f.media===media).reduce((a,b)=>a+b.count,0)
+    if(!v?.total&&!Object.keys(v?.changes||{}).length){
+      const section=write(get('Metrics'),'article','')
+      write(section,'h3','What changed?')
+      write(section,'p',hidden?'Withheld for privacy across linked views.':!report.previous?'No previous successful snapshot.':'No comparable approved observations for this window.')
+      if(report.previousHealth&&report.statusData==='OK'){
+        const before=report.previousHealth.filter(f=>!f.media).reduce((a,b)=>a+b.count,0)
+        const delta=count(false)-before
+        write(section,'p','Official cache volume change across all feeds: '+(delta>0?'+':'')+delta+' documents. Independent of incident filters.')
+      }
+      write(section,'h3','Reported disruptions')
+      write(section,'p',hidden?'Small groups protected.':'No reviewed data in scope. This does not establish inactivity.')
+    }
+    const health=write(get('Metrics'),'article','')
+    write(health,'h3','Source coverage · all feeds')
+    write(health,'p','Latest cache check: '+stamp(report.checked)+'. Last complete official scan: '+stamp(report.good)+'.')
+    for(const [name,n] of [['Feeds with current records',current.length+' / '+report.health.length],['Official documents',count(false)||'Unavailable'],['Regional press items',count(true)||'Unavailable']]){
+      write(write(health,'div',name),'strong',String(n))
+    }
+    write(health,'p','Cache volumes, independent of filters. These are not incident counts.')
+    write(get('Sources'),'p','Official title screening covers Sweden, Norway and EU institutions. Council titles and regional news are coverage context only. Only opaque official references enter review. Dates may reflect an update. No live facility monitoring.')
+    for(const f of report.health)write(get('Sources'),'p',f.name+' · '+f.status+' · '+(f.success?stamp(f.success):'No success'))
+    get('Context').hidden=region.selectedIndex!==0
+    if(!v?.total&&!Object.keys(v?.changes||{}).length)return
+  }
+  if(!v)return
   if(v.changes)card('What changed? · since '+time(report.previous),{new:0,revised:0,reclassified:0,corrected:0,retracted:0,...v.changes})
   else card('What changed?',{'Previous snapshot':'Unavailable'})
-  card('Reported disruptions · '+v.total,v.category)
+  card('Reported disruptions · '+(v.total??'No reviewed data'),v.category)
   card('Investigation',v.investigation)
   card('Attribution',v.attribution)
   card('Occurrence',v.occurrence)
@@ -68,11 +103,27 @@
   card('Historical trend · by month',v.trend)
   write(get('Metrics').lastChild,'p','Within range only. Partial months may be shown.')
   card('By country',v.country)
+  if(live){for(const ref of v.sources)write(get('Sources'),'p',ref);return}
   for(const name of report.sources)write(get('Sources'),'p',name)
   for(const source of v.sources)write(get('Sources'),'p',source+' · synthetic')
   write(get('Sources'),'p','Source health · DISABLED · no live refresh')
  }
- function open(){if(!panel.open)panel.showModal();draw()}
+ let serial=0
+ async function open(){
+   if(!panel.open)panel.showModal()
+   draw()
+   if(!report.health)return
+   const seq=++serial
+   try{
+    const res=await fetch('/beta/disruption-summary',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000)})
+    if(!res.ok)throw Error()
+    const result=await res.json()
+    if(seq!==serial||!panel.open)return
+    if(!Array.isArray(result.health)||!result.checked)throw Error()
+    report=result
+   }catch{if(seq!==serial||!panel.open)return;report={...report,offline:true}}
+   draw()
+ }
  function route(){
   const m=/^#didm-v1-([01])-(7|30|90|365)$/.exec(location.hash)
   if(m){region.selectedIndex=+m[1];days.value=m[2];open()}

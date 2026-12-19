@@ -1,5 +1,10 @@
+import {service as disruptionService,admin as disruptionAdmin} from '../didm/service.mjs';
+function disruptions(env,action,body){
+  const stub=env.TESTERS.get(env.TESTERS.idFromName('didm-staging-v1'));
+  return stub.fetch('https://internal/didm/'+action,{method:'POST',body});
+}
 const BUILD_REVISION="local";
-// Only the static staging UI. Optional transactional mail is isolated from map data.
+// Protected staging UI and aggregate review. Optional transactional mail is isolated from map data.
 const origin='https://nordicwatch-staging-51.rospiggen.workers.dev';
 const cookie='__Host-nw_beta';
 const lifetime=8*3600;
@@ -117,6 +122,7 @@ export class TesterDirectory {
     });
   }
   async fetch(req){
+    if(req.url.startsWith('https://internal/didm/'))return disruptionService(this.store,req);
     if(req.url==='https://internal/android'){
       const apk=await this.store.get(apkHash);
       if(!apk||await digest(apk)!==apkHash)return deny(503);
@@ -546,6 +552,21 @@ async function handle(request,env,ctx){
     (id==='00'?env:scoped(env,await directory(env,'check',id)));
   if(!scope||!await mac(key,scope,id,'session:'+end,sig))
     return !post&&(path==='/'||request.headers.get('sec-fetch-mode')==='navigate')?redirect('/beta/login'):deny();
+  if(env.DIDM==='reviewed'&&path==='/beta/disruptions'){
+    if(id!=='00')return deny(403);
+    if(post){
+      if(!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')||
+        !/^\d{1,4}$/.test(request.headers.get('content-length')||'')||+request.headers.get('content-length')>2048)return deny(400);
+      const result=await disruptions(env,'edit',await request.text());
+      return result.ok?redirect('/beta/disruptions'):page('Review not saved','<a href="/beta/disruptions">Reload and check fields</a>',409);
+    }
+    const data=await (await disruptions(env,'admin')).json();
+    return page('Industrial disruption',disruptionAdmin(data,escapeHtml));
+  }
+  if(env.DIDM==='reviewed'&&!post&&path==='/beta/disruption-summary'){
+    const summary=await disruptions(env,'read');
+    return new Response(request.method==='HEAD'?null:summary.body,{status:summary.status,headers:headers({'content-type':'application/json'})});
+  }
   if(!post&&path===androidPath){
     const file=await androidStorage(env).fetch('https://internal/android');
     if(!file.ok)return page('Download unavailable','<p>Please try again later.</p>'+back,503);
@@ -563,7 +584,7 @@ async function handle(request,env,ctx){
   if(post&&path==='/beta/review'&&id==='00')return review(request,env,key);
   if(post&&id!=='00'&&['/beta/feedback','/beta/leave'].includes(path))return testerAction(request,env,path,id,scope);
   if(!post&&path==='/beta/account'){
-    const manage=id==='00'?await management(env):testerPanel;
+    const manage=id==='00'?(env.DIDM==='reviewed'?'<p><a href="/beta/disruptions">Review industrial disruptions</a></p>':'')+await management(env):testerPanel;
     return page(id==='00'?'Beta owner':'Tester '+id,'<a href="/">Return to map</a>'+androidPanel+manage+'<p>Sign out before leaving this device. Saved local data stays in this browser.</p><form method="post" action="/beta/logout"><button>Sign out</button></form><a href="/">Return to map</a>');
   }
   if(post&&['/beta/invite','/beta/manage'].includes(path)&&id==='00')return manage(request,env,key,path);
@@ -573,6 +594,8 @@ async function handle(request,env,ctx){
   h.set('cache-control','private, no-store');
   return new Response(res.body,{status:res.status,headers:h});
 }
-export default {async fetch(request,env,ctx){
+export default {async scheduled(event,env){
+  if(env.DIDM==='reviewed'&&!(await disruptions(env,'run')).ok)throw Error('DIDM refresh unavailable');
+},async fetch(request,env,ctx){
   try{return await handle(request,env,ctx);}catch{return deny(503);}
 }};

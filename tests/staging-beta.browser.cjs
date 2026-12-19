@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const dir=path.resolve(process.argv[2]);
 const origin='https://staging.invalid';
+const reviewed=fs.readFileSync(path.join(dir,'index.html'),'utf8').includes('SOURCE MONITOR');
 const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Security-Policy: (.+)/)[1];
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
@@ -96,7 +97,7 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await page.click('#betaGuide summary');
    await page.fill('#betaText','Local feedback fixture');
    const [file]=await Promise.all([page.waitForEvent('download'),page.click('#betaSave')]);
-   assert.match(fs.readFileSync(await file.path(),'utf8'),/v5\.4[^]*Local feedback fixture/);
+   assert.match(fs.readFileSync(await file.path(),'utf8'),reviewed?/v5\.6[^]*Local feedback fixture/:/v5\.4[^]*Local feedback fixture/);
    await page.click('#personalWatchOpen');
    await page.fill('#personalWatchName','Fixture');
    await page.fill('#personalWatchLat','60');

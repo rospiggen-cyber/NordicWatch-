@@ -5,9 +5,9 @@ const {Miniflare,convertV4MiniflareOptions}=require('miniflare');
 const origin='https://nordicwatch-staging-51.rospiggen.workers.dev';
 const owner=randomBytes(32).toString('hex');
 const mf=new Miniflare(convertV4MiniflareOptions({workers:[{
-  name:'beta',modules:true,scriptPath:'cloudflare/beta-staging.mjs',compatibilityDate:'2026-09-02',
+  name:'beta',modules:['cloudflare/beta-staging.mjs',...['service','initial','cache','report','review','sources'].map(n=>'didm/'+n+'.mjs')].map(path=>({type:'ESModule',path})),compatibilityDate:'2026-09-02',
   durableObjects:{TESTERS:{className:"TesterDirectory",useSQLite:true}},
-  bindings:{BETA_OWNER:owner},
+  bindings:{BETA_OWNER:owner,DIDM:'reviewed'},
   ratelimits:{LOGIN_LIMIT:{namespace_id:'4251001',simple:{limit:20,period:60}}},
   assets:{directory:process.argv[2],binding:'ASSETS',run_worker_first:true,routerConfig:{has_user_worker:true}},
   outboundService:()=>{throw Error('Unexpected outbound request');}
@@ -53,7 +53,14 @@ const request=(path,body,cookie='')=>mf.dispatchFetch(origin+path,{
    assert.equal((await request(apk,'force=1',cookie)).status,403);
    const home=await request('/',undefined,cookie);
    assert.equal(home.status,200);
-   assert.ok((await home.text()).includes('v5.4 STAGING'));
+   const html=await home.text();
+   assert.match(html,/v5\.[46] STAGING/);
+   if(html.includes('v5.6 STAGING')){
+    assert.match(html,/didmOpen/);
+    assert.doesNotMatch(html,/Example wire|SYNTHETIC DEMO/);
+   }
+   assert.equal((await request('/beta/disruption-summary')).status,401);
+   assert.equal((await request('/beta/disruptions',undefined,cookie)).status,200);
    assert.ok(home.headers.get('content-security-policy'));
    const invite=await request('/beta/invite','slot=10',cookie);
    assert.equal(invite.status,200);
@@ -61,6 +68,11 @@ const request=(path,body,cookie='')=>mf.dispatchFetch(origin+path,{
    const tester=await request('/beta/login','code='+code);
    assert.equal(tester.status,303);
    const session=tester.headers.get('set-cookie').split(';')[0];
+   assert.equal((await request('/beta/disruptions',undefined,session)).status,403);
+   assert.equal((await request('/beta/disruptions','op=merge',session)).status,403);
+   const report=await (await request('/beta/disruption-summary',undefined,session)).json();
+   assert.equal(report.health.length,13);
+   assert(!report.rows&&!report.log);
    const account=await (await request('/beta/account',undefined,session)).text();
    assert.ok(account.includes('href="'+apk+'" download>Download Android Beta'));
    assert.ok(!account.includes('Tester management'));

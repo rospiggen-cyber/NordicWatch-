@@ -1,6 +1,6 @@
-import { normalize, check } from './sources.mjs'
+import { normalize, check, countries, day } from './sources.mjs'
 const reasons = ['new', 'revised', 'corrected', 'reclassified', 'retracted']
-const statuses = {
+export const statuses = {
   occurrence: [
     'reported',
     'corroborated',
@@ -32,12 +32,12 @@ const statuses = {
   ],
 }
 const copy = structuredClone
-export function desk(owner) {
+export function desk(owner, saved = {}, adapter = normalize) {
   if (typeof owner !== 'symbol') throw Error('Private capability required')
-  const rows = new Map(),
+  const rows = new Map((saved.rows ?? []).map((r) => [r.id, copy(r)])),
     audit = [],
-    snapshots = []
-  let sequence = 0
+    snapshots = copy(saved.snapshots ?? [])
+  let sequence = Math.max(0, ...rows.keys())
   function auth(key) {
     if (key !== owner) throw Error('Forbidden')
   }
@@ -57,7 +57,7 @@ export function desk(owner) {
   }
   function submit(key, input) {
     auth(key)
-    const { evidence, ...base } = normalize(input)
+    const { evidence, ...base } = adapter(input)
     const existing = [...rows.values()].find((x) =>
       x.refs.some((r) => r.id === evidence.id),
     )
@@ -91,6 +91,14 @@ export function desk(owner) {
     for (const [field, values] of Object.entries(statuses)) {
       if (Object.hasOwn(patch, field)) next[field] = check(patch[field], values)
     }
+    if (patch.country) next.country = check(patch.country, [...countries])
+    if (patch.date) next.date = day(patch.date)
+    if (patch.sector)
+      next.sector = check(patch.sector, [
+        'defence-related manufacturing',
+        'other relevant industrial activity',
+        'unknown',
+      ])
     if (reason === 'retracted') next.occurrence = 'retracted'
     if (next.occurrence === 'retracted' && reason !== 'retracted')
       throw Error('Use retraction')
@@ -180,6 +188,7 @@ export function desk(owner) {
     inspect(key) {
       auth(key)
       return copy({
+        rows: [...rows.values()],
         audit,
         snapshots,
         queue: [...rows.values()].filter((r) => !r.approved && !r.merged),

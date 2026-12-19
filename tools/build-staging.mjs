@@ -103,16 +103,21 @@ for(const file of files){
       .replace('Official publications → traceable signals → analytical review','Dated publication index · manual review')
       +readFileSync('tools/strategic-staging.html','utf8');
   }
-  if(file==='index.html' && process.env.NW_DIDM==='fixture'){
-    const {preview}=await import('../didm/fixture.mjs');
-    const btn=id=>'<button type="button" aria-haspopup="dialog" id="didm'+id+'">Defence Industrial Disruption · Demo</button>';
+  if(file==='index.html' && ['fixture','reviewed'].includes(process.env.NW_DIDM)){
+    const live=process.env.NW_DIDM==='reviewed';
+    const report=live?(await import('../didm/service.mjs')).seed():(await import('../didm/fixture.mjs')).preview();
+    const btn=id=>'<button type="button" aria-haspopup="dialog" id="didm'+id+'">Defence Industrial Disruption'+(live?'':' · Demo')+'</button>';
     for(const [marker,id] of [['<button id="showInsights"','Open'],['<button id="deltaBaseline"','Delta']]){
       data=inject(data,marker,btn(id)+marker);
     }
-    const demo=readFileSync('didm/view.html','utf8');
-    const safe=JSON.stringify(preview()).replaceAll('<','\\u003c');
+    let demo=readFileSync('didm/view.html','utf8');
+    if(live)demo=demo.replace('SYNTHETIC DEMO · OFFLINE','SOURCE MONITOR · PARTIAL COVERAGE')
+      .replace(/Fictional examples only.*?Distinct approved/,'Screening partial public sources. Distinct approved')
+      .replace('<!--context-->',readFileSync('didm/context.html','utf8'));
+    const safe=JSON.stringify(report).replaceAll('<','\\u003c');
     data=inject(data,'</body>',inject(demo,'__DIDM_DATA__',safe)+'</body>');
   }
+  if(process.env.NW_DIDM==='reviewed' && /\.(?:html|js)$/.test(file))data=data.toString().replaceAll('v5.4 STAGING','v5.6 STAGING').replaceAll('v5.4 · STAGING','v5.6 · STAGING');
   if(file.endsWith('.html')){
     data=data.toString().replace(/<\/body>/i,()=>'<script>'+readFileSync('tools/beta-session.js','utf8')+'</script></body>');
     // Match the exact inline blocks after all staging transformations.
