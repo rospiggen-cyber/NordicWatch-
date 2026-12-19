@@ -1,0 +1,74 @@
+<style>
+#licenseOpen{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;margin:0 0 10px;padding:12px 14px;background:#102338;border:1px solid #2e5068;border-radius:12px;color:#d9f6ff;min-height:48px;font:650 13px system-ui;cursor:pointer;text-align:left}
+#licenseOpen span{color:#85e6fa;white-space:nowrap}
+#licenseDialog{width:min(920px,94vw);max-width:96vw;height:min(740px,92dvh);max-height:94dvh;padding:0;border:1px solid #365775;background:#091828;color:#e4f0ff;border-radius:18px;font:14px/1.48 system-ui;box-shadow:0 20px 70px #0009;overflow:hidden;margin:auto;color-scheme:dark}
+#licenseDialog[open]{display:flex;flex-direction:column}
+#licenseDialog::backdrop{background:#010810ba;backdrop-filter:blur(4px)}
+#licenseDialog *{box-sizing:border-box}
+#licenseDialog :is(button,select){cursor:pointer;background:#10263b;color:#dceffc;border:1px solid #34516a;border-radius:9px;font:600 13px system-ui;min-height:44px;padding:8px 12px}
+#licenseDialog :is(button,select,a):focus-visible,#licenseOpen:focus-visible{outline:2px solid #81e9fc;outline-offset:-3px}
+#licenseDialog button:hover,#licenseDialog button[aria-pressed=true]{background:#123d4c;border-color:#61cfe6;color:#98f1ff}
+#licenseDialog .lic-head,#licenseDialog .lic-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 20px}
+#licenseDialog .lic-head small{color:#79e2f5;font-weight:700;letter-spacing:1.6px}
+#licenseDialog h2,#licenseDialog h3{margin:0;font:700 21px/1.25 system-ui}
+#licenseFilters{display:flex;gap:6px;overflow-x:auto;padding:0 20px 12px;flex-shrink:0}
+#licenseFilters button{white-space:nowrap}
+#licenseDialog .lic-body{display:grid;grid-template-columns:31% 1fr;min-height:0;flex:1;border-block:1px solid #2c435a}
+#licenseList,#licenseDetail{min-height:0;overflow:auto;overscroll-behavior:contain}
+#licenseList{padding:10px;background:#071321}
+#licenseList button{display:grid;grid-template-columns:1fr auto;width:100%;text-align:left;margin-bottom:5px;gap:4px;padding:12px 10px}
+#licenseList b{grid-column:1/-1}
+#licenseList span,#licenseDialog p,#licenseDialog dt,#licenseDialog .lic-foot small{color:#afc6db}
+#licenseList span{font:12px system-ui}
+#licenseDialog [data-policy]{color:#ffce85;font:650 12px system-ui}
+#licenseDialog [data-policy=Open]{color:#73e8c1}
+#licenseDialog [data-policy=Paused]{color:#b4c4d8}
+#licenseDetail{padding:18px 22px;overflow-wrap:anywhere}
+#licenseDialog #licenseTag{padding:4px 10px;border:1px solid;border-radius:20px;float:right;margin-left:6px}
+#licenseDialog dl{margin:12px 0;font-size:13px}
+#licenseDialog dl:not(:empty){display:grid;grid-template-columns:30% 1fr;gap:9px 14px}
+#licenseDialog dd{margin:0}
+#licenseDialog #licenseLive:not(:empty){background:#10263a;border-left:3px solid #62cfe3;padding:12px;border-radius:6px;font-variant-numeric:tabular-nums}
+#licenseDialog a,#licenseEstimate{color:#83e5fa}
+#licensePlan{padding:14px;background:#10263a;border-radius:10px;margin:12px 0}
+#licensePlan label,#licenseEstimate{display:block;margin:6px 0}
+#licensePlan select{margin-left:8px}
+#licenseSelect{display:none}
+#licenseDialog .lic-foot button{white-space:nowrap}
+@media(max-width:700px){
+ #licenseDialog .lic-head,#licenseDialog .lic-foot{padding:10px 12px}
+ #licenseDialog h2,#licenseDialog h3{font-size:17px}
+ #licenseFilters{padding:0 12px 8px;flex-wrap:wrap}
+ #licenseDialog #licenseFilters button{font-size:12px;padding:5px 8px}
+ #licenseDialog .lic-body{display:flex;flex-direction:column}
+ #licenseList{display:none}
+ #licenseDialog #licenseSelect{display:block;margin:10px 12px;flex-shrink:0}
+ #licenseDetail{padding:10px 14px 18px}
+ #licenseDialog .lic-foot small{font-size:11px}
+}
+</style>
+<button id="licenseOpen" type="button" aria-haspopup="dialog">Data Source &amp; License Manager <span>View ↗</span></button>
+<dialog id="licenseDialog" aria-labelledby="licenseHeading">
+ <div class="lic-head"><div><small>PUBLIC STAGING</small><h2 id="licenseHeading">Data Source &amp; License Manager</h2></div><button id="licenseClose" type="button" autofocus>Close</button></div>
+ <div id="licenseFilters" role="group" aria-label="Filter by policy"></div>
+ <div class="lic-body">
+  <div id="licenseList" role="group" aria-label="Sources"></div>
+  <select id="licenseSelect" aria-label="Source"></select>
+  <section id="licenseDetail" tabindex="0" aria-label="Source details">
+   <span id="licenseTag"></span><h3 id="licenseName"></h3><p id="licenseUse"></p>
+   <div id="licenseLocal" hidden>
+    <button type="button" id="licenseToggle"></button>
+    <p id="licenseNote">Reloads this tab. The staging collectors and shared quotas are unchanged.</p>
+   </div>
+   <dl id="licenseLive"></dl><dl id="licenseTerms"></dl>
+   <div id="licensePlan" hidden>
+    <b>Clearance · cost scenario</b>
+    <label>One request every<select id="licenseMinutes"><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option></select></label>
+    <output id="licenseEstimate"></output>
+    <small>2 GB/day also applies. Confirm endpoint and 250 NM scope. Simulation only. No schedule change.</small>
+   </div>
+   <a id="licenseLink" target="_blank" rel="noopener noreferrer">Provider terms &amp; documentation ↗</a>
+  </section>
+ </div>
+ <div class="lic-foot"><small>Policy review is separate from availability. Export contains the public register only.</small><button id="licenseExport" type="button">Export JSON</button></div>
+</dialog>

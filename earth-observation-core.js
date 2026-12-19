@@ -14,7 +14,8 @@
  ]);
  const CATEGORY_ALLOW=new Set(['flood','wildfire','forest_fire','forest_fire_wild_fire','storm','wind_storm','mass_movement','landslide','industrial_accident','other','earthquake']);
  const text=(v,n=240)=>String(v??'').replace(/[\u0000-\u001f\u007f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,n);
- const iso=v=>{if(!v)return null;const date=new Date(v);return Number.isFinite(+date)?date.toISOString():null};
+ const iso=v=>{if(!v)return null;// Copernicus timestamps without an offset are UTC per the catalogue tests.
+ const date=new Date(typeof v==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?$/.test(v)?v+'Z':v);return Number.isFinite(+date)?date.toISOString():null};
  const safeUrl=v=>{try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null}catch{return null}};
  function wktPoint(value){
   if(typeof value!=='string')return null;

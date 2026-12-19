@@ -1,0 +1,48 @@
+name: NordicWatch staging evidence
+on:
+  push:
+    branches: [feature/adsb-staging-map-panel-20261211]
+    paths:
+      - cloudflare/evidence-staging.mjs
+      - cloudflare/evidence-staging.json
+      - .github/workflows/evidence-staging.yml
+permissions:
+  contents: read
+concurrency:
+  group: nordicwatch-evidence-staging
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'rospiggen-cyber/NordicWatch-'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          package-manager-cache: false
+          node-version: '22'
+      - name: Verify evidence cache
+        run: |
+          node --test tests/evidence-staging.test.mjs
+          mkdir "$RUNNER_TEMP/cli"
+          cp tools/staging-cli/package*.json "$RUNNER_TEMP/cli/"
+          npm ci --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/cli"
+          NODE_PATH="$RUNNER_TEMP/cli/node_modules" node tests/evidence-runtime.cjs
+      - name: Publish isolated evidence staging service
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID || '87bb63fea0d987f93dfc1fd28880307a' }}
+        run: |
+          set -eu
+          test -n "$CLOUDFLARE_API_TOKEN"
+          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --config cloudflare/evidence-staging.json --name nordicwatch-evidence-staging
+      - name: Verify staging identity
+        run: |
+          for i in {1..10}; do
+            if curl -fsS --max-time 10 https://nordicwatch-evidence-staging.rospiggen.workers.dev/health | jq -e '.stage=="evidence-staging"' >/dev/null; then exit 0; fi
+            sleep 6
+          done
+          exit 1

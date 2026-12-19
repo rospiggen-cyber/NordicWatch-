@@ -137,3 +137,26 @@ test("event lifecycle is separate from technical status", () => {
   assert.equal(ended.status, "ENDED");
   assert.equal(ended.lifecycle, "RESOLVED");
 });
+
+test("source diagnostics omit configured paths, credentials and arbitrary errors",async()=>{
+  const {summarizeSourceHealth}=await import("../cloudflare/news-reliability-core.mjs");
+  const source={url:"https://fixture-private@example.org/fixture-private?key=fixture-private"};
+  const row=summarizeSourceHealth(source,false,0,"fixture-private");
+  assert.doesNotMatch(JSON.stringify(row),/fixture-private/);
+  assert.equal(row.host,"example.org");
+  assert.equal(summarizeSourceHealth(source,false,0,"source_se_429").error,"HTTP 429");
+});
+
+test("event health and news return safe, non-cacheable storage failure responses",async()=>{
+  const {default:worker}=await import("../cloudflare/event-feed-worker.js");
+  const env={EVENTS:{get:async()=>{throw Error("fixture-private")}}};
+  for(const path of ["health","news"]){
+    const response=await worker.fetch(new Request("https://worker.example/"+path),env);
+    assert.equal(response.status,503);
+    assert.equal(response.headers.get("cache-control"),"no-store");
+    const result=await response.json();
+    assert.equal(result.code,"INTERNAL_STORAGE");
+    assert.equal(result.articles,undefined);
+    assert.doesNotMatch(JSON.stringify(result),/fixture-private/);
+  }
+});

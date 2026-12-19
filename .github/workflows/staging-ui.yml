@@ -1,0 +1,107 @@
+name: NordicWatch staging UI
+on:
+  push:
+    branches: [feature/adsb-staging-map-panel-20261211]
+permissions:
+  contents: read
+concurrency:
+  group: nordicwatch-staging-51
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'rospiggen-cyber/NordicWatch-'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          package-manager-cache: false
+          node-version: '22'
+      - name: Run regression suite
+        run: node --test tests/*.test.js tests/*.test.mjs
+      - name: Package staging assets
+        run: |
+          NW_DIDM=reviewed node tools/build-staging.mjs "$RUNNER_TEMP/nw-staging"
+          mkdir -p "$RUNNER_TEMP/nw-worker/didm" "$RUNNER_TEMP/nw-worker/cloudflare"
+          cp didm/{service,initial,review,sources,report,cache}.mjs "$RUNNER_TEMP/nw-worker/didm/"
+          cp cloudflare/beta-staging.mjs "$RUNNER_TEMP/nw-worker/cloudflare/beta-staging.mjs"
+          cd "$RUNNER_TEMP/nw-worker/cloudflare"
+          sed -i "s/BUILD_REVISION=\"local\"/BUILD_REVISION=\"$GITHUB_SHA\"/" beta-staging.mjs
+          cat > wrangler.json <<'CONFIG'
+          {
+            "name": "nordicwatch-staging-51",
+            "compatibility_date": "2026-09-02",
+            "workers_dev": true,
+            "preview_urls": false,
+            "main": "beta-staging.mjs",
+            "vars":{"DIDM":"reviewed"},
+            "triggers":{"crons":["12 * * * *"]},
+            "durable_objects":{"bindings":[{"name":"TESTERS","class_name":"TesterDirectory"}]},
+            "migrations":[{"tag":"beta-v1","new_sqlite_classes":["TesterDirectory"]}],
+            "ratelimits": [{"name":"SIGNUP_LIMIT","namespace_id":"4251002","simple":{"limit":5,"period":60}},{"name":"LOGIN_LIMIT","namespace_id":"4251001","simple":{"limit":20,"period":60}}],
+            "assets": { "binding":"ASSETS", "run_worker_first":true, "directory": "../../nw-staging", "html_handling": "auto-trailing-slash" }
+          }
+          CONFIG
+          mkdir "$RUNNER_TEMP/cli"
+          cp "$GITHUB_WORKSPACE"/tools/staging-cli/package*.json "$RUNNER_TEMP/cli/"
+          npm ci --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/cli"
+      - name: Publish isolated static assets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID || '87bb63fea0d987f93dfc1fd28880307a' }}
+        run: |
+          set -eu
+          test -n "$CLOUDFLARE_API_TOKEN"
+          # Never treat a locked setup screen as a functioning tester login.
+          login=https://nordicwatch-staging-51.rospiggen.workers.dev/beta/login
+          status=$(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' "$login")
+          case "$status" in
+            200) echo 'LOGIN_READY=yes' >> "$GITHUB_ENV" ;;
+            503) echo "::warning::Staging login already paused before publication."
+                 echo 'LOGIN_READY=no' >> "$GITHUB_ENV" ;;
+            *) exit 1 ;;
+          esac
+          cd "$RUNNER_TEMP/nw-worker/cloudflare"
+          # Fail closed on plaintext beta credentials, never print the settings or CLI diff.
+          node --input-type=module <<'JS'
+          const url='https://api.cloudflare.com/client/v4/accounts/'+process.env.CLOUDFLARE_ACCOUNT_ID+'/workers/scripts/nordicwatch-staging-51/settings';
+          const response=await fetch(url,{headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN},redirect:'error'});
+          const settings=await response.json().catch(()=>null);
+          const bindings=settings?.result?.bindings;
+          if(!response.ok||!settings?.success||!Array.isArray(bindings))throw Error('Staging binding verification failed');
+          if(bindings.some(b=>b.name?.startsWith('BETA_')&&b.type!=='secret_text'))
+            throw Error('Use encrypted secrets for all staging beta credentials');
+          JS
+          if ! ../../cli/node_modules/.bin/wrangler deploy --config wrangler.json --keep-vars >/dev/null 2>&1; then
+            echo "::error::Staging publication failed. CLI output suppressed to protect bindings."
+            exit 1
+          fi
+      - name: Verify published revision
+        run: |
+          base=https://nordicwatch-staging-51.rospiggen.workers.dev
+          verify() {
+            for file in beta/disruption-summary beta/disruptions index.html version.json staging-ais.js staging-command.js strategic-review data/staging-bulletins.json; do
+              code=$(curl -sS --max-time 10 -D "$RUNNER_TEMP/headers" -o /dev/null -w '%{http_code}' "$base/$file") || return 1
+              test "$code" = 401 || return 1
+              grep -qi "^x-nw-staging: $GITHUB_SHA" "$RUNNER_TEMP/headers" || return 1
+            done
+            curl -fsS --max-time 10 "$base/sw.js" -o "$RUNNER_TEMP/retire.js" || return 1
+            cmp "$RUNNER_TEMP/nw-staging/sw.js" "$RUNNER_TEMP/retire.js" || return 1
+            code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/beta/login") || return 1
+            if test "$code" = 503 && test "$LOGIN_READY" = no; then
+              echo "::warning::Staging is protected but login remains paused. Verify BETA_OWNER."
+              return 0
+            fi
+            test "$code" = 200 || return 1
+          }
+          for i in {1..10}; do
+            if verify; then
+              echo "[$GITHUB_SHA]($base/)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 6
+          done
+          exit 1

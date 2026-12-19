@@ -79,3 +79,20 @@ Approximately 4.5 hours after the event manifest completed migration:
 | Event diagnostics | 2 | 0 |
 
 No KV list failures were recorded. Background diagnostics recorded zero KV lists; its monitor is still disabled and subscription migration is still pending first normal use. Thus observed post-migration recurring KV enumeration is zero, including real scheduled discovery activity. The full 24-hour/account-wide target is not yet measured. These counters cover only the instrumented deployed Workers, not dashboard/CLI calls or other Workers in the account.
+
+## PR #51 staging review · 15 December 2026
+
+The earlier enumeration figures describe the old implementation. The current branch uses five-minute event polling and ten-minute news polling. These are code-derived scenarios with a warm snapshot, uninterrupted timers and no edge-cache hits. They exclude startup and retries.
+
+| Path | Operations per invocation | Daily model |
+| --- | --- | --- |
+| Event /events | Registry, snapshot and last run | 288 × 3 = 864 reads per tab |
+| Event /news | Last run, archive, registry and snapshot | 144 × 4 = 576 reads per tab |
+| Infrastructure /infra-watch | One snapshot | 288 reads per tab |
+| Infrastructure scheduled collection | One snapshot read and write per enabled successful run | 96 reads and 96 writes |
+| Event discovery | Nine recurring writes including follow-up registry, freshness, archive, two situation keys, two routing keys, snapshot and last run | 96 × 9 = 864 writes for complete runs, before event records, notifications and optional collectors |
+| Staging /mil | 30-second browser timer | Up to 2,880 scheduled requests per tab before cooldowns. KV cost per request is unknown. |
+
+The two scheduled paths alone imply 960 writes per day if both run as configured. Confirm account scope and quotas before estimating headroom. Multiple tabs multiply requests. Cache hits, throttling and failed runs change actual totals.
+
+On a snapshot miss, the event Worker reads indexed records in batches of 50 and writes a replacement snapshot. Concurrent misses can duplicate work. Catalogue migration lists up to 1,000 keys per page and checkpoints cursors. Durable Object storage operations are separate from Workers KV. The catalogue diagnostics track list calls and failures, not all reads or writes. A successful discovery timestamp can survive a later failed run, so compare it with cron completion and failure metrics. No live counters were read in this review.
