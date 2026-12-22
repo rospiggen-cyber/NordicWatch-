@@ -114,6 +114,9 @@
       return {history:prior,added:false,reason:last.ts===sample.ts?"duplicate":"out_of_order"};
     return {history:historyClean([...prior,sample],nowMs),added:true,reason:"new_snapshot"};
   }
+  function transport(z){
+    return Object.values(z.roles).reduce((a,b)=>a+b,0)===z.military?(z.roles.TRANSPORT||0):null;
+  }
   function baseline(prior,zoneId,nowMs){
     const recent=prior.filter(s=>s.ts>=nowMs-6*3600000&&s.ts<=nowMs);
     const span=recent.length>=2?recent.at(-1).ts-recent[0].ts:0;
@@ -122,7 +125,9 @@
     // One long sparse period must NOT be represented as a six-hour baseline.
     if(recent.length<12||span<60*60000||maxGap>20*60000)return null;
     const mean=recent.reduce((n,s)=>n+s.zones[zoneId].military,0)/recent.length;
-    return {sampleCount:recent.length,spanMinutes:Math.round(span/60000),
+    const counts=recent.map(s=>transport(s.zones[zoneId]));
+    const averageTransport=counts.includes(null)?null:counts.reduce((a,b)=>a+b,0)/counts.length;
+    return {averageTransport,sampleCount:recent.length,spanMinutes:Math.round(span/60000),
       averageVisible:+mean.toFixed(1),coverage:"MEASURED_PARTIAL_ADSB"};
   }
   function repeatingPairs(previous,last,id){
@@ -149,6 +154,9 @@
         current.military>=2*Math.max(1,reference.averageVisible);
       return {id:z.id,name:z.name,state:higher?"VISIBLE_COUNT_ABOVE_REFERENCE":
         reference?"MEASURED_REFERENCE_AVAILABLE":"INSUFFICIENT_BASELINE",
+        transportAboveReference:reference?.averageTransport==null||transport(current)==null?null:
+          transport(current)>=3&&transport(current)-reference.averageTransport>=2&&
+          transport(current)>=2*Math.max(1,reference.averageTransport),
         visible:current.military,delta,
         roles:Object.entries(current.roles).sort((a,b)=>b[1]-a[1]),
         baseline:reference,proximityCandidate:pairs};
@@ -198,6 +206,7 @@
               "Measured local reference: "+row.baseline.averageVisible+
                 " visible ("+row.baseline.sampleCount+" samples / "+
                 row.baseline.spanMinutes+" min)"+
+                (row.transportAboveReference?" · Transport visibility above local reference (partial coverage)":"")+
                 (row.state==="VISIBLE_COUNT_ABOVE_REFERENCE"?
                 " · ABOVE OBSERVED REFERENCE (not a threat alert)":""):
               "Reference: insufficient time coverage";

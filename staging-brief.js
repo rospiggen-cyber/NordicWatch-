@@ -68,11 +68,45 @@
     changes.missing=before.size;
     return changes;
   }
+  function originKey(r,explicit=false){
+    const prefix=trace.testData(r)?'fixture:':'';
+    for(const value of [r.originUrl,r.originalSourceUrl,r.canonicalUrl,explicit?null:r.url]){
+      if(!value)continue;
+      try{
+        const u=new URL(value);
+        if(!/^https?:$/.test(u.protocol)||u.username||u.password||u.pathname==='/')continue;
+        u.hash='';
+        for(const k of [...u.searchParams.keys()])if(/^(utm_|fbclid$|gclid$)/i.test(k))u.searchParams.delete(k);
+        return prefix+u.href;
+      }catch{}
+    }
+    if(explicit)return null;
+    return prefix+(r.eventId||r.signalId||r.id||r.title);
+  }
   function build(brief,inputs={},previous=null){
     const at=brief.snapshot.t;
     const rows=[],seen=new Set(),gaps=[];
     let truncated=false;
+    const articles=new Map();
+    const input=[...(brief.developments||[]).map(d=>d.article),...(brief.news?.articles||[])].filter(Boolean);
+    const origins=new Set(input.map(r=>originKey(r,true)).filter(Boolean));
+    const keyOf=r=>{
+      const key=originKey(r);
+      return origins.has(key)?key:(trace.testData(r)?'fixture:':'')+(r.eventId||r.signalId||r.id||key);
+    };
+    const stamp=r=>{
+      const value=r.updatedAt||r.lastUpdatedAt||r.articlePublishedAt;
+      const t=typeof value==='number'?value:Date.parse(value);
+      return t<=at?t:0;
+    };
+    for(const r of input){
+      const key=keyOf(r),old=articles.get(key),t=stamp(r);
+      if(!old||t<=at&&t>(stamp(old)||0))articles.set(key,r);
+    }
     function add(kind,r,title,identity){
+      if(kind==='news'){
+        identity=keyOf(r);r=articles.get(identity);title=r.title;
+      }
       if(!r)return;
       const key=fingerprint(kind+'|'+(identity||r.eventId||r.signalId||r.id||r.url||title));
       if(seen.has(key))return;
@@ -106,7 +140,7 @@
     if(truncated)gaps.push('Selection capped at '+MAX+' records. Other records may be available.');
     if(rows.some(r=>r.flag))gaps.push('Examples and test data are shown separately and excluded from evidence totals.');
     const comparison=diff(rows.filter(r=>!r.flag),previous&&{...previous,rows:previous.rows.filter(r=>!r.flag)});
-    return {at,kind:brief.snapshot.kind,build:clean(inputs.build),news:brief.news?.articles?.length||0,rows,gaps,comparison};
+    return {at,kind:brief.snapshot.kind,build:clean(inputs.build),news:new Set((brief.news?.articles||[]).map(keyOf)).size,rows,gaps,comparison};
   }
   const safeText=x=>typeof x==='string'&&x.length<=240&&clean(x)===x;
   function valid(report){
@@ -370,6 +404,27 @@
       if(data.latest||data.items.some(d=>d.publisher==='European Commission'))box.append(node('small','© European Union · CC BY 4.0 · selected metadata'));
     }catch{state.textContent='Official publication cache unavailable.';}
   }
+  async function industrial(){
+    if(!get('didmOpen')||!get('didmContext'))return;
+    const box=section('European industrial disruptions · 30 complete UTC days');
+    content.append(box);
+    try{
+      const res=await fetch('/beta/disruption-summary',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(4500)});
+      if(!res.ok)throw Error();
+      const data=await res.json(),v=data.views?.Europe30;
+      const age=Date.now()-data.good;
+      if(data.statusData!=='OK'||!(age>=0&&age<=10800000))throw Error();
+      const feeds=data.europe||[];
+      box.append(node('small','Core scan '+date(data.good)+' · European feeds current: '+feeds.filter(f=>f.status==='OK').length+'/'+feeds.length+' · Partial coverage.'));
+      if(data.status==='SUPPRESSED'||!v?.total){
+        box.append(node('p','No publishable reviewed total. This does not establish inactivity.'));
+        return;
+      }
+      box.append(node('p','Reviewed occurrences: '+v.total+' · Through '+date(v.end-1)+'. Cause not assessed.'));
+      for(const [key,n] of Object.entries(v.changes||{}))box.append(node('small',key+' since previous snapshot: '+n));
+      box.append(node('p',v.sources.join(' · ')));
+    }catch{box.append(node('p','Current reviewed coverage unavailable.'));}
+  }
   function morning(report){
     const evidence=report.rows.filter(r=>!r.flag);
     const known=evidence.filter(r=>r.mode!=='Unknown');
@@ -390,7 +445,7 @@
     content.append(news);
     const print=content.querySelector('.br-actions button:last-child');
     print.disabled=true;
-    Promise.allSettled([official(news,report.at,key),strategicNews(regional,report.at,updateSummary)]).finally(()=>{print.disabled=false;});
+    Promise.allSettled([industrial(),official(news,report.at,key),strategicNews(regional,report.at,updateSummary)]).finally(()=>{print.disabled=false;});
   }
   function view(report,archived=false){
     const isMorning=report.kind==='morning';

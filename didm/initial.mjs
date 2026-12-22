@@ -1,97 +1,97 @@
 export default {
-  health: [
+  "health": [
     {
-      name: 'Riksdag · questions',
-      media: false,
-      status: 'OK',
-      success: 1797704917943,
-      count: 80,
+      "name": "Riksdag · questions",
+      "media": false,
+      "status": "OK",
+      "success": 1797928439052,
+      "count": 80
     },
     {
-      name: 'Riksdag · bills',
-      media: false,
-      status: 'OK',
-      success: 1797704917807,
-      count: 15,
+      "name": "Riksdag · bills",
+      "media": false,
+      "status": "OK",
+      "success": 1797928438899,
+      "count": 16
     },
     {
-      name: 'Stortinget · updates',
-      media: false,
-      status: 'OK',
-      success: 1797704917858,
-      count: 100,
+      "name": "Stortinget · updates",
+      "media": false,
+      "status": "OK",
+      "success": 1797928438852,
+      "count": 100
     },
     {
-      name: 'European Commission',
-      media: false,
-      status: 'OK',
-      success: 1797704917556,
-      count: 39,
+      "name": "European Commission",
+      "media": false,
+      "status": "OK",
+      "success": 1797928438610,
+      "count": 40
     },
     {
-      name: 'EU Council',
-      media: false,
-      status: 'OK',
-      success: 1797704917523,
-      count: 20,
+      "name": "EU Council",
+      "media": false,
+      "status": "OK",
+      "success": 1797928438529,
+      "count": 20
     },
     {
-      name: 'SVT',
-      media: true,
-      status: 'OK',
-      success: 1797704917996,
-      count: 18,
+      "name": "SVT",
+      "media": true,
+      "status": "OK",
+      "success": 1797928439155,
+      "count": 32
     },
     {
-      name: 'Aftenposten',
-      media: true,
-      status: 'OK',
-      success: 1797704918127,
-      count: 32,
+      "name": "Aftenposten",
+      "media": true,
+      "status": "OK",
+      "success": 1797928439212,
+      "count": 35
     },
     {
-      name: 'Yle',
-      media: true,
-      status: 'NO_DATA',
-      success: 1797704918010,
-      count: 0,
+      "name": "Yle",
+      "media": true,
+      "status": "OK",
+      "success": 1797928439154,
+      "count": 5
     },
     {
-      name: 'Copenhagen Post',
-      media: true,
-      status: 'OK',
-      success: 1797704918523,
-      count: 7,
+      "name": "Copenhagen Post",
+      "media": true,
+      "status": "OK",
+      "success": 1797928439635,
+      "count": 12
     },
     {
-      name: 'RÚV',
-      media: true,
-      status: 'OK',
-      success: 1797704917992,
-      count: 39,
+      "name": "RÚV",
+      "media": true,
+      "status": "OK",
+      "success": 1797928439112,
+      "count": 40
     },
     {
-      name: 'ERR',
-      media: true,
-      status: 'OK',
-      success: 1797704918123,
-      count: 10,
+      "name": "ERR",
+      "media": true,
+      "status": "OK",
+      "success": 1797928439271,
+      "count": 22
     },
     {
-      name: 'LSM',
-      media: true,
-      status: 'NO_DATA',
-      success: 1797704918045,
-      count: 0,
+      "name": "LSM",
+      "media": true,
+      "status": "OK",
+      "success": 1797928439205,
+      "count": 11
     },
     {
-      name: 'LRT',
-      media: true,
-      status: 'OK',
-      success: 1797704918075,
-      count: 2,
-    },
+      "name": "LRT",
+      "media": true,
+      "status": "OK",
+      "success": 1797928439198,
+      "count": 7
+    }
   ],
-  queue: [],
-  at: 1797705946408,
+  "queue": [],
+  "at": 1797931657687
 }

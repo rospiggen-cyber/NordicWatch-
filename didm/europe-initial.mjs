@@ -1,0 +1,93 @@
+export default [
+  {
+    "name": "UK Ministry of Defence",
+    "kind": "updated",
+    "url": "https://www.gov.uk/government/organisations/ministry-of-defence.atom",
+    "origin": "GOV.UK",
+    "success": 1797931517526,
+    "latest": 1797866499000,
+    "count": 20,
+    "status": "OK",
+    "errors": 0,
+    "checked": 1797931517526,
+    "next": 1797949563686
+  },
+  {
+    "name": "UK Department for Transport",
+    "kind": "updated",
+    "url": "https://www.gov.uk/government/organisations/department-for-transport.atom",
+    "origin": "GOV.UK",
+    "success": 1797931517526,
+    "latest": 1797930000000,
+    "count": 20,
+    "status": "OK",
+    "errors": 0,
+    "checked": 1797931517526,
+    "next": 1797949547505
+  },
+  {
+    "name": "UK Health and Safety Executive",
+    "kind": "updated",
+    "url": "https://www.gov.uk/government/organisations/health-and-safety-executive.atom",
+    "origin": "GOV.UK",
+    "success": 1797931517526,
+    "latest": 1797590294000,
+    "count": 20,
+    "status": "OK",
+    "errors": 0,
+    "checked": 1797931517526,
+    "next": 1797949534398
+  },
+  {
+    "name": "UK NCSC on GOV.UK",
+    "kind": "updated",
+    "url": "https://www.gov.uk/government/organisations/national-cyber-security-centre.atom",
+    "origin": "GOV.UK",
+    "success": 1797931517526,
+    "latest": 1796290208000,
+    "count": 20,
+    "status": "OK",
+    "errors": 0,
+    "checked": 1797931517526,
+    "next": 1797949526545
+  },
+  {
+    "name": "EASA",
+    "kind": "published",
+    "url": "https://www.easa.europa.eu/en/newsroom-and-events/news/feed.xml",
+    "origin": "EASA",
+    "success": 1797931517526,
+    "latest": 1797890400000,
+    "count": 50,
+    "status": "OK",
+    "errors": 0,
+    "checked": 1797931517526,
+    "next": 1797949549486
+  },
+  {
+    "name": "CERT-FR · bulletins",
+    "kind": "published",
+    "url": "https://cert.cyber.gouv.fr/actualite/feed/",
+    "origin": "ANSSI",
+    "success": 1797931517526,
+    "latest": 1797465600000,
+    "count": 40,
+    "status": "OK",
+    "errors": 0,
+    "checked": 1797931517526,
+    "next": 1797949551564
+  },
+  {
+    "name": "CERT-FR · studies",
+    "kind": "published",
+    "url": "https://cert.cyber.gouv.fr/cti/feed/",
+    "origin": "ANSSI",
+    "success": 1797931517526,
+    "latest": 1797811200000,
+    "count": 40,
+    "status": "OK",
+    "errors": 0,
+    "checked": 1797931517526,
+    "next": 1797949540481
+  }
+]

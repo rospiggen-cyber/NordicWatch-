@@ -117,7 +117,7 @@ for(const file of files){
     const safe=JSON.stringify(report).replaceAll('<','\\u003c');
     data=inject(data,'</body>',inject(demo,'__DIDM_DATA__',safe)+'</body>');
   }
-  if(process.env.NW_DIDM==='reviewed' && /\.(?:html|js)$/.test(file))data=data.toString().replaceAll('v5.4 STAGING','v5.6 STAGING').replaceAll('v5.4 · STAGING','v5.6 · STAGING');
+  if(process.env.NW_DIDM==='reviewed' && /\.(?:html|js)$/.test(file))data=data.toString().replaceAll('v5.4 STAGING','v5.7 STAGING').replaceAll('v5.4 · STAGING','v5.7 · STAGING');
   if(file.endsWith('.html')){
     data=data.toString().replace(/<\/body>/i,()=>'<script>'+readFileSync('tools/beta-session.js','utf8')+'</script></body>');
     // Match the exact inline blocks after all staging transformations.

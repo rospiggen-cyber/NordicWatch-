@@ -112,3 +112,15 @@ test("browser staging-only integration has no fallback, no extra upstream calls,
   assert.match(html,/}\s*else\{\s*await evaluateAlerts\(rawAircraft\)/);
   assert.match(html,/ADSB_STAGING_MODE\?\["https:\/\/nordicwatch-adsb-cache-staging\.rospiggen\.workers\.dev\/mil"\]/);
 });
+test("NW-TC-001 Kaliningrad · historical transport visibility, stable total",()=>{
+  let h=[];
+  for(let i=0;i<16;i++){
+    const ts=t0+i*300000,s=geo.snapshot(payload(ts),classifier);
+    Object.assign(s.zones.kaliningrad,{military:3,roles:i===15?{TRANSPORT:3}:{OTHER:3}});
+    h=geo.append(h,s,ts+30000).history;
+  }
+  const read=rows=>geo.assess(rows,t0+15*300000+30000).find(z=>z.id==="kaliningrad");
+  assert.equal(read(h).delta,0);
+  assert.equal(read(h).transportAboveReference,true);
+  assert.equal(read(h.slice(-5)).transportAboveReference,null);
+});

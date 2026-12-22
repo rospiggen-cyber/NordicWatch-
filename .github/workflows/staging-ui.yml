@@ -26,7 +26,7 @@ jobs:
         run: |
           NW_DIDM=reviewed node tools/build-staging.mjs "$RUNNER_TEMP/nw-staging"
           mkdir -p "$RUNNER_TEMP/nw-worker/didm" "$RUNNER_TEMP/nw-worker/cloudflare"
-          cp didm/{service,initial,review,sources,report,cache}.mjs "$RUNNER_TEMP/nw-worker/didm/"
+          cp didm/{service,initial,review,sources,report,cache,europe,europe-initial}.mjs "$RUNNER_TEMP/nw-worker/didm/"
           cp cloudflare/beta-staging.mjs "$RUNNER_TEMP/nw-worker/cloudflare/beta-staging.mjs"
           cd "$RUNNER_TEMP/nw-worker/cloudflare"
           sed -i "s/BUILD_REVISION=\"local\"/BUILD_REVISION=\"$GITHUB_SHA\"/" beta-staging.mjs

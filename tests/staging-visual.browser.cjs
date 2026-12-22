@@ -35,8 +35,8 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    const clock=await page.textContent('#nwCountdown');
    await page.waitForFunction(before=>document.querySelector('#nwCountdown').textContent!==before,clock);
    assert.equal(reads,1);
-   assert.match(await page.title(),reviewed?/v5\.6 STAGING/:/v5\.4 STAGING/);
-   assert.match(await page.innerText('#brandVersion'),reviewed?/v5\.6 STAGING · [a-f0-9]{7}/:/v5\.4 STAGING · [a-f0-9]{7}/);
+   assert.match(await page.title(),reviewed?/v5\.7 STAGING/:/v5\.4 STAGING/);
+   assert.match(await page.innerText('#brandVersion'),reviewed?/v5\.7 STAGING · [a-f0-9]{7}/:/v5\.4 STAGING · [a-f0-9]{7}/);
    if(mobile)await click('#mobileIntel');
    await page.waitForSelector('#commandCenter');
    assert.equal(await page.locator('#ccGrid button').count(),5);

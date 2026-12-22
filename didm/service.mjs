@@ -1,3 +1,5 @@
+import europeanSeed from './europe-initial.mjs'
+import { collectEurope, coverage } from './europe.mjs'
 import initial from './initial.mjs'
 import { collect, HOUR, iso } from './cache.mjs'
 import { desk, statuses } from './review.mjs'
@@ -39,6 +41,7 @@ const publicStatus = (s, now) => {
       : s.status
   return {
     ...result,
+    europe: coverage(s.europe ?? europeanSeed, now).map(({url,...rest})=>rest),
     health,
     checked: s.checked,
     good: s.good,
@@ -50,6 +53,10 @@ export const seed = () => publicStatus(initialState(), Date.now())
 export function apply(state, batch) {
   const s = structuredClone(state),
     d = make(s)
+  if (batch.europe) {
+    s.europe = batch.europe.entries
+    for (const row of batch.europe.queue) d.submit(key, row)
+  }
   s.checked = batch.at
   s.health = batch.health ?? s.health
   s.status =
@@ -148,6 +155,7 @@ async function persist(tx, { state, audit }, refresh) {
     await tx.put('run:' + state.checked, {
       status: state.status,
       health: state.health,
+      europe: state.europe ?? [],
     })
   if (state.version === 1)
     await tx.put('snapshot:' + initial.at, { at: initial.at, records: [] })
@@ -189,15 +197,17 @@ export async function service(store, req, fetcher = fetch) {
     const s = await read(tx)
     if (s.next > now) return false
     await tx.put(root, { ...s, next: now + HOUR })
-    return true
+    return s.europe ?? []
   })
   if (!reserved) return new Response(null, { status: 204 })
+  const extra = collectEurope(reserved, now, fetcher)
   let batch
   try {
     batch = await collect(now, fetcher)
   } catch {
     batch = { status: 'FETCH_FAILED', at: now }
   }
+  batch.europe = await extra
   await store.transaction(async (tx) => {
     const s = await read(tx)
     // A concurrent owner correction must never be replaced by an older snapshot.

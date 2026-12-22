@@ -90,8 +90,9 @@ test('T-05 durable workflow, no silent approval, stale edits and privacy', async
         method: 'POST',
         body: new URLSearchParams(form),
       }),
-      async () => {
+      async (url) => {
         calls++
+        if(url!==cacheURL)return new Response(null,{status:429})
         const p = payload()
         for (const f of Object.values(p.sources)) f.success = Date.now() - 500
         return Response.json(p)
@@ -99,7 +100,8 @@ test('T-05 durable workflow, no silent approval, stale edits and privacy', async
     )
   await call('run')
   await call('run')
-  assert.equal(calls, 1)
+  assert.equal(calls, 8)
+  assert.equal((await (await call("read")).json()).europe.filter(x=>x.status==="RATE_LIMITED").length,7)
   const admin = await (await call('admin')).json()
   assert.equal(admin.rows.length, 1)
   assert.equal(admin.rows[0].approved, false)

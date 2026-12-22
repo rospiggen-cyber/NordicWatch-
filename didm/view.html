@@ -81,7 +81,7 @@
       write(section,'p',hidden?'Small groups protected.':'No reviewed data in scope. This does not establish inactivity.')
     }
     const health=write(get('Metrics'),'article','')
-    write(health,'h3','Source coverage · all feeds')
+    write(health,'h3','Source coverage · core feeds')
     write(health,'p','Latest cache check: '+stamp(report.checked)+'. Last complete official scan: '+stamp(report.good)+'.')
     for(const [name,n] of [['Feeds with current records',current.length+' / '+report.health.length],['Official documents',count(false)||'Unavailable'],['Regional press items',count(true)||'Unavailable']]){
       write(write(health,'div',name),'strong',String(n))
@@ -89,6 +89,17 @@
     write(health,'p','Cache volumes, independent of filters. These are not incident counts.')
     write(get('Sources'),'p','Official title screening covers Sweden, Norway and EU institutions. Council titles and regional news are coverage context only. Only opaque official references enter review. Dates may reflect an update. No live facility monitoring.')
     for(const f of report.health)write(get('Sources'),'p',f.name+' · '+f.status+' · '+(f.success?stamp(f.success):'No success'))
+    if(report.europe?.length){
+      const extra=write(get('Metrics'),'article','')
+      const ok=report.europe.filter(f=>f.status==='OK')
+      write(extra,'h3','European sources · '+ok.length+' / '+report.europe.length+(report.offline?' at last check':' current'))
+      write(extra,'p','UK government, EASA and CERT-FR. Multiple feeds can share one origin. Updates may concern older events.')
+      for(const f of report.europe)write(extra,'p',f.name+' · '+f.status+(f.latest?' · last '+f.kind+' '+stamp(f.latest):''))
+      write(get('Sources'),'p','European feeds checked independently. Only selected titles enter manual review. Contains public sector information licensed under the Open Government Licence v3.0.')
+      for(const [label,url] of [['GOV.UK','https://www.gov.uk/help/terms-conditions'],['EASA','https://www.easa.europa.eu/en/copyright-disclaimer'],['CERT-FR · Licence ouverte v2','https://cert.cyber.gouv.fr/mentions-legales/']]){
+        const a=write(get('Sources'),'a',label+' ↗  ');a.href=url;a.target='_blank';a.rel='noopener noreferrer'
+      }
+    }
     get('Context').hidden=region.selectedIndex!==0
     if(!v?.total&&!Object.keys(v?.changes||{}).length)return
   }

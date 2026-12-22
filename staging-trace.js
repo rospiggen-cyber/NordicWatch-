@@ -142,6 +142,22 @@
       else if(['LOW','MEDIUM','HIGH'].includes(r.uncertainty))uncertainty=r.uncertainty+' · source reported';
       else if(mode==='Assessed')uncertainty='Elevated · indirect evidence';
     }
+    if(['news','event','record','index'].includes(kind)){
+      const text=[r.title,r.description,r.summary].join(' ');
+      if(/\b(?:cyber\w*|IT[- ](?:incident|outage|disruption|störning)|ransomware)\b/i.test(text)){
+        scope='IT incident report';
+        gaps.unshift('Physical operations: impact unconfirmed. IT disruption alone cannot establish an outage.');
+      }
+      if(/\bGNSS\b/i.test(text)){
+        const c=r.observationCoverage;
+        if(!Number.isSafeInteger(c?.observed)||c.observed<=0||c.observed!==c.expected||c.complete!==true){
+          mode=unknown;
+          if(!test&&!sample&&!expired)quality='Incomplete';
+          uncertainty='High · incomplete observations';
+          gaps.unshift('GNSS coverage incomplete. Neither interference nor normal conditions can be established.');
+        }
+      }
+    }
     return {recent:mode!==unknown&&kind!=='snapshot'&&kind!=='air'&&kind!=='maritime'&&
       r.timeStatus!=='TIME_UNCERTAIN'&&r.timestampStatus!=='UNKNOWN'&&r.timestampSource!=='seendate'&&now-t<=86400000,
       mode,scope,source:source||unknown,timestamp,quality,uncertainty,gaps:gaps.join(' '),

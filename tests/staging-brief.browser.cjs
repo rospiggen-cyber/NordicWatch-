@@ -16,6 +16,10 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    let reads=0;
    await page.route('**/*',route=>{
      const u=new URL(route.request().url());
+     if(u.pathname==='/beta/disruption-summary')return route.fulfill({json:{
+       statusData:'OK',good:Date.now()-1000,europe:[{status:'OK'},{status:'RATE_LIMITED'}],
+       views:{Europe30:{total:null}}
+     }});
      if(u.pathname==='/publications'){
        reads++;
        const success=Date.now()-60000;
@@ -44,6 +48,10 @@ const csp=fs.readFileSync(path.join(dir,'_headers'),'utf8').match(/Content-Secur
    await click('#briefClose');
    await menu('#morningBrief');
    await page.locator('.mb-press-grid').first().waitFor();
+   if(await page.locator('#didmContext').count()){
+     await page.getByText('No publishable reviewed total.',{exact:false}).first().waitFor();
+     assert.match(await page.innerText('#briefContent'),/European feeds current: 1\/2/);
+   }
    assert.equal(reads,1);
    assert.equal(await page.locator('.mb-press [data-country]').count(),8);
    assert.match(await page.innerText('.mb-press [data-country=SWE]'),/Sweden · 2.*Defence/s);

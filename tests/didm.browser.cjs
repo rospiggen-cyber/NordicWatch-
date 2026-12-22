@@ -57,6 +57,7 @@ const { chromium } = require('playwright'),
           .locator('#didm')
           .screenshot({ path: process.env.DIDM_SCREEN + width + '.png' })
       assert.match(await p.innerText('#didmScope'), /Europe · 30 days/)
+      if(reviewed)assert.match(await p.innerText('#didmMetrics'),/European sources.*7 current[\s\S]*EASA[\s\S]*CERT-FR/)
       const samples = []
       for (let i = 0; i < 24; i++) {
         const start = performance.now()
