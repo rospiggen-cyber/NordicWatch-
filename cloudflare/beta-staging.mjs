@@ -1,4 +1,6 @@
 import {service as disruptionService,admin as disruptionAdmin} from '../didm/service.mjs';
+import {NEWS_TEST_PATH,NEWS_TEST_SW,newsTestStorage,newsTestApi} from './news-test-push.mjs';
+import {newsTestBody,newsTestScript} from './news-test-ui.mjs';
 function disruptions(env,action,body){
   const stub=env.TESTERS.get(env.TESTERS.idFromName('didm-staging-v1'));
   return stub.fetch('https://internal/didm/'+action,{method:'POST',body});
@@ -27,9 +29,9 @@ function headers(extra={}){
     'referrer-policy':'same-origin','x-robots-tag':'noindex, nofollow',
     'x-frame-options':'DENY','x-nw-staging':BUILD_REVISION,...extra};
 }
-function page(label,body,status=200,script=''){
+function page(label,body,status=200,script='',newsTest=false){
   const nonce=hex(crypto.getRandomValues(new Uint8Array(16)));
-  const csp="default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; script-src 'nonce-"+nonce+"'";
+  const csp="default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; script-src 'nonce-"+nonce+"'"+(newsTest?"; connect-src 'self'; worker-src 'self'":"");
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NordicWatch · Closed beta</title><style>
 *{box-sizing:border-box}body{background:#07121f;color:#e4effb;font:16px/1.5 system-ui;margin:0;padding:8vh 16px}
@@ -122,6 +124,7 @@ export class TesterDirectory {
     });
   }
   async fetch(req){
+    if(req.url==='https://internal/news-test')return newsTestStorage(this.store,req);
     if(req.url.startsWith('https://internal/didm/'))return disruptionService(this.store,req);
     if(req.url==='https://internal/android'){
       const apk=await this.store.get(apkHash);
@@ -510,6 +513,9 @@ async function handle(request,env,ctx){
       headers:headers({'content-type':'application/json','cache-control':'public, max-age=300'})});
   }
   if(!post&&path==='/sw.js')return env.ASSETS.fetch(new Request(origin+'/sw.js'));
+  // Static, data-free test worker must remain updatable after the beta session expires.
+  if(!post&&path===NEWS_TEST_PATH+'sw.js')return new Response(request.method==='HEAD'?null:NEWS_TEST_SW,{
+    headers:headers({'content-type':'application/javascript;charset=utf-8','content-security-policy':"default-src 'none'"})});
   if(post&&path==='/beta/logout')return logout();
   const configured=typeof env.BETA_OWNER==='string'&&keyPattern.test(env.BETA_OWNER);
   if(!post&&path==='/beta/setup'&&!configured){
@@ -552,6 +558,15 @@ async function handle(request,env,ctx){
     (id==='00'?env:scoped(env,await directory(env,'check',id)));
   if(!scope||!await mac(key,scope,id,'session:'+end,sig))
     return !post&&(path==='/'||request.headers.get('sec-fetch-mode')==='navigate')?redirect('/beta/login'):deny();
+  if(path===NEWS_TEST_PATH||path===NEWS_TEST_PATH+'api'){
+    if(id!=='00')return deny(403);
+    if(path===NEWS_TEST_PATH){
+      if(post)return deny(405);
+      return page('News notification test',newsTestBody,200,newsTestScript,true);
+    }
+    const result=await newsTestApi(request,env);
+    return new Response(result.body,{status:result.status,headers:headers({'content-type':'application/json'})});
+  }
   if(env.DIDM==='reviewed'&&path==='/beta/disruptions'){
     if(id!=='00')return deny(403);
     if(post){
@@ -584,7 +599,7 @@ async function handle(request,env,ctx){
   if(post&&path==='/beta/review'&&id==='00')return review(request,env,key);
   if(post&&id!=='00'&&['/beta/feedback','/beta/leave'].includes(path))return testerAction(request,env,path,id,scope);
   if(!post&&path==='/beta/account'){
-    const manage=id==='00'?(env.DIDM==='reviewed'?'<p><a href="/beta/disruptions">Review industrial disruptions</a></p>':'')+await management(env):testerPanel;
+    const manage=id==='00'?'<p><a href="'+NEWS_TEST_PATH+'">News notification test · owner pilot</a></p>'+(env.DIDM==='reviewed'?'<p><a href="/beta/disruptions">Review industrial disruptions</a></p>':'')+await management(env):testerPanel;
     return page(id==='00'?'Beta owner':'Tester '+id,'<a href="/">Return to map</a>'+androidPanel+manage+'<p>Sign out before leaving this device. Saved local data stays in this browser.</p><form method="post" action="/beta/logout"><button>Sign out</button></form><a href="/">Return to map</a>');
   }
   if(post&&['/beta/invite','/beta/manage'].includes(path)&&id==='00')return manage(request,env,key,path);
