@@ -53,6 +53,7 @@ jobs:
           npm ci --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/cli"
       - name: Verify isolated Worker runtimes (no live egress)
         run: |
+          NODE_PATH="$RUNNER_TEMP/cli/node_modules" node tests/news-test-ui-bootstrap.cjs --bundle
           NODE_PATH="$RUNNER_TEMP/cli/node_modules" node tests/evidence-runtime.cjs
           NODE_PATH="$RUNNER_TEMP/cli/node_modules" node tests/beta-runtime.cjs "$RUNNER_TEMP/nw-staging"
       - name: Publish isolated static assets
