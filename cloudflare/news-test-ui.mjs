@@ -21,7 +21,10 @@ export const newsTestBody=`<p><strong>Owner pilot · STAGING only</strong></p>
 <p>Provider acceptance is not proof of receipt. Check the physical device. On iPhone, use the installed home-screen web app if Web Push is supported. No subscription endpoint is saved on the server. You can turn off the test opt-in or revoke browser notification permission.</p>
 <p><a href="/beta/account">Back to account</a></p>`;
 
-function client(){
+// Served verbatim to the browser. Do not serialize a bundled function with
+// toString(): Wrangler/esbuild may introduce helper references (e.g. __name)
+// that exist in the Worker bundle but not in the browser's execution context.
+export const newsTestScript=String.raw`(function(){
   const $=id=>document.getElementById(id);
   const api='/beta/news-alerts-test/api';
   const config={prefs:null,publicKey:null,transportEnabled:false};
@@ -78,7 +81,10 @@ function client(){
   async function run(fn){
     if(busy)return;
     busy=true;buttons();
-    try{await fn();}catch(e){note('Not completed: '+(e.message||'UNKNOWN_ERROR'));}
+    try{await fn();}catch(e){
+      note('Not completed: '+(e.message||'UNKNOWN_ERROR'));
+      if(!config.prefs)$('transport').textContent='Test configuration unavailable. Reload or check your session.';
+    }
     finally{busy=false;buttons();}
   }
   $('news-settings').onchange=()=>{dirty=true;buttons();};
@@ -129,5 +135,4 @@ function client(){
     populate(config.prefs);
     await refreshDevice();
   });
-}
-export const newsTestScript='('+client.toString()+')();';
+})();`;
