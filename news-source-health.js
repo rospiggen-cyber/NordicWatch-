@@ -18,14 +18,18 @@
     }
     return results;
   }
+  function safeReason(error){
+    const value=String(error?.message||error);
+    return /^(HTTP [45]\d{2}|timeout|Cooldown|Internal storage error)$/i.test(value)?value:"Unavailable or invalid response";
+  }
   function summarize(results){
     return results.map((result,i)=>{
       const names=['GDELT · Nordic/Baltic','GDELT · Black Sea','GDELT · Swedish naval','Cloudflare event feed'];
       const ok=result?.status==='fulfilled'&&Array.isArray(result.value?.articles);
       const value=result?.value||{};
       const fetched=ok?value.articles.length:0;
-      const reason=ok?'':String(result?.reason?.message||result?.reason||'Invalid source response').slice(0,160);
-      return {name:names[i]||'Source '+(i+1),ok,fetched,reason,available:ok&&Number.isFinite(+value.available)?Number(value.available):ok?1:0,total:ok&&Number.isFinite(+value.total)?Math.max(1,Number(value.total)):1,sourceFailures:ok&&Array.isArray(value.telemetry?.failures)?value.telemetry.failures:[],coverageStatus:ok?value.coverage?.status||null:null};
+      const reason=ok?'':safeReason(result?.reason);
+      return {name:names[i]||'Source '+(i+1),ok,fetched,reason,available:ok&&Number.isFinite(+value.available)?Number(value.available):ok?1:0,total:ok&&Number.isFinite(+value.total)?Math.max(1,Number(value.total)):1,sourceFailures:ok&&Array.isArray(value.telemetry?.failures)?value.telemetry.failures.map(f=>({source:f?.source,error:safeReason(f?.error)})):[],coverageStatus:ok?value.coverage?.status||null:null};
     });
   }
   return {sequence,summarize,GAP_MS};

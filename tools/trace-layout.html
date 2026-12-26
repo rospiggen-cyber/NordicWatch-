@@ -1,0 +1,27 @@
+<style>
+.nw-trace{--ink:#c2d0e0;display:block;margin:8px 0;line-height:1.45;font:normal 12px/1.5 system-ui;color:#e3edf8;text-transform:none;letter-spacing:normal;background:#0b1828;border:1px solid #33475b;border-left:3px solid var(--ink);border-radius:8px;overflow-wrap:anywhere;white-space:normal;text-align:left}
+.nw-trace[data-mode=Observed]{--ink:#76e3bf}
+.nw-trace[data-mode=Assessed]{--ink:#c7afff}
+.nw-trace summary{padding:9px 10px;cursor:pointer;color:#cbd9e9;min-height:36px;font-weight:500;list-style:inside disclosure-closed}
+.nw-trace[open] summary{list-style-type:disclosure-open}
+.nw-trace summary strong{color:var(--ink);margin-right:5px;font-weight:750}
+.nw-trace dl{display:grid;grid-template-columns:minmax(74px,32%) 1fr;margin:0;padding:0 10px 8px;gap:0 8px}
+.nw-trace dt,.nw-trace dd{margin:0;padding:5px 0;border-top:1px solid #213445}
+.nw-trace dt{color:#aabed2}
+.nw-trace dd{font-variant-numeric:tabular-nums}
+.nw-trace summary:focus-visible{outline:2px solid #77dcff;outline-offset:-3px}
+.leaflet-popup-content .nw-trace{min-width:min(238px,calc(100vw - 95px))}
+#traceGuide{margin:0 0 10px}
+#traceGuide dl{grid-template-columns:78px 1fr}
+#traceGuide dt:first-child{color:#76e3bf}
+#traceGuide dt:nth-of-type(2){color:#c7afff}
+@media(max-width:850px){.nw-trace summary{min-height:44px;padding:12px 9px}.nw-trace{font-size:13px}}
+</style>
+<details id="traceGuide" class="nw-trace">
+<summary><strong>Data quality</strong> Observed · Assessed · Unknown</summary>
+<dl><dt>Observed</dt><dd>A dated measurement or sample. Only the stated field is observed.</dd>
+<dt>Assessed</dt><dd>An interpretation with supporting evidence. It does not establish a threat.</dd>
+<dt>Unknown</dt><dd>Evidence is insufficient or indirect. A gap does not mean no activity.</dd>
+<dt>Examples</dt><dd>Test data and bundled examples are never verified observations.</dd>
+<dt>Time</dt><dd>UTC unless only a date is known. Publication and collection times can differ from event time.</dd>
+</dl></details>

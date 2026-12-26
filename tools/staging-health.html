@@ -1,0 +1,44 @@
+<style>
+#nwAirGap:not([hidden]){position:absolute;z-index:850;bottom:32px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 140px);padding:7px 12px;border:1px solid #ba9048;background:#101d2ef5;border-radius:10px;color:#ffda90;text-align:center;pointer-events:none;font:600 12px/1.35 system-ui}
+
+#nwHealth{padding:0;overflow:hidden;font-size:13px;line-height:1.45;color:#dbe8f5;overflow-wrap:anywhere}
+#nwHealth summary{cursor:pointer;list-style:none;padding:13px;background:linear-gradient(110deg,#102439,#0d192a)}
+#nwHealth summary::-webkit-details-marker{display:none}
+#nwHealth summary:focus-visible,#nwHealth button:focus-visible{outline:2px solid #61dafb;outline-offset:-3px}
+#nwHealth summary>span{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
+#nwHealth summary b{font-size:15px}
+#nwHealth summary b:before{content:'＋';color:#71dafa;margin-right:5px}
+#nwHealth[open] summary b:before{content:'−'}
+#nwHealth small{display:block;color:#abc1d5;font-size:12px;margin-top:5px}
+#nwState{background:#07121f;border:1px solid currentColor;border-radius:20px;padding:3px 9px;color:#c0ccdb;font-size:12px;font-style:normal}
+#nwState[data-tone=ok]{color:#65dfb0}#nwState[data-tone=warn]{color:#ffcf74}
+#nwState[data-tone=storage]{color:#ddaaff}#nwState[data-tone=error]{color:#ff9999}
+#nwHealth section{padding:12px 14px;border-top:1px solid #27374b}
+#nwHealth h3{margin:0 0 7px;font:700 11px/1.5 system-ui;letter-spacing:1.4px;color:#76dcff;text-transform:uppercase}
+#nwHealth dl{display:grid;grid-template-columns:1fr 1.2fr;gap:5px 9px;margin:0;font-variant-numeric:tabular-nums}
+#nwHealth dt{color:#abc1d5}#nwHealth dd{margin:0;text-align:right}
+#nwHealth ol{padding:0;list-style:none;margin:0;font-size:12px;font-variant-numeric:tabular-nums}
+#nwHealth li{padding:4px 0}
+#nwCheck{width:100%;margin-top:10px;min-height:44px;background:#15394a;color:#abeaff;border:1px solid #35748b;border-radius:8px;cursor:pointer}
+#nwCheck:disabled{color:#bfccd7;background:#1a2939;cursor:default}
+#nwMeter{width:100%;height:13px;margin:0 0 7px}
+</style>
+<details class="card" id="nwHealth">
+  <summary><span><b>Source Health</b><em id="nwState">Starting</em></span><span id="nwWait" hidden><span>Cooldown remaining</span><time id="nwCountdown" role="timer"></time></span><small id="nwHint">Staging diagnostics</small></summary>
+  <section><h3>ADS-B · cache &amp; provider</h3><dl id="nwCache"></dl>
+    <button id="nwCheck" type="button">Check cache health</button>
+    <small>Reads staging only. No provider request. A retry deadline does not confirm recovery.</small>
+  </section>
+  <section><h3>ADS-B · 72 h stability</h3><dl id="nwStability"></dl>
+    <small>Rolling window · last six attempts shown. Gaps include pauses. Recovery follows a failed attempt. Scheduled retries respect all limits. Check cache health for the latest run.</small>
+  </section>
+  <section><h3>ADSB.lol · API quota</h3>
+    <meter id="nwMeter" hidden min="0" max="100" low="70" high="90" optimum="0" aria-label="Provider quota used"></meter>
+    <dl id="nwQuota"></dl><small>Last reported window. Staging attempts cover up to 24 h. Missing counters do not mean zero usage.</small>
+  </section>
+  <section><h3>Cloudflare KV · this tab</h3><dl id="nwKv"></dl>
+    <small>Estimated from completed cache paths. Excludes scheduled jobs, other tabs and services. Account totals require Cloudflare Analytics.</small>
+  </section>
+  <section><h3>Other connections</h3><dl id="nwSources"></dl><small>Browser policy blocks apply to staging only. Provider status remains unknown.</small></section>
+  <section><h3>Recent changes · UTC</h3><ol id="nwLog"></ol><small>Last eight changes in this tab. Missing data does not establish an absence of activity.</small></section>
+</details>

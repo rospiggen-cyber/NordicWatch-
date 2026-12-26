@@ -1,0 +1,152 @@
+<style>
+#ccHome,#ccMobileHome{display:inline-flex;align-items:center;gap:8px;min-height:44px;background:#103246;color:#98edff;border:1px solid #296079;border-radius:10px;font:650 13px system-ui;padding:7px 12px;cursor:pointer}
+#ccHome:before,#ccMobileHome:before{content:"";width:6px;height:6px;background:#76e3ef;box-shadow:8px 0 #62b7cf,0 8px #62b7cf,8px 8px #76e3ef;margin:-8px 8px 0 0}
+#ccHome:hover,#ccMobileHome:hover{background:#1b485e}
+@media(max-width:850px){#ccHome{display:none}}
+
+#commandCenter{background:radial-gradient(ellipse at 98% 0%,#17465875,transparent 58%),linear-gradient(150deg,#102a42,#0c192a);border:1px solid #326078;position:relative}
+#commandCenter .cc-head,#commandCenter .cc-actions,#ccEdit label{display:flex;align-items:center;gap:6px;justify-content:space-between}
+#commandCenter .cc-kicker{display:flex;gap:8px;align-items:center;color:#8ce5f8;letter-spacing:.13em;font:650 10px system-ui}
+#commandCenter .cc-kicker:before{content:'';width:14px;height:10px;background:linear-gradient(90deg,#76e7d4 25%,transparent 25% 38%,#53b7cf 38% 63%,transparent 63% 75%,#5784af 75%)}
+#commandCenter h2{margin:5px 0;font-size:20px}
+#commandCenter button{cursor:pointer;min-height:44px;background:#10293e;border:1px solid #355671;border-radius:10px;color:#c3e4f9;font:600 12px/1.35 system-ui;padding:7px 10px}
+#commandCenter button:is(:hover,:focus-visible),#commandCenter button[aria-expanded=true]{background:#18455b;border-color:#78dff0}
+#commandCenter button:disabled{opacity:.5;cursor:default}
+#ccGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+#ccGrid button{display:flex;flex-direction:column;text-align:left;gap:5px;align-items:flex-start;background:#081929c9;overflow-wrap:anywhere;padding:10px}
+#ccGrid span{display:flex;align-items:center;gap:6px;color:#c1daed}
+#ccGrid svg{width:18px;height:18px;flex:none;stroke:#80daf5;stroke-width:1.75;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#ccGrid strong{font:700 18px/1.15 system-ui;letter-spacing:-.4px;color:#e5f4ff;font-variant-numeric:tabular-nums}
+#ccGrid [data-tone=warn] strong{color:#ffd27d}
+#ccGrid [data-tone=ok] strong{color:#77e4c9}
+#ccGrid small,#commandCenter p{font:12px/1.4 system-ui;color:#aec9dd;margin:0}
+#commandCenter .cc-actions{margin-top:10px;flex-wrap:wrap}
+#commandCenter .cc-actions button{flex:1}
+#commandCenter #ccOverview{background:#83e4f7;color:#092134}
+#ccEdit{margin:8px 0;padding:8px 0;border-block:1px solid #33536b}
+#ccEdit>div,#ccOptions>div{display:flex;gap:6px;margin:4px 0}
+#ccEdit label{flex:1;justify-content:start;color:#deefff;font-size:13px}
+#ccEdit input{accent-color:#7ee6ef;width:18px;height:18px}
+#ccEdit button{min-width:44px}
+#ccEdit #ccFeedback{align-self:center}
+#ccRegions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+#ccRegions button{font-size:13px;white-space:normal}
+#ccRegions button:disabled{opacity:.55}
+@media(max-width:360px){#ccGrid button{padding:7px}#ccGrid strong{font-size:16px}#commandCenter h2{font-size:17px}}
+#ccGrid button{grid-column:1/-1;gap:3px;border:0;border-left:2px solid #315773;border-radius:4px 10px 10px 4px;padding:9px 12px}
+#ccGrid button[data-tone=warn]{border-color:#ffca76}
+#ccGrid button[data-tone=ok]{border-color:#6ad9bb}
+#ccGrid strong{font-size:16px}
+#ccGrid span{color:#8bcfe7;font-weight:600}
+#commandCenter #ccStatus{margin-top:8px;display:flex;align-items:center;text-align:left;justify-content:space-between;width:100%;gap:8px;color:#99dff7}
+#ccAvailability{font-weight:500;color:#ffd69a}
+#ccStatus b{flex:none}
+.cc-page{box-sizing:border-box;margin:auto;width:min(760px,95vw);max-width:96vw;max-height:92dvh;background:#09192b;color:#e3effb;border:1px solid #3a617a;border-radius:16px;padding:0 16px 16px;overflow:auto;overscroll-behavior:contain;color-scheme:dark;font:14px/1.5 system-ui}
+.cc-page::backdrop{background:#010916ca;backdrop-filter:blur(5px)}
+.cc-page>div:first-child{position:sticky;top:0;background:#09192b;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;z-index:1}
+.cc-page h2{margin:0;font:700 21px system-ui}
+.cc-page>div:first-child button{background:#13324b;color:#d4f1ff;min-height:44px;border:1px solid #396785;border-radius:9px;padding:8px 14px;cursor:pointer}
+#ccTechnical,#ccFinding{border-left:3px solid #79dded;background:#132c43;padding:12px;color:#cbf5ff}
+#ccProof{width:min(720px,95vw);overflow-wrap:anywhere;font:14px/1.5 system-ui}
+#ccProof h3{margin:8px 0;font-size:17px}
+#ccProof p{margin:6px 0}
+#ccProof .proof-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:#b6cbe1;font-size:12px}
+#ccKind{padding:4px 10px;border-radius:20px;background:#163d40;color:#81f1cf;font-weight:700}
+#ccKind[data-kind="Unknown"],#ccKind[data-kind="Mixed test data"]{background:#403523;color:#ffda8b}
+#ccKind[data-kind="Assessed"]{background:#243c60;color:#bcd8ff}
+#ccProof #ccFinding{font-size:19px;font-weight:700;border-radius:0 10px 10px 0}
+#ccProof dl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+#ccProof dl div{border:1px solid #2e506b;border-radius:10px;padding:10px;background:#0e2236}
+#ccProof dt,#ccProof h4{font:bold 12px system-ui;letter-spacing:.07em;color:#8cdff6;text-transform:uppercase;margin:0 0 5px}
+#ccProof dd{margin:0}
+#ccRatings{display:grid;gap:8px;margin:8px 0}
+#ccRatings article{border:1px solid #335571;padding:12px;border-radius:12px;background:#102840}
+#ccRatings strong,#ccRatings article div{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+#ccRatings b{border-radius:8px;padding:3px 10px;background:#213953;color:#cee4fa}
+#ccRatings [data-level="Limited"] b{background:#123f47;color:#93ece5}
+#ccRatings [data-level="Low"] b{background:#483623;color:#ffda90}
+#ccRatings article div{border-top:1px solid #29455e;font-size:13px;padding:5px 0}
+#ccRatings span{color:#9bc6df}
+#ccProof #ccMethod{margin:8px 0 16px;font-size:13px;color:#b9cddd}
+#ccBasis{border-left:1px solid #395775;margin:10px 5px 16px;padding-left:16px}
+#ccBasis p:before{content:"";display:inline-block;width:7px;height:7px;background:#83d6ec;border-radius:50%;margin:0 13px 1px -20px}
+#ccBasis a{display:block;color:#9be6fa;padding:7px 0}
+@media(max-width:550px){#ccProof dl{grid-template-columns:1fr}}
+#ccProof small{color:#b4cadf}
+#ccSystem #nwHealth{margin:10px 0;border:1px solid #35516b;border-radius:12px}
+#ccSample{padding-top:7px;color:#89e1d6}
+.civil-ais-group{display:grid;place-items:center;box-sizing:border-box;border:2px solid #7ae3cd;border-radius:50%;background:#092b40;color:#efffff;font:bold 12px system-ui;box-shadow:0 2px 6px #0007}
+#betaGuide{border-top:1px solid #37576a;margin-top:12px;padding:4px 0;color:#d4e5ef;font:14px/1.45 system-ui}
+#betaGuide summary{cursor:pointer;padding:12px 0;color:#8ce5f8;font-weight:650}
+#betaGuide label{display:block;margin:10px 0}
+#betaGuide :is(select,textarea){display:block;width:100%;margin-top:5px;box-sizing:border-box;padding:10px;border-radius:8px;color:#edfaff;background:#071929;border:1px solid #47728a;font:inherit}
+</style>
+<section class="card" id="commandCenter" aria-labelledby="ccHeading" hidden>
+ <div class="cc-head">
+  <div><div class="cc-kicker">STAGING <time id="ccClock"></time></div><h2 id="ccHeading">Command Center</h2></div>
+  <button type="button" id="ccCustomize" aria-expanded="false" aria-controls="ccEdit">Customize</button>
+ </div>
+ <div id="ccEdit" hidden>
+  <p>Show and reorder shortcuts in this browser. Sources stay connected as configured.</p>
+  <section id="ccOptions"></section>
+  <div><button id="ccReset" type="button">Reset layout</button><p id="ccFeedback" role="status"></p></div>
+ </div>
+ <div class="cc-kicker">CURRENT SITUATION</div>
+ <button type="button" id="ibOpen" aria-haspopup="dialog">Intelligence Briefing Center <span>View report ›</span></button>
+ <button type="button" id="reviewOpen" style="width:100%;margin-top:7px;color:#8ce5f8" aria-haspopup="dialog">Evidence Review · 24 h watchlist ›</button>
+ <p id="ccSample"></p>
+ <div id="ccGrid"></div>
+ <p>Partial coverage · test layers excluded from analysis. No threat assessment. Select a finding to open the Evidence Panel.</p>
+ <button type="button" id="ccStatus" aria-haspopup="dialog"><span id="ccAvailability"></span><b>System Health ›</b></button>
+ <button type="button" id="deltaOpen" aria-haspopup="dialog">What Changed? · Review evidence</button>
+ <button type="button" id="baselineOpen" aria-haspopup="dialog">Historical baseline · Civil AIS</button>
+ <button type="button" id="rdOpen" aria-haspopup="dialog">Regional Intelligence Dashboard</button>
+ <button type="button" id="aqShortcut" aria-haspopup="dialog">AIS Coverage &amp; Data Quality</button>
+ <button type="button" id="wiOpen" aria-haspopup="dialog">Watch Area Insights</button>
+ <button type="button" id="personalWatchOpen" aria-haspopup="dialog">Personal Watch Areas</button>
+ <div class="cc-actions">
+  <button type="button" id="ccOverview">Dashboard</button>
+  <button type="button" id="ccMap">Map views</button>
+  <button type="button" id="ccLicense">Licenses</button>
+ </div>
+ <a href="/beta/account" style="color:#87e8fa;display:block;padding:12px 0">Beta account · Android, feedback &amp; sign out ↗</a>
+ <details id="betaGuide">
+  <summary>Beta guide &amp; feedback</summary>
+  <ol>
+   <li>Compare the AIS totals with the map. Numbered circles group selected positions. Zoom in to separate them.</li>
+   <li>Open a finding to check its source, timestamp and gaps. Unknown coverage cannot establish inactivity.</li>
+   <li>Try a report with fictional watch areas. Keep personal details and real locations out of tests.</li>
+  </ol>
+  <label>What did you test?
+   <select id="betaTopic"><option>Command Center</option><option>Map</option><option>Reports</option><option>Watch areas</option><option>Strategic Review</option><option>Other</option></select>
+  </label>
+  <label>What did you expect and what happened?
+   <textarea id="betaText" rows="4" maxlength="1600" placeholder="Steps, expected result and actual result" autocomplete="off"></textarea>
+  </label>
+  <p>No names, coordinates, keys or private links. Review the file before sharing it with the test lead. Nothing is sent automatically.</p>
+  <button type="button" id="betaSave">Download feedback (.txt)</button>
+  <p id="betaStatus" role="status"></p>
+ </details>
+</section>
+
+<dialog id="ccSystem" class="cc-page" aria-labelledby="ccSystemTitle">
+ <div><h2 id="ccSystemTitle">System Health</h2><button type="button" id="ccReturn">Close</button></div>
+ <p id="ccTechnical"></p>
+ <div id="ccDiagnostics"></div>
+</dialog>
+<dialog id="ccProof" class="cc-page" aria-labelledby="ccProofTitle">
+ <div><h2 id="ccProofTitle">Evidence Panel</h2><button type="button" id="ccProofClose">Close</button></div>
+ <div class="proof-meta"><span id="ccKind"></span><time id="ccAsOf"></time></div>
+ <h3 id="ccTopic"></h3><p id="ccFinding"></p><p id="ccExplanation"></p>
+ <h4>Confidence scoring</h4>
+ <div id="ccRatings"></div>
+ <p id="ccMethod">Unknown when evidence is insufficient. Low after half the freshness window or with gaps in a regional or historical comparison. Partial single-source evidence is capped at Limited. These levels describe evidence strength only.</p>
+ <dl>
+  <div><dt>Source</dt><dd id="ccOrigin"></dd></div>
+  <div><dt>Data quality</dt><dd id="ccQuality"></dd></div>
+  <div><dt>Uncertainty</dt><dd id="ccUncertainty"></dd></div>
+  <div><dt>Coverage gaps</dt><dd id="ccGaps"></dd></div>
+ </dl>
+ <h4>Evidence &amp; method</h4><div id="ccBasis"></div>
+ <small>Partial coverage · missing reports do not establish inactivity. Selection changes cannot establish traffic volume, intent or threats.</small>
+</dialog>

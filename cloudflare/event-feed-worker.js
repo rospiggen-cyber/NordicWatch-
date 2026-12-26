@@ -14,13 +14,17 @@ import "../news-routing.js";
 const NR=globalThis.NordicWatchNewsRouting;
 import {OFFICIAL_SOURCES,configuredSources,parseFeed,discoverTimed as discover,eventTiming,mergeEvents,correlateAircraft,noveltyScoreTimed as noveltyScore,regionalPostures,buildEventChains,officialSource,clean} from "./event-discovery-core.mjs";
 import {configuredExternalSources,parseExternalFeed,importReports,correlate as correlateExternal,toEvent as externalToEvent,sourceTrust} from "../external-report-core.mjs";
-import {configuredExternalFeedValue,normalizeArticle,retainRollingSignals,coverageFromRun,verificationFor,addRevision,findFollowUps,summarizeSourceHealth} from "./news-reliability-core.mjs";
+import {configuredExternalFeedValue,normalizeArticle,retainRollingSignals,coverageFromRun,verificationFor,addRevision,findFollowUps,summarizeSourceHealth,safeSourceError} from "./news-reliability-core.mjs";
 import {runStrategicCollection} from "./strategic-source-collector.mjs";
 import {FM_NEWS_INDEX,linksFromOfficialNewsIndex,parseOfficialNewsArticle} from "./fm-website-collector.mjs";
 import {collectCopernicus,getCopernicusSnapshot} from "./copernicus-mapping-collector.mjs";
 import {readInfrastructureWatch} from "./infrastructure-watch-collector.mjs";
 const cors=origin=>({"content-type":"application/json; charset=utf-8","access-control-allow-origin":origin,"vary":"Origin","cache-control":"public, max-age=60","x-content-type-options":"nosniff"});
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","x-content-type-options":"nosniff",...headers}});
+function storageUnavailable(origin){
+ return json({ok:false,degraded:true,code:"INTERNAL_STORAGE",coverage:{status:"UNAVAILABLE"}},
+   503,{...cors(origin),"cache-control":"no-store"});
+}
 async function kvEvents(env,caller){if(!env.EVENTS)return[];return (await indexedRecords(env,"EVENTS",caller)).map(record=>record.value)}
 // Serve client polling from one compact KV snapshot instead of rereading every event value.
 async function kvEventSnapshot(env,caller){if(!env.EVENTS)return[];const snapshot=await env.EVENTS.get("events:snapshot","json");if(Array.isArray(snapshot))return snapshot;const events=await kvEvents(env,caller);await env.EVENTS.put("events:snapshot",JSON.stringify(events));return events}
@@ -56,8 +60,8 @@ const signalTime=s=>{const value=+new Date(s?.lastUpdatedAt||s?.eventTime||s?.pu
 export async function runDiscovery(env,now=Date.now()){
  if(!env.EVENTS)throw new Error("EVENTS binding required");
  const checkedAt=new Date(now).toISOString(),prior=await kvEvents(env,"collector:discovery"),sources=configuredSources(env.SOURCE_URLS),externalSources=configuredExternalSources(configuredExternalFeedValue(env.EXTERNAL_REPORT_URLS)),articles=[],externalArticles=[],failures=[],sourceHealth=[];
- for(const item of sources){const started=Date.now();try{const rows=await fetchSource(item);articles.push(...rows.map(x=>normalizeArticle(x,now)));sourceHealth.push(summarizeSourceHealth(item,true,rows.length,null,Date.now()-started))}catch(error){const message=clean(error.message,120);failures.push({source:item.source.id,error:message});sourceHealth.push(summarizeSourceHealth(item,false,0,message,Date.now()-started))}}
- for(const item of externalSources){const started=Date.now();try{const rows=await fetchExternalSource(item);externalArticles.push(...rows.map(x=>normalizeArticle(x,now)));sourceHealth.push(summarizeSourceHealth(item,true,rows.length,null,Date.now()-started))}catch(error){const message=clean(error.message,120);failures.push({source:item.trust?.sourceType||"external",error:message});sourceHealth.push(summarizeSourceHealth(item,false,0,message,Date.now()-started))}}
+ for(const item of sources){const started=Date.now();try{const rows=await fetchSource(item);articles.push(...rows.map(x=>normalizeArticle(x,now)));sourceHealth.push(summarizeSourceHealth(item,true,rows.length,null,Date.now()-started))}catch(error){const message=safeSourceError(error.message);failures.push({source:item.source.id,error:message});sourceHealth.push(summarizeSourceHealth(item,false,0,message,Date.now()-started))}}
+ for(const item of externalSources){const started=Date.now();try{const rows=await fetchExternalSource(item);externalArticles.push(...rows.map(x=>normalizeArticle(x,now)));sourceHealth.push(summarizeSourceHealth(item,true,rows.length,null,Date.now()-started))}catch(error){const message=safeSourceError(error.message);failures.push({source:item.trust?.sourceType||"external",error:message});sourceHealth.push(summarizeSourceHealth(item,false,0,message,Date.now()-started))}}
  const freshness=globalThis.NordicWatchFreshness.inspect([...articles,...externalArticles],now);await env.EVENTS.put('freshness:diagnostics',JSON.stringify(freshness),{expirationTtl:7*86400});
  const priorSignals=await env.EVENTS.get("signals:archive","json")||[],signalArchive=retainRollingSignals(IC.ingest(priorSignals,[...articles,...externalArticles],now),now,72);await env.EVENTS.put("signals:archive",JSON.stringify(signalArchive));
  for(const article of articles){const sig=signalArchive.findLast(s=>IC.same(s,article));if(sig){article.publishedAt=sig.publishedAt||sig.ingestedAt;article.eventOccurredAt=sig.eventTime}}
@@ -102,7 +106,40 @@ export async function runDiscovery(env,now=Date.now()){
  await env.EVENTS.put("discovery:last-run",JSON.stringify(lastRun),{expirationTtl:7*86400});return lastRun
 }
 export default {
- async fetch(request,env){const url=new URL(request.url),allowed=clean(env.APP_ORIGIN,300),origin=request.headers.get("Origin")||"";if(origin&&origin!==allowed)return json({error:"origin_not_allowed"},403,cors(allowed));if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{...cors(allowed),"access-control-allow-methods":"GET, OPTIONS"}});if(request.method!=="GET")return json({error:"method_not_allowed"},405,cors(allowed));if(url.pathname==="/kv-diagnostics")return json(await catalog(env,"EVENTS","diagnostics","GET /kv-diagnostics"),200,{...cors(allowed),"cache-control":"no-store"});if(url.pathname==="/health"){const run=await env.EVENTS.get("discovery:last-run","json");return json({ok:Boolean(run)&&run.coverage?.status==="HEALTHY",discovery:true,coverage:run?.coverage||{status:"INSUFFICIENT",coverage:0,warning:"No completed discovery run is available."},lastRun:run?.at||null,sourceHealth:run?.sourceHealth||[],sources:OFFICIAL_SOURCES.map(x=>({id:x.id,name:x.name}))},200,cors(allowed))}if(url.pathname==="/infra-watch")return json(await readInfrastructureWatch(env),200,{...cors(allowed),"cache-control":"public, max-age=60"});if(url.pathname==="/news"){const run=await env.EVENTS.get("discovery:last-run","json"),archive=await env.EVENTS.get("signals:archive","json")||[],registry=await env.EVENTS.get("event-state:registry","json")||{},routing=NR.route([...archive,...await kvEventSnapshot(env,"GET /news")].map(a=>globalThis.NordicWatchEventState.attach(a,registry))),articles=routing.articles;return json({articles,routingCounters:routing.counters,degraded:routing.degraded||!run||run.coverage?.status!=="HEALTHY",coverage:run?.coverage||{status:"INSUFFICIENT",coverage:0},scopeCounts:run?.scopeCounts||{},available:run?.coverage?.sourcesHealthy||0,total:run?.coverage?.sourcesTotal||0,telemetry:run?{articles:run.articles,relevantSignals:run.relevantSignals,rollingSignals:run.rollingSignals,followUpMatches:run.followUpMatches,failures:run.failures}:null},200,cors(allowed))}if(url.pathname==="/event-states"){const registry=await env.EVENTS.get('event-state:registry','json')||{};return json({states:Object.values(registry).map(s=>globalThis.NordicWatchEventState.reconcile(s.descriptor,s)),generatedAt:new Date().toISOString()},200,cors(allowed))}if(url.pathname==="/germany-infrastructure"){const archive=await env.EVENTS.get("signals:archive","json")||[],run=await env.EVENTS.get("discovery:last-run","json"),signals=GX.accumulate([],archive);return json({signals,hotspots:GX.correlate(signals),coverage:run?.coverage||{status:"INSUFFICIENT"},generatedAt:new Date().toISOString()},200,cors(allowed))}if(url.pathname==="/earth-observation"){
+ async fetch(request,env){const url=new URL(request.url),allowed=clean(env.APP_ORIGIN,300),origin=request.headers.get("Origin")||"";if(origin&&origin!==allowed)return json({error:"origin_not_allowed"},403,cors(allowed));if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{...cors(allowed),"access-control-allow-methods":"GET, OPTIONS"}});if(request.method!=="GET")return json({error:"method_not_allowed"},405,cors(allowed));if(url.pathname==="/kv-diagnostics")return json(await catalog(env,"EVENTS","diagnostics","GET /kv-diagnostics"),200,{...cors(allowed),"cache-control":"no-store"});
+ if(url.pathname==="/health"){
+   let run;
+   try{run=await env.EVENTS.get("discovery:last-run","json")}
+   catch{return storageUnavailable(allowed)}
+   return json({
+     ok:run?.coverage?.status==="HEALTHY",discovery:true,
+     coverage:run?.coverage||{status:"INSUFFICIENT",coverage:0,warning:"No completed discovery run is available."},
+     lastRun:run?.at||null,
+     sourceHealth:(run?.sourceHealth||[]).map(({id,ok,items,durationMs,error})=>({
+       id,ok,items,durationMs,error:error?safeSourceError(error):null
+     })),
+     sources:OFFICIAL_SOURCES.map(x=>({id:x.id,name:x.name}))
+   },200,cors(allowed))
+ }
+ if(url.pathname==="/infra-watch")return json(await readInfrastructureWatch(env),200,{...cors(allowed),"cache-control":"public, max-age=60"});
+ if(url.pathname==="/news"){
+   let run,archive,registry,events;
+   try{
+     run=await env.EVENTS.get("discovery:last-run","json");
+     archive=await env.EVENTS.get("signals:archive","json")||[];
+     registry=await env.EVENTS.get("event-state:registry","json")||{};
+     events=await kvEventSnapshot(env,"GET /news");
+   }catch{return storageUnavailable(allowed)}
+   const routing=NR.route([...archive,...events].map(a=>globalThis.NordicWatchEventState.attach(a,registry)));
+   return json({
+     articles:routing.articles,routingCounters:routing.counters,degraded:routing.degraded||run?.coverage?.status!=="HEALTHY",
+     coverage:run?.coverage||{status:"INSUFFICIENT",coverage:0},scopeCounts:run?.scopeCounts||{},
+     available:run?.coverage?.sourcesHealthy||0,total:run?.coverage?.sourcesTotal||0,
+     telemetry:run?{articles:run.articles,relevantSignals:run.relevantSignals,rollingSignals:run.rollingSignals,
+       followUpMatches:run.followUpMatches,failures:(run.failures||[]).map(({source,error})=>({source,error:safeSourceError(error)}))}:null
+   },200,cors(allowed))
+ }
+ if(url.pathname==="/event-states"){const registry=await env.EVENTS.get('event-state:registry','json')||{};return json({states:Object.values(registry).map(s=>globalThis.NordicWatchEventState.reconcile(s.descriptor,s)),generatedAt:new Date().toISOString()},200,cors(allowed))}if(url.pathname==="/germany-infrastructure"){const archive=await env.EVENTS.get("signals:archive","json")||[],run=await env.EVENTS.get("discovery:last-run","json"),signals=GX.accumulate([],archive);return json({signals,hotspots:GX.correlate(signals),coverage:run?.coverage||{status:"INSUFFICIENT"},generatedAt:new Date().toISOString()},200,cors(allowed))}if(url.pathname==="/earth-observation"){
   if(env.EARTH_OBSERVATION_ENABLED!=="true")return json({enabled:false,degraded:true,reason:"Earth observation not enabled",activations:[]},200,cors(allowed));
   let snapshot=await getCopernicusSnapshot(env);
   // First visitor can warm a missing catalogue once; six-hour KV caching prevents routine refetching.

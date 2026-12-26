@@ -33,3 +33,10 @@ test("dedicated Worker scheduled event writes its own KV snapshot and serves liv
     assert.equal((await health.json()).collectorDegraded,true);
   }finally{globalThis.fetch=originalFetch}
 });
+
+test("health exposes storage failure without claiming successful coverage",async()=>{
+ const response=await worker.fetch(new Request("https://collector.example/health"),{INFRA_WATCH_ENABLED:"true"});
+ const health=await response.json();
+ assert.equal(health.ok,false);
+ assert.equal(health.coverage.category,"INTERNAL_STORAGE");
+});
