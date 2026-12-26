@@ -89,6 +89,12 @@ test('closed beta rejects invalid, expired and cross-origin requests and limits 
 test('staging deploy routes all static files through the beta Worker',()=>{
  const workflow=readFileSync('.github/workflows/staging-ui.yml','utf8');
  const cfg=JSON.parse(workflow.split("<<'CONFIG'")[1].split('CONFIG')[0]);
+ assert.equal(cfg.vars.NEWS_TEST_PUSH_ENABLED,'0');
+ assert.equal(cfg.vars.NEWS_TEST_PUSH_KILL_SWITCH,'1');
+ assert.match(workflow,/pull_request:\s*\n\s*branches: \[feature\/adsb-staging-map-panel-20261211\]/);
+ for(const name of ['Publish isolated static assets','Verify published revision']){
+   assert.ok(workflow.includes('name: '+name+"\n        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/adsb-staging-map-panel-20261211'"));
+ }
  assert.match(workflow,/startsWith\('BETA_'\).*secret_text/);
  assert.match(workflow,/wrangler deploy .*--keep-vars >\/dev\/null 2>&1/);
  assert.match(workflow,/LOGIN_READY/);

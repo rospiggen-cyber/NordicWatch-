@@ -110,10 +110,24 @@ const topics=[
   ['Economic security',/sanctions|sanktioner|sanksjoner|export controls|trade embargo|supply chain disruption|critical minerals|strategic reserves/],
   ['Geopolitics',/ceasefire|peace talks|vapenstillestånd|vapenvila|våpenhvile|vopnahlé|baltic tensions|border (security|closure|incursion)|invasion|ukrain.*(attack|angrep|angrepp|krig|war|support|aid|stöd)|(?:angrep|krig|war|attack|stöd|aid).*ukrain/]
 ];
+// Finnish and Swedish security terminology is evaluated on the same in-memory
+// headline as the existing topic dictionary. This adds relevance tags only;
+// it does not establish an incident, location, attribution or threat level.
+const regionalSecurityTerms=[
+  ['Defence',/(?<![\p{L}\p{N}])(?:(?:risteily|ilmatorjunta|torjunta|meri|täsmä)?ohju(?:s|kse|ksi)\p{L}*|(?:kryssnings|luftvärns)robot\p{L}*|ballistisk\p{L}*\s+robot\p{L}*)(?![\p{L}\p{N}])/u],
+  ['Maritime & aviation',/(?<![\p{L}\p{N}])(?:ilmatilan\s+loukkau\p{L}*|alueloukkau\p{L}*|luftrumskränk\p{L}*)(?![\p{L}\p{N}])/u],
+  ['Hybrid threats',/(?<![\p{L}\p{N}])(?:(?:gps|gnss)[\s-]*häiri\p{L}*|satelliittipaikannuksen\s+häiri\p{L}*)(?![\p{L}\p{N}])/u],
+  ['Energy & infrastructure',/(?<![\p{L}\p{N}])(?:meri|tietoliikenne|sähkö)kaapel\p{L}*(?![\p{L}\p{N}])/u]
+];
 export function classify(title){
   const text=title.normalize('NFC').toLowerCase();
-  if(/football|fotboll|fotball|hockey|championship|sporting events|eurovision|olympic|olympiad|knattspyrn|íþrótt|champions league|box office|film festival|video game/.test(text))return [];
-  return topics.filter(([,pattern])=>pattern.test(text)).map(([label])=>label);
+  if(/football|fotboll|fotball|hockey|jääkiekko|jalkapallo|championship|sporting events|eurovision|olympic|olympiad|knattspyrn|íþrótt|champions league|box office|film festival|video game/.test(text))return [];
+  const found=new Set([...topics,...regionalSecurityTerms].filter(([,pattern])=>pattern.test(text)).map(([label])=>label));
+  // Avoid tagging unrelated consumer drones: require an explicit incident or
+  // security context with a Finnish/Swedish drone term.
+  if(/(?<![\p{L}\p{N}])(?:lennok\p{L}*|droon\p{L}*|drönar\p{L}*)(?![\p{L}\p{N}])/u.test(text)&&
+     /rajalla|rajan|ilmatila|puolustusvoim|rajavartiolaitos|havaitti|havaittu|ammuttiin|tuhottiin|luftrum|gräns|militär|skjutits|sköts|observerad/.test(text))found.add('Maritime & aviation');
+  return topics.map(([label])=>label).filter(label=>found.has(label));
 }
 function field(item,key){
   const value=item.match(new RegExp('<'+key+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+key+'>','i'))?.[1].trim()||'';

@@ -2,10 +2,12 @@ name: NordicWatch staging UI
 on:
   push:
     branches: [feature/adsb-staging-map-panel-20261211]
+  pull_request:
+    branches: [feature/adsb-staging-map-panel-20261211]
 permissions:
   contents: read
 concurrency:
-  group: nordicwatch-staging-51
+  group: ${{ github.event_name == 'pull_request' && format('nordicwatch-staging-pr-{0}', github.event.pull_request.number) || 'nordicwatch-staging-51' }}
   cancel-in-progress: false
 jobs:
   publish:
@@ -28,6 +30,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/nw-worker/didm" "$RUNNER_TEMP/nw-worker/cloudflare"
           cp didm/{service,initial,review,sources,report,cache,europe,europe-initial}.mjs "$RUNNER_TEMP/nw-worker/didm/"
           cp cloudflare/beta-staging.mjs "$RUNNER_TEMP/nw-worker/cloudflare/beta-staging.mjs"
+          cp cloudflare/{news-alert-core,news-test-push,news-test-ui}.mjs "$RUNNER_TEMP/nw-worker/cloudflare/"
           cd "$RUNNER_TEMP/nw-worker/cloudflare"
           sed -i "s/BUILD_REVISION=\"local\"/BUILD_REVISION=\"$GITHUB_SHA\"/" beta-staging.mjs
           cat > wrangler.json <<'CONFIG'
@@ -37,7 +40,7 @@ jobs:
             "workers_dev": true,
             "preview_urls": false,
             "main": "beta-staging.mjs",
-            "vars":{"DIDM":"reviewed"},
+            "vars":{"DIDM":"reviewed","NEWS_TEST_PUSH_ENABLED":"0","NEWS_TEST_PUSH_KILL_SWITCH":"1"},
             "triggers":{"crons":["12 * * * *"]},
             "durable_objects":{"bindings":[{"name":"TESTERS","class_name":"TesterDirectory"}]},
             "migrations":[{"tag":"beta-v1","new_sqlite_classes":["TesterDirectory"]}],
@@ -48,7 +51,12 @@ jobs:
           mkdir "$RUNNER_TEMP/cli"
           cp "$GITHUB_WORKSPACE"/tools/staging-cli/package*.json "$RUNNER_TEMP/cli/"
           npm ci --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/cli"
+      - name: Verify isolated Worker runtimes (no live egress)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/cli/node_modules" node tests/evidence-runtime.cjs
+          NODE_PATH="$RUNNER_TEMP/cli/node_modules" node tests/beta-runtime.cjs "$RUNNER_TEMP/nw-staging"
       - name: Publish isolated static assets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/adsb-staging-map-panel-20261211'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID || '87bb63fea0d987f93dfc1fd28880307a' }}
@@ -74,16 +82,19 @@ jobs:
           if(!response.ok||!settings?.success||!Array.isArray(bindings))throw Error('Staging binding verification failed');
           if(bindings.some(b=>b.name?.startsWith('BETA_')&&b.type!=='secret_text'))
             throw Error('Use encrypted secrets for all staging beta credentials');
+          if(bindings.some(b=>b.name==='NEWS_TEST_VAPID_JWK'&&b.type!=='secret_text'))
+            throw Error('Use an encrypted secret for the isolated news test signing key');
           JS
           if ! ../../cli/node_modules/.bin/wrangler deploy --config wrangler.json --keep-vars >/dev/null 2>&1; then
             echo "::error::Staging publication failed. CLI output suppressed to protect bindings."
             exit 1
           fi
       - name: Verify published revision
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/adsb-staging-map-panel-20261211'
         run: |
           base=https://nordicwatch-staging-51.rospiggen.workers.dev
           verify() {
-            for file in beta/disruption-summary beta/disruptions index.html version.json staging-ais.js staging-command.js strategic-review data/staging-bulletins.json; do
+            for file in beta/disruption-summary beta/disruptions beta/news-alerts-test/api beta/news-alerts-test/ index.html version.json staging-ais.js staging-command.js strategic-review data/staging-bulletins.json; do
               code=$(curl -sS --max-time 10 -D "$RUNNER_TEMP/headers" -o /dev/null -w '%{http_code}' "$base/$file") || return 1
               test "$code" = 401 || return 1
               grep -qi "^x-nw-staging: $GITHUB_SHA" "$RUNNER_TEMP/headers" || return 1
