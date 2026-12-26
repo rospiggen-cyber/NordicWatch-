@@ -5,7 +5,7 @@ const {Miniflare,convertV4MiniflareOptions}=require('miniflare');
 const origin='https://nordicwatch-staging-51.rospiggen.workers.dev';
 const owner=randomBytes(32).toString('hex');
 const mf=new Miniflare(convertV4MiniflareOptions({workers:[{
-  name:'beta',modules:['cloudflare/beta-staging.mjs',...['service','europe','europe-initial','initial','cache','report','review','sources'].map(n=>'didm/'+n+'.mjs')].map(path=>({type:'ESModule',path})),compatibilityDate:'2026-09-02',
+  name:'beta',modules:['cloudflare/beta-staging.mjs','cloudflare/news-alert-core.mjs','cloudflare/news-test-push.mjs','cloudflare/news-test-ui.mjs',...['service','europe','europe-initial','initial','cache','report','review','sources'].map(n=>'didm/'+n+'.mjs')].map(path=>({type:'ESModule',path})),compatibilityDate:'2026-09-02',
   durableObjects:{TESTERS:{className:"TesterDirectory",useSQLite:true}},
   bindings:{BETA_OWNER:owner,DIDM:'reviewed'},
   ratelimits:{LOGIN_LIMIT:{namespace_id:'4251001',simple:{limit:20,period:60}}},
@@ -15,6 +15,11 @@ const mf=new Miniflare(convertV4MiniflareOptions({workers:[{
 const request=(path,body,cookie='')=>mf.dispatchFetch(origin+path,{
   redirect:'manual',method:body?'POST':'GET',body,
   headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'}
+});
+const newsPath='/beta/news-alerts-test/';
+const news=(cookie='',body)=>mf.dispatchFetch(origin+newsPath+'api',{
+  redirect:'manual',method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,
+  headers:{origin,cookie,'content-type':'application/json'}
 });
 (async()=>{
  try{
@@ -30,9 +35,33 @@ const request=(path,body,cookie='')=>mf.dispatchFetch(origin+path,{
    assert.match(statements[0].target.sha256_cert_fingerprints[0],/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
    assert.equal((await request('/.well-known/other.json')).status,401);
    assert.equal((await request('/sw.js')).status,200);
+   assert.equal((await request(newsPath)).status,401);
+   assert.equal((await news()).status,401);
+   const testSw=await request(newsPath+'sw.js');
+   assert.equal(testSw.status,200);
+   assert.match(await testSw.text(),/TEST · NordicWatch/);
+   assert.equal(testSw.headers.get('service-worker-allowed'),null);
    const login=await request('/beta/login','code='+owner);
    assert.equal(login.status,303);
    const cookie=login.headers.get('set-cookie').split(';')[0];
+   const page=await request(newsPath,undefined,cookie);
+   assert.equal(page.status,200);
+   assert.match(page.headers.get('content-security-policy'),/worker-src 'self'/);
+   assert.match(await page.text(),/Preview synthetic event/);
+   const initial=await (await news(cookie)).json();
+   assert.equal(initial.prefs.optedIn,false);
+   assert.equal(initial.transportEnabled,false);
+   assert.equal(initial.publicKey,null);
+   const prefs={optedIn:true,regions:['FIN'],categories:['MISSILE_INCIDENT'],minimumPriority:'HIGH'};
+   assert.equal((await news(cookie,{action:'save',prefs})).status,200);
+   assert.deepEqual((await (await news(cookie)).json()).prefs,prefs);
+   const preview=(await (await news(cookie,{action:'preview'})).json()).decision;
+   assert.equal(preview.eligible,true);
+   assert.equal(preview.testOnly,true);
+   assert.equal(preview.delivery,'NONE');
+   assert.equal((await news(cookie,{action:'send-test',endpoint:'https://fcm.googleapis.com/fcm/send/fictional-test-endpoint'})).status,503);
+   assert.equal((await news(cookie,{action:'save',prefs:{...prefs,optedIn:false}})).status,200);
+   assert.equal((await (await news(cookie,{action:'preview'})).json()).decision.reason,'NO_STAGING_OPT_IN');
    assert.equal((await request('/beta/apply','email=runtime%40example.invalid')).status,200);
    const queue=await (await request('/beta/account',undefined,cookie)).text();
    assert.ok(queue.includes('runtime@example.invalid'));
@@ -68,6 +97,9 @@ const request=(path,body,cookie='')=>mf.dispatchFetch(origin+path,{
    const tester=await request('/beta/login','code='+code);
    assert.equal(tester.status,303);
    const session=tester.headers.get('set-cookie').split(';')[0];
+   assert.equal((await request(newsPath,undefined,session)).status,403);
+   assert.equal((await news(session)).status,403);
+   assert.equal((await news(session,{action:'send-test',endpoint:'https://fcm.googleapis.com/fcm/send/fictional-test-endpoint'})).status,403);
    assert.equal((await request('/beta/disruptions',undefined,session)).status,403);
    assert.equal((await request('/beta/disruptions','op=merge',session)).status,403);
    const report=await (await request('/beta/disruption-summary',undefined,session)).json();

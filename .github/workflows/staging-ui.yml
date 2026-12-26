@@ -2,10 +2,12 @@ name: NordicWatch staging UI
 on:
   push:
     branches: [feature/adsb-staging-map-panel-20261211]
+  pull_request:
+    branches: [feature/adsb-staging-map-panel-20261211]
 permissions:
   contents: read
 concurrency:
-  group: nordicwatch-staging-51
+  group: ${{ github.event_name == 'pull_request' && format('nordicwatch-staging-pr-{0}', github.event.pull_request.number) || 'nordicwatch-staging-51' }}
   cancel-in-progress: false
 jobs:
   publish:
@@ -38,7 +40,7 @@ jobs:
             "workers_dev": true,
             "preview_urls": false,
             "main": "beta-staging.mjs",
-            "vars":{"DIDM":"reviewed"},
+            "vars":{"DIDM":"reviewed","NEWS_TEST_PUSH_ENABLED":"0","NEWS_TEST_PUSH_KILL_SWITCH":"1"},
             "triggers":{"crons":["12 * * * *"]},
             "durable_objects":{"bindings":[{"name":"TESTERS","class_name":"TesterDirectory"}]},
             "migrations":[{"tag":"beta-v1","new_sqlite_classes":["TesterDirectory"]}],
@@ -49,7 +51,12 @@ jobs:
           mkdir "$RUNNER_TEMP/cli"
           cp "$GITHUB_WORKSPACE"/tools/staging-cli/package*.json "$RUNNER_TEMP/cli/"
           npm ci --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/cli"
+      - name: Verify isolated Worker runtimes (no live egress)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/cli/node_modules" node tests/evidence-runtime.cjs
+          NODE_PATH="$RUNNER_TEMP/cli/node_modules" node tests/beta-runtime.cjs "$RUNNER_TEMP/nw-staging"
       - name: Publish isolated static assets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/adsb-staging-map-panel-20261211'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID || '87bb63fea0d987f93dfc1fd28880307a' }}
@@ -83,6 +90,7 @@ jobs:
             exit 1
           fi
       - name: Verify published revision
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/adsb-staging-map-panel-20261211'
         run: |
           base=https://nordicwatch-staging-51.rospiggen.workers.dev
           verify() {

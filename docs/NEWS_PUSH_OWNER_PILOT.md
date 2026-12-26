@@ -44,7 +44,9 @@ Only after review and deployment to the existing isolated staging Worker
 | `NEWS_TEST_PUSH_ENABLED` | Exactly `1` to enable the owner pilot. Absent or any other value disables. |
 | `NEWS_TEST_PUSH_KILL_SWITCH` | Exactly `0` to permit transport. Absent or any other value disables. |
 
-Until all conditions are met, the preview and preferences can be tested but
+Every staging release explicitly configures transport disabled and the kill
+switch on. A subsequent staging deployment therefore closes the transport gate
+again. Until all conditions are met, the preview and preferences can be tested but
 transport is disabled. Change the kill switch to `1` or remove the enable flag
 to stop new requests. Key rotation requires disabling/re-enabling the browser
 subscription. No keys are created or configured by this change.

@@ -74,3 +74,31 @@ test('relevance prefers explicit security terms over broad country or sport matc
   for(const title of ['Russian football sanctions','Electric car sales','Sweden wins','NATO sporting events'])assert.deepEqual(classify(title),[]);
   for(const title of ['Netöryggi','Försvarsmakten','Forsvaret','Cyber incidents','Baltic Sea sabotage','NATO exercise','Strømbrudd'])assert.ok(classify(title).length);
 });
+
+test('Finnish and Swedish security terminology survives headline classification',()=>{
+  const examples=[
+    ['Suomessa havaittiin ohjus','Defence'],
+    ['Suomessa havaittu risteilyohjus tuhottiin','Defence'],
+    ['Puolustusvoimat tutkii risteilyohjuksen jäänteitä','Defence'],
+    ['Finland undersöker en kryssningsrobot','Defence'],
+    ['Rajalla havaittiin lennokki','Maritime & aviation'],
+    ['Ilmatilan loukkausta tutkitaan','Maritime & aviation'],
+    ['GPS-häiriöitä havaittiin','Hybrid threats'],
+    ['Merikaapeli vaurioitui','Energy & infrastructure']
+  ];
+  for(const [title,tag] of examples)assert.ok(classify(title).includes(tag),`${title}: expected ${tag}`);
+  for(const title of ['Suomen talous kasvaa','Sää Helsingissä','Jääkiekko: hurja ohjus maaliin','Ohjaus uudistuu'])assert.deepEqual(classify(title),[]);
+});
+
+test('Finnish missile report reaches strategic selection without retaining the headline or inferring attribution',()=>{
+  // Synthetic replay, fixed clock, no network or assertion about a real incident.
+  const url='https://yle.fi/a/example-fi-missile';
+  const item='<item><title>Suomessa havaittu risteilyohjus tuhottiin</title><link>'+url+'</link><pubDate>Thu, 17 Dec 2026 07:00:00 GMT</pubDate></item>';
+  const rows=parsePress('FIN','<rss>'+item+item+'</rss>',now);
+  assert.equal(rows.length,1);
+  assert.deepEqual(rows[0],{url,at:now-3600000,mentions:[],tags:['Defence']});
+  const snapshot=regionalSnapshot(new Map([['FIN',{rows,status:'OK',success:now}]]),now);
+  assert.equal(snapshot.counts.FIN.strategic,1);
+  assert.equal(snapshot.counts.FIN.coverage,1);
+  assert.deepEqual(regionalSnapshot(new Map([['FIN',{rows,status:'OK',success:now}]]),now+7200001).counts,{});
+});
