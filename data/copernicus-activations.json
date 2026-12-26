@@ -1,10 +1,10 @@
 {
   "schemaVersion": "0.1",
-  "generatedAt": "2026-12-25T22:46:31.467Z",
+  "generatedAt": "2026-12-26T05:42:43.090Z",
   "sourceHealth": {
     "id": "CEMS_MAPPING_CATALOGUE",
     "status": "AVAILABLE",
-    "lastSuccessfulScan": "2026-12-25T22:46:31.467Z",
+    "lastSuccessfulScan": "2026-12-26T05:42:43.090Z",
     "pagesScanned": 3,
     "totalAdvertised": 273,
     "scope": "Copernicus published mapping activations only",
@@ -166,5 +166,5 @@
   "provider": "https://rapidmapping.emergency.copernicus.eu/backend/dashboard-api/public-activations-info/",
   "mode": "OFFICIAL_CEMS_GITHUB_SNAPSHOT",
   "degraded": false,
-  "lastAttemptAt": "2026-12-25T22:46:31.467Z"
+  "lastAttemptAt": "2026-12-26T05:42:43.090Z"
 }
