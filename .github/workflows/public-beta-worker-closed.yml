@@ -1,0 +1,59 @@
+name: NordicWatch controlled closed staging Workers
+on:
+  push:
+    branches: ['codex/public-beta-phase1-access']
+    paths: ['ops/public-beta-worker-closed.request.json']
+permissions:
+  contents: read
+concurrency:
+  group: nordicwatch-worker-staging-closed
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == 'rospiggen-cyber/NordicWatch-' && github.ref == 'refs/heads/codex/public-beta-phase1-access' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      intent: ${{ steps.intent.outputs.intent }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Validate request and install pinned tools
+        id: intent
+        run: |
+          npm ci --prefix cloudflare/public-beta --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/nw-wrangler" --no-audit --no-fund --save-exact wrangler@4.177.0
+          node --test tests/public-beta-closed-deploy.test.mjs
+          node --input-type=module -e 'import {requestMode} from "./tools/run-public-beta-closed-deploy.mjs";import {readFileSync,appendFileSync} from "node:fs";const intent=requestMode(JSON.parse(readFileSync("ops/public-beta-worker-closed.request.json")),process.env);appendFileSync(process.env.GITHUB_OUTPUT,"intent="+intent+"\n");'
+      - name: Credential-free Wrangler dry runs (synthetic identities only)
+        run: |
+          NW_WRANGLER_PATH="$RUNNER_TEMP/nw-wrangler/node_modules/.bin/wrangler" node --input-type=module -e 'import {execute,qualificationManifest} from "./tools/run-public-beta-closed-deploy.mjs";import {spawnSync} from "node:child_process";await execute({mode:"validate",manifest:qualificationManifest(),log:console.log,run:async args=>{const p=spawnSync(process.env.NW_WRANGLER_PATH,args,{env:{PATH:process.env.PATH,HOME:process.env.HOME,CI:"true",WRANGLER_SEND_METRICS:"false"},stdio:"inherit"});if(p.status!==0)throw Error("Wrangler dry run failed");}});'
+  deploy:
+    if: needs.qualify.outputs.intent == 'deploy-closed' && github.repository == 'rospiggen-cyber/NordicWatch-' && github.ref == 'refs/heads/codex/public-beta-phase1-access' && github.run_attempt == 1
+    needs: qualify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: nordicwatch-worker-staging-closed
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check branch and install without credentials
+        run: |
+          test "$(git ls-remote origin refs/heads/codex/public-beta-phase1-access | cut -f1)" = "$GITHUB_SHA"
+          npm ci --prefix cloudflare/public-beta --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/nw-wrangler" --no-audit --no-fund --save-exact wrangler@4.177.0
+      - name: Create only three private disabled staging Workers
+        env:
+          NW_WORKER_DEPLOY_TOKEN: ${{ secrets.NW_WORKER_DEPLOY_TOKEN }}
+          NW_WORKER_DEPLOY_MANIFEST: ${{ secrets.NW_WORKER_DEPLOY_MANIFEST }}
+        run: NW_WRANGLER_PATH="$RUNNER_TEMP/nw-wrangler/node_modules/.bin/wrangler" node tools/run-public-beta-closed-deploy.mjs
