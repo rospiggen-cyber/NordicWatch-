@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-27T19:30:33.707Z",
+  "node": "v24.24.0",
+  "scope": "local synthetic qualification only",
+  "localOk": true,
+  "releaseDecision": "NO_GO",
+  "approval": "NOT_GRANTED",
+  "staging": "NOT_EXECUTED",
+  "actualConfigFiles": [],
+  "checks": [
+    {
+      "name": "four reviewed example templates",
+      "passed": true,
+      "detail": [
+        "wrangler.identity.staging.toml.example",
+        "wrangler.private-app.staging.toml.example",
+        "wrangler.private-feeds.staging.toml.example",
+        "wrangler.staging.toml.example"
+      ]
+    },
+    {
+      "name": "wrangler.identity.staging.toml.example private/default off",
+      "passed": true,
+      "detail": "Example only, not a deployed configuration"
+    },
+    {
+      "name": "wrangler.identity.staging.toml.example no plaintext secret assignment",
+      "passed": true,
+      "detail": "Targeted config check, not a full secret scan"
+    },
+    {
+      "name": "wrangler.private-app.staging.toml.example private/default off",
+      "passed": true,
+      "detail": "Example only, not a deployed configuration"
+    },
+    {
+      "name": "wrangler.private-app.staging.toml.example no plaintext secret assignment",
+      "passed": true,
+      "detail": "Targeted config check, not a full secret scan"
+    },
+    {
+      "name": "wrangler.private-feeds.staging.toml.example private/default off",
+      "passed": true,
+      "detail": "Example only, not a deployed configuration"
+    },
+    {
+      "name": "wrangler.private-feeds.staging.toml.example no plaintext secret assignment",
+      "passed": true,
+      "detail": "Targeted config check, not a full secret scan"
+    },
+    {
+      "name": "wrangler.staging.toml.example private/default off",
+      "passed": true,
+      "detail": "Example only, not a deployed configuration"
+    },
+    {
+      "name": "wrangler.staging.toml.example no plaintext secret assignment",
+      "passed": true,
+      "detail": "Targeted config check, not a full secret scan"
+    },
+    {
+      "name": "private static assets worker-first",
+      "passed": true,
+      "detail": "Mandatory reviewed template, not runtime proof"
+    },
+    {
+      "name": "flag BETA_GATEWAY_ENABLED",
+      "passed": true,
+      "detail": "Must remain disabled in committed example"
+    },
+    {
+      "name": "flag IDENTITY_ROUTES_ENABLED",
+      "passed": true,
+      "detail": "Must remain disabled in committed example"
+    },
+    {
+      "name": "flag PRODUCT_ROUTES_ENABLED",
+      "passed": true,
+      "detail": "Must remain disabled in committed example"
+    },
+    {
+      "name": "flag APP_SHELL_ENABLED",
+      "passed": true,
+      "detail": "Must remain disabled in committed example"
+    },
+    {
+      "name": "flag BETA_ADMIN_ENABLED",
+      "passed": true,
+      "detail": "Must remain disabled in committed example"
+    },
+    {
+      "name": "flag BETA_ACCOUNT_METRICS_ENABLED",
+      "passed": true,
+      "detail": "Must remain disabled in committed example"
+    },
+    {
+      "name": "flag BETA_PRODUCT_ANALYTICS_ENABLED",
+      "passed": true,
+      "detail": "Must remain disabled in committed example"
+    },
+    {
+      "name": "flag BETA_FEEDBACK_ENABLED",
+      "passed": true,
+      "detail": "Must remain disabled in committed example"
+    },
+    {
+      "name": "flag BETA_FEEDBACK_PURGE_ENABLED",
+      "passed": true,
+      "detail": "Must remain disabled in committed example"
+    },
+    {
+      "name": "route allowlists empty",
+      "passed": true,
+      "detail": "No automatic product route exposure"
+    },
+    {
+      "name": "RTM 68 unique canonical IDs",
+      "passed": true,
+      "detail": "Exact URS IDs; priority independently checked against supplied URS in Phase 3B"
+    }
+  ],
+  "suites": [
+    {
+      "label": "beta-tests",
+      "files": 8,
+      "total": 72,
+      "passed": 72,
+      "fail": 0,
+      "skipped": 0,
+      "ok": true,
+      "localLoad": {
+        "accounts": 100,
+        "requests": 600,
+        "concurrency": 20,
+        "baselineP95Ms": 2.513,
+        "gatewayP50Ms": 3.727,
+        "gatewayP95Ms": 7.327,
+        "gatewayP99Ms": 11.361,
+        "elapsedMs": 156.6,
+        "errors": 0,
+        "scope": "in-process SQLite + synthetic bindings; not Cloudflare"
+      },
+      "exitCode": 0
+    },
+    {
+      "label": "original-regressions",
+      "files": 56,
+      "total": 316,
+      "passed": 316,
+      "fail": 0,
+      "skipped": 0,
+      "ok": true,
+      "localLoad": null,
+      "exitCode": 0
+    }
+  ],
+  "rtm": {
+    "requirements": 68,
+    "p0": 59,
+    "p0LocalPass": 33,
+    "p0Partial": 24,
+    "p0NotImplemented": 2
+  },
+  "releaseBlockers": [
+    "Live staging acceptance not executed",
+    "Legacy public and alternate origins not remediated",
+    "Identity provider and private source integrations not verified",
+    "Privacy, rights, retention and source permissions not approved",
+    "Live operations, restore, monitoring, load and device review not verified",
+    "Explicit owner release approval not granted"
+  ],
+  "liveD1V2": {
+    "created": 2,
+    "finalInventory": 4,
+    "originalsPresent": true,
+    "jurisdiction": "The European Union",
+    "region": "Eastern Europe",
+    "readReplication": "Disabled",
+    "betaUserSchemaObjects": 0,
+    "identityUserSchemaObjects": 0,
+    "blankVerifierMatches": 2,
+    "scope": "Live dashboard creation and aggregate read-only results; provider identity review still required",
+    "migrationApplied": "NOT_RUN",
+    "recoveryBookmarkCapture": "NOT_RUN",
+    "deployment": "NOT_RUN"
+  }
+}
