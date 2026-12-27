@@ -1,0 +1,69 @@
+Requirement	Priority	Design / implementation	Local evidence (test file code and scenario)	Local disposition	Release evidence / residual gap
+NW-AUTH-001	P0	gateway.mjs; pages.mjs	A closed by default; I landing and gated app shell	LOCAL_PASS	Staging public CTA, provider redirect and notice acceptance
+NW-AUTH-002	P0	identity.mjs; store.mjs; 0001_access.sql	I signed exchange and unverified email rejection; A unverified activation	LOCAL_PASS	Real provider verification, duplicate handling
+NW-AUTH-003	P0	identity.mjs; package-lock.json; PHASE1B	I signed OIDC code exchange	LOCAL_PASS	Owner provider/tenant/processor approval and provider threat-model review
+NW-AUTH-004	P0	identity.mjs; identity migration	I callback mismatch/replay, expiry, nonce/signature claims	LOCAL_PASS	Live code/link expiration and replay; edge/provider log redaction
+NW-AUTH-005	P0	identity.mjs pending-flow cap; store.mjs signup cap	A atomic cap and duplicate; I callback replay	PARTIAL	Per-client/edge/provider rate limits, email abuse and enumeration testing
+NW-AUTH-006	P0	identity.mjs; gateway.mjs	I logout, rotation, expiry; A CSRF; Q-01; Q-04	LOCAL_PASS	Actual provider session/revocation, HTTPS/cookies/CDN, logout browser matrix
+NW-AUTH-007	P0	identity.mjs hosted recovery	I logout and expiration	PARTIAL	Actual provider recovery and return-to-login verified; owner recovery procedure
+NW-AUTH-008	P0	identity.mjs; auth0 example Actions; gateway.mjs	A owner MFA; I signed MFA role; Q-01	LOCAL_PASS	Actual provisioned owner, MFA enrolment and recovery
+NW-AUTH-009	P0	store.mjs; entitlement guard; gateway.mjs	A immediate entitlement changes; Q-03	PARTIAL	Account deletion and downstream provider/storage/backup erasure
+NW-AUTH-010	P0	separate staging templates and identity DB	Q-04 distinct synthetic identity DBs	PARTIAL	Actual Cloudflare/Auth0 environment, credentials, domain and redirects isolation
+NW-TRIAL-001	P0	0001_access.sql; store.mjs	A exactly 336h, one account; I callback activation	LOCAL_PASS	Live D1 transaction, eligible accounts and provider callback
+NW-TRIAL-002	P0	access.mjs; gateway.mjs	A boundary; P expiry; Q-01	LOCAL_PASS	Real staging clock/boundary checks on all approved routes
+NW-TRIAL-003	P0	0001_access.sql; store.mjs	A duplicate and cap; I replay	LOCAL_PASS	Concurrent live D1 activation and cap
+NW-TRIAL-004	P0	pages.mjs account page	I landing/account status; F expired access	PARTIAL	Localized timestamp and remaining time UX, device review
+NW-TRIAL-005	P0	access.mjs; gateway.mjs; pages.mjs	A boundary; P expiry; F expired feedback; Q-01	LOCAL_PASS	All actual direct URLs, legacy origins/downloads, expired help
+NW-TRIAL-006	P0	store.mjs; audit triggers; admin-ui.mjs	A entitlement change audit; N Chromium admin action	LOCAL_PASS	Actual D1 mutation/optimistic version and owner acceptance
+NW-TRIAL-007	P0	store.mjs; settings schema	A atomic cap and pause; I closed callback	LOCAL_PASS	Live concurrent cap/pause and signup recovery
+NW-TRIAL-008	P0	gateway.mjs; assets.mjs; source manifest	P artifact allowlist; Q-01	PARTIAL	Owner approved complete route/feature list and source terms
+NW-TRIAL-009	P0	gateway.mjs; private-origin.mjs; feed-boundary.mjs	P private origin; Q-01	PARTIAL	Legacy Pages/alternate origins still public; actual provider boundaries and route inventory
+NW-TRIAL-010	P0	gateway.mjs; account-context; feedback.mjs	N owner-only; F account switch; Q-01	LOCAL_PASS	Actual direct origin and cross-account staging tests
+NW-TRIAL-011	P0	beta-runtime.js; gateway.mjs; private asset artifact	P Chromium no persistence, logout/expiry/account switch	PARTIAL	Legacy PWA cutover, CDN cache, real Android/iOS/BFCache
+NW-TRIAL-012	P0	isolated workers; PHASE1C	Q-02 populated synthetic migration; R: 316 regressions	PARTIAL	Existing owner/tester/collector account mapping and real migration inventory
+NW-TRIAL-013	P1	pages.mjs account expiry display	No reminder-specific test	NOT_IMPLEMENTED	Non-blocking pre-expiry reminder and policy
+NW-AN-001	P0	analytics.mjs; 0001/0002; admin audit	N login dedupe and denial debounce; A grant/changes	PARTIAL	Proactive expiry and failed auth events; approved retention and purpose
+NW-AN-002	P0	analytics.mjs; pages.mjs preference	N consent opt-in/withdrawal and account access	LOCAL_PASS	Owner notice/purpose/consent approval and browser staging
+NW-AN-003	P0	analytics.mjs; beta-runtime.js	N allowlist/dedupe; P protected runtime	PARTIAL	Full actual feature display/SPA taxonomy and polling distinction
+NW-AN-004	P0	analytics.mjs; session trigger	N sessions and return usage	PARTIAL	Active-time model not implemented; cross-tab behavior staging
+NW-AN-005	P0	admin.mjs; analytics.mjs	N synthetic exact counts	LOCAL_PASS	Live data reconciliation; historical coverage constraints
+NW-AN-006	P0	admin.mjs; accounts.account_type	N test exclusion/classification	LOCAL_PASS	Mark all internal/bot accounts; actual staging/prod separation
+NW-AN-007	P0	analytics.mjs; gateway.mjs; beta-runtime.js	N rate limits and failure isolation; Q-06	PARTIAL	Deployed load, drop/outage measurement and collector guardrails
+NW-AN-008	P0	analytics.mjs strict fields	N unknown field/feature rejection	LOCAL_PASS	Live browser network and provider logging review
+NW-AN-009	P0	0002_analytics.sql; analytics.mjs	N event retry dedupe and server timestamp	LOCAL_PASS	Provider/DB live reconciliation and environment tags
+NW-AN-010	P1	No landing visitor tracking	Not tested	NOT_IMPLEMENTED	Approved anonymous page-request measurement if needed
+NW-AN-011	P1	No acquisition attribution	Not tested	NOT_IMPLEMENTED	Voluntary attribution and purpose approval
+NW-AN-012	P1	evaluation.mjs; admin-ui.mjs	F mature observed retention, consent/test exclusion	PARTIAL	D1/D7/D13 subset, no full historical coverage; D14 after expiry not assumed
+NW-ADMIN-001	P0	gateway.mjs; admin-ui.mjs	N admin MFA; Q-01	LOCAL_PASS	Actual owner MFA and direct origins
+NW-ADMIN-002	P0	admin.mjs; evaluation.mjs; admin-ui.mjs	N synthetic counts; F feedback; browser dashboard	LOCAL_PASS	Live reconciliation and completeness limits
+NW-ADMIN-003	P0	admin.mjs filters	N classification/search/filter; F cohort filtering	LOCAL_PASS	Staging filter reconciliation, classified automated accounts
+NW-ADMIN-004	P0	admin.mjs users; admin-ui.mjs	N search and export; Chromium owner console	LOCAL_PASS	Real verified login data and pagination
+NW-ADMIN-005	P0	admin-ui.mjs; store.mjs	A change/stale versions; N Chromium action	LOCAL_PASS	Manual action confirmation/owner testing on live D1
+NW-ADMIN-006	P0	admin.mjs feature aggregates	N feature counts; F observed cohort	LOCAL_PASS	Full live taxonomy and coverage; no per-user clickstream
+NW-ADMIN-007	P0	admin.mjs exportCSV	N safe export and audit; F themes minimized	LOCAL_PASS	Owner-approved export purpose and actual storage/access review
+NW-ADMIN-008	P0	analytics_health; admin.mjs	N failure and partial measurement	PARTIAL	Independent health for total DB/network outage and drops; verify live alerting
+NW-ADMIN-009	P1	admin-ui.mjs registration trend and retention	F observed mature windows	PARTIAL	Daily product activity trend and small cohort flags beyond subset
+NW-ADMIN-010	P1	evaluation.mjs; admin-ui.mjs; admin.mjs	F summary, survey and theme CSV	PARTIAL	Comparative periods and narrative themes still manual
+NW-FB-001	P0	gateway.mjs; pages.mjs; beta-runtime.js	F active/expired feedback; P Chromium map link	LOCAL_PASS	Staging active/expired account and supported devices
+NW-FB-002	P0	feedback.mjs; 0003_feedback.sql	F validation/receipt/browser form	LOCAL_PASS	Owner-approved max length and wording
+NW-FB-003	P0	feedback.mjs; pages.mjs	F optional feature, unknown fields/account switch	LOCAL_PASS	Owner notice and handling sensitive free text
+NW-FB-004	P0	evaluation.mjs; admin-ui.mjs; audit trigger	F role filter/versioned triage and Chromium	LOCAL_PASS	Live owner triage and access review
+NW-FB-005	P0	feedback.mjs; gateway.mjs; purge handler	F XSS, size, cap, staging cutoff	PARTIAL	Approved production retention and scheduler/backup verification
+NW-FB-006	P1	feedback.mjs; pages.mjs	F wave windows/dismiss/retry	LOCAL_PASS	Staging invitation UX; no automatic emails
+NW-FB-007	P1	admin.mjs aggregate theme export	F minimized CSV and audit	LOCAL_PASS	Small-group review; not guaranteed anonymized
+NW-NFR-001	P0	pages.mjs draft copy	No approved terms/notice/version test	NOT_IMPLEMENTED	Controller/contact, processing, terms, pre-registration notices/version and approval
+NW-NFR-002	P0	flags default off; PHASE2/3 docs	N disabled optional analytics	PARTIAL	Approved purpose/lawful basis/processor arrangements/retention
+NW-NFR-003	P0	identity cookies; analytics preference; private runtime	N consent withdrawal; P browser persistence	LOCAL_PASS	Actual hosting/session cookie/terminal access and notice review
+NW-NFR-004	P0	No end-to-end rights workflow	Not tested	NOT_IMPLEMENTED	Access/correction/deletion incl provider, DB, exports, backups
+NW-NFR-005	P0	feedback.mjs staging cutoff; identity purge	F cleanup	PARTIAL	Approved full retention schedule incl analytics/account/audit/backup; actual jobs
+NW-NFR-006	P0	staging templates; private-origin.mjs; identity service	P private key boundary; Q-04; Q-05	PARTIAL	Actual secrets/access review, provider key rotation, environment isolation
+NW-NFR-007	P0	gateway.mjs; identity.mjs; store.mjs; feedback.mjs	A/I/P/N/F negative tests; Q-01/Q-05	PARTIAL	Independent security review, real routes/auth/provider/edge controls
+NW-NFR-008	P0	admin_audit triggers; triage/export audit	A immutable audit; F triage/export; Q-02	LOCAL_PASS	Actual D1 least privilege and tamper/access/retention review
+NW-NFR-009	P0	source allowlists; PHASE1C source manifest	P private artifact; Q-01	PARTIAL	Actual source permissions, terms/attribution, owner-approved allowlist
+NW-NFR-010	P0	pinned product artifact; original health/analysis	P Chromium; R 316 regressions	LOCAL_PASS	Live source freshness, degradation and approved full product scope
+NW-NFR-011	P0	gateway per-request D1; async analytics	Q-06 local synthetic; N failure isolated	PARTIAL	Representative live staging baseline, latency/quota and load
+NW-NFR-012	P0	analytics health; account denial; existing source health	N partial ingest; Q-05 fault injection	PARTIAL	Actual alerts, abuse/email/delivery/queue/cost monitoring and owner on-call
+NW-NFR-013	P0	qualification backup test; runbook	Q-02/Q-03 local migration/restore/revocation replay	PARTIAL	D1/provider backups, restore drill, approved RPO/RTO, rollback reconciliation
+NW-NFR-014	P0	gateway/identity fail closed; optional analytics	A outage; N failure; Q-05	LOCAL_PASS	Live dependency outage exercises and user-safe messages
+NW-NFR-015	P0	responsive pages/admin/map	P/N/F Chromium desktop and mobile viewport	PARTIAL	Android/iOS physical browser, accessibility review and real PWA/cutover
+NW-NFR-016	P1	No usage cost summary	Not tested	NOT_IMPLEMENTED	Quota/storage/cost telemetry and owner scaling review
