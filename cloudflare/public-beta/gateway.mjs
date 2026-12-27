@@ -1,16 +1,17 @@
+import {feedbackEnabled,feedbackAllowed,offer,submitFeedback,submitSurvey,triage,purgeFeedback} from './feedback.mjs';
 import {recordLogin,recordDenial,preference,setPreference,recordView} from './analytics.mjs';
-import {filters,overview,users,audit,classify,exportCSV} from './admin.mjs';
+import {filters,overview,users,audit,classify,exportCSV,feedbackList} from './admin.mjs';
 import {adminHTML,adminCSS,adminJS} from './admin-ui.mjs';
 import {assetTypes} from './private-app/assets.mjs';
 import {bindingRequest,configuredKey} from './private-app/private-origin.mjs';
 import {accessDecision,publicAccount,validIdentity,validMs} from './access.mjs';
-import {landingPage,statusPage,accountPage,style} from './pages.mjs';
+import {landingPage,statusPage,accountPage,style,feedbackPage} from './pages.mjs';
 import {accountFor,activate,settings,changeEntitlement,changeSettings} from './store.mjs';
 
 const BASE_HEADERS={'cache-control':'private, no-store, max-age=0','pragma':'no-cache','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{...BASE_HEADERS,'content-type':'application/json; charset=utf-8'}});
 const fail=(code,status)=>json({error:code},status);
-const html=(body,status=200)=>new Response(body,{status,headers:{...BASE_HEADERS,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}});
+const html=(body,status=200)=>new Response(body,{status,headers:{...BASE_HEADERS,'referrer-policy':'same-origin','content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}});
 const css=()=>new Response(style,{headers:{...BASE_HEADERS,'content-type':'text/css; charset=utf-8'}});
 const appReady=env=>env.APP_SHELL_ENABLED==='1'&&!!env.PRIVATE_APP&&configuredKey(env);
 const accountContext=async account=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(account.id)))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -25,7 +26,7 @@ async function privateApp(path,env,type){
   if(!upstream.ok||upstream.headers.get('content-type')?.split(';')[0].trim()!==type)return fail('app_unavailable',503);
   // No inline code, external scripts/data, frames, or service-worker registration in the new protected artifact.
   const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
-  return new Response(upstream.body,{headers:{...BASE_HEADERS,'content-type':type,'content-security-policy':csp}});
+  return new Response(upstream.body,{headers:{...BASE_HEADERS,'referrer-policy':'same-origin','content-type':type,'content-security-policy':csp}});
 }
 const idPattern=/^[a-zA-Z0-9_-]{1,100}$/;
 // Exact, minimal routes only; do not enable until private backing bindings and redistribution rights are verified.
@@ -44,6 +45,14 @@ async function boundedJSON(request,limit=4096) {
   try {while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit){await reader.cancel();throw Error('invalid_body')}chunks.push(value)}} finally{reader.releaseLock()}
   const buffer=new Uint8Array(size);let offset=0;for(const c of chunks){buffer.set(c,offset);offset+=c.byteLength}
   const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer));if(!value||typeof value!=='object'||Array.isArray(value))throw Error('invalid_body');return value;
+}
+async function boundedForm(request,limit=25000){
+  if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(request.headers.get('content-type')||'')||!request.body)throw Error('invalid_body');
+  const reader=request.body.getReader(),chunks=[];let size=0;
+  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit){await reader.cancel();throw Error('invalid_body')}chunks.push(value)}}finally{reader.releaseLock()}
+  const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}
+  const params=new URLSearchParams(new TextDecoder('utf-8',{fatal:true}).decode(bytes));if(new Set(params.keys()).size!==[...params.keys()].length)throw Error('invalid_body');
+  return Object.fromEntries(params);
 }
 async function identityFor(request,env) {
   if(!env.IDENTITY || !env.IDENTITY_ISSUER)throw Error('identity_unavailable');
@@ -123,11 +132,12 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
         return response;
       }
       const tile=tilePath(path),isProduct=PRODUCT.has(path)||!!tile,appType=appAsset(path,env),isWelcome=path==='/beta/welcome',isAccount=path==='/beta/account',isActivate=path==='/beta/activate',isSettings=path==='/beta/admin/settings',isChange=path==='/beta/admin/entitlement';
-      const adminRoutes=new Map([['/admin','GET'],['/admin.css','GET'],['/admin.js','GET'],['/beta/admin/overview','GET'],['/beta/admin/users','GET'],['/beta/admin/audit','GET'],['/beta/admin/export','POST'],['/beta/admin/classification','POST']]);
+      const adminRoutes=new Map([['/admin','GET'],['/admin.css','GET'],['/admin.js','GET'],['/beta/admin/overview','GET'],['/beta/admin/users','GET'],['/beta/admin/audit','GET'],['/beta/admin/export','POST'],['/beta/admin/classification','POST'],['/beta/admin/feedback','GET'],['/beta/admin/feedback/triage','POST']]);
+      const isFeedback=path==='/beta/feedback',isSurvey=path==='/beta/survey';
       const isAdmin=adminRoutes.has(path),isPref=path==='/beta/analytics/preference',isView=path==='/beta/analytics/event';
-      if(!isProduct&&!appType&&!isWelcome&&!isAccount&&!isActivate&&!isSettings&&!isChange&&!isAdmin&&!isPref&&!isView)return fail('not_found',404);
+      if(!isProduct&&!appType&&!isWelcome&&!isAccount&&!isActivate&&!isSettings&&!isChange&&!isAdmin&&!isPref&&!isView&&!isFeedback&&!isSurvey)return fail('not_found',404);
       if((isProduct||appType||isWelcome||isAccount)&&method!=='GET'||(isActivate||isChange)&&method!=='POST')return fail('method_not_allowed',405);
-      if((isAdmin&&method!==adminRoutes.get(path))||((isPref||isView)&&method!=='POST'))return fail('method_not_allowed',405);
+      if((isAdmin&&method!==adminRoutes.get(path))||((isPref||isView||isSurvey)&&method!=='POST'))return fail('method_not_allowed',405);
       const identity=await identityFor(request,env);if(!identity)return isWelcome?html(statusPage(),401):fail('sign_in_required',401);
       if(isActivate){
         const now=clock();if(!validMs(now))return fail('beta_unavailable',503);
@@ -138,10 +148,22 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
         return json(publicAccount(account,decision));
       }
       const account=await accountFor(env.BETA_DB,identity),decision=accessDecision(account,identity,clock());
-      if(isWelcome)return html(accountPage(account,decision,appReady(env),account?await preference(env,account):null,env.BETA_ADMIN_ENABLED==='1'));
+      const canFeedback=feedbackEnabled(env)&&feedbackAllowed(account,decision);
+      if(isWelcome){let feedback=null;if(canFeedback){try{feedback={wave:await offer(env,account,clock())}}catch{feedback={wave:null}}}return html(accountPage(account,decision,appReady(env),account?await preference(env,account):null,env.BETA_ADMIN_ENABLED==='1',feedback));}
       if(!account)return fail(decision.code,decision.status);
       if(account.role==='OWNER_ADMIN'&&decision.code!=='owner')return fail(decision.code,decision.status);
-      if(isAccount)return json({...publicAccount(account,decision),context:await accountContext(account),analytics:await preference(env,account)});
+      if(isAccount)return json({...publicAccount(account,decision),context:await accountContext(account),analytics:await preference(env,account),feedback:canFeedback});
+      if(isFeedback||isSurvey){
+        if(!canFeedback)return fail('feedback_unavailable',403);
+        if(url.search)return fail('invalid_request',400);
+        const context=await accountContext(account),now=clock();
+        const render=async (notice='',accepted=false,status=200)=>html(feedbackPage({context,requestId:crypto.randomUUID(),wave:accepted?null:await offer(env,account,now),max:Number(env.BETA_FEEDBACK_MAX_LENGTH),notice,accepted}),status);
+        if(method==='GET')return render();
+        let data;try{data=await boundedForm(request);if(data.context!==context)throw Error();delete data.context}catch{return render('Invalid submission. Please try again.',false,400)}
+        const outcome=await (isSurvey?submitSurvey(env,account,data,now):submitFeedback(env,account,data,now));
+        if(outcome==='accepted')return render('',true);
+        return render(outcome==='limited'?'Submission limit reached. Try again tomorrow.':outcome==='unavailable'?'This survey is no longer available.':'Check your answers and try again.',false,outcome==='limited'?429:400);
+      }
       if(isPref){
         if(account.role!=='BETA_USER'||url.search)return fail('forbidden',403);
         let data;try{if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(request.headers.get('content-type')||''))throw Error();const reader=request.body.getReader(), chunks=[];let size=0;try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>512){await reader.cancel();throw Error()}chunks.push(value)}}finally{reader.releaseLock()}const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}data=new URLSearchParams(new TextDecoder().decode(bytes));if([...data.keys()].length!==2||data.getAll('choice').length!==1||data.getAll('policy').length!==1||!['enable','disable'].includes(data.get('choice')))throw Error()}catch{return fail('invalid_body',400)}
@@ -156,21 +178,27 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
       if(isAdmin){
         if(decision.code!=='owner')return fail('forbidden',403);
         if(env.BETA_ADMIN_ENABLED!=='1')return fail('feature_unavailable',403);
-        const headers={...BASE_HEADERS,'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
+        const headers={...BASE_HEADERS,'referrer-policy':'same-origin','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
         if(['/admin','/admin.css','/admin.js'].includes(path)){
           if(url.search)return fail('invalid_request',400);
           return new Response(path==='/admin'?adminHTML:path==='/admin.css'?adminCSS:adminJS,{headers:{...headers,'content-type':path==='/admin'?'text/html; charset=utf-8':path==='/admin.css'?'text/css; charset=utf-8':'application/javascript; charset=utf-8'}});
         }
-        let f;try{f=filters(url.searchParams,clock())}catch{return fail('invalid_filter',400)}
+        let f;try{const p=new URLSearchParams(url.search);if(path==='/beta/admin/feedback'){const cat=p.get('category')||'all',state=p.get('triage')||'all';if(p.getAll('category').length>1||p.getAll('triage').length>1||!['all','BUG','FEATURE','DATA_QUALITY','GENERAL'].includes(cat)||!['all','NEW','REVIEWED','PLANNED','RESOLVED','CLOSED'].includes(state))throw Error();p.delete('category');p.delete('triage');f={...filters(p,clock()),category:cat,triage:state}}else f=filters(p,clock())}catch{return fail('invalid_filter',400)}
         if(path==='/beta/admin/overview')return json(await overview(env,f,clock()));
         if(path==='/beta/admin/users')return json(await users(env,f,clock()));
+        if(path==='/beta/admin/feedback')return feedbackEnabled(env)?json(await feedbackList(env,f,clock())):fail('feature_unavailable',403);
         if(path==='/beta/admin/audit')return json(await audit(env,f));
         let data;try{data=await boundedJSON(request,1024)}catch{return fail('invalid_body',400)}
+        if(path==='/beta/admin/feedback/triage'){
+          if(!feedbackEnabled(env))return fail('feature_unavailable',403);
+          const outcome=await triage(env,account.id,data,clock());return outcome==='updated'?json({updated:true}):fail(outcome==='invalid'?'invalid_body':'change_conflict',outcome==='invalid'?400:409);
+        }
         if(path==='/beta/admin/classification'){
           if(!only(data,['accountId','type','previous','reason'])||typeof data.accountId!=='string'||!idPattern.test(data.accountId)||!['EXTERNAL','TEST'].includes(data.type)||!['EXTERNAL','TEST'].includes(data.previous)||!validReason(data.reason))return fail('invalid_body',400);
           return await classify(env,account.id,data,clock())?json({updated:true}):fail('change_conflict',409);
         }
-        if(!only(data,['kind'])||!['accounts','aggregate'].includes(data.kind))return fail('invalid_body',400);
+        if(!only(data,['kind'])||!['accounts','aggregate','themes'].includes(data.kind))return fail('invalid_body',400);
+        if(data.kind==='themes'&&!feedbackEnabled(env))return fail('feature_unavailable',403);
         const output=await exportCSV(env,account.id,f,data.kind,clock());if(!output)return fail('export_too_large',400);
         return new Response(output,{headers:{...BASE_HEADERS,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="nordicwatch-beta-'+data.kind+'.csv"'}});
       }
@@ -201,4 +229,5 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
     } catch {return fail('beta_unavailable',503)} // Do not leak credentials, SQL errors or identifiers.
   }};
 }
-export default createGateway();
+const gateway=createGateway();
+export default {...gateway,async scheduled(_event,env){await purgeFeedback(env,Date.now())}};

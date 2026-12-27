@@ -1,3 +1,4 @@
+import {feedbackSummary,feedbackList as listFeedback,retention} from './evaluation.mjs';
 import {DAY,primary,environment,accountMetrics,productMetrics} from './analytics.mjs';
 const dateStr=t=>new Date(t).toISOString().slice(0,10);
 const rows=async(db,sql,args=[]) => (await db.prepare(sql).bind(...args).all()).results;
@@ -31,8 +32,12 @@ export async function overview(env,f,now){
   const coverage=productMetrics(env)?await first(db,cte+" SELECT count(CASE WHEN s.role='BETA_USER' THEN 1 END) AS eligible,count(CASE WHEN p.enabled=1 AND p.policy_version=? THEN 1 END) AS optedIn FROM scoped s LEFT JOIN analytics_preferences p ON p.account_id=s.id",[...args,env.BETA_ANALYTICS_POLICY_VERSION]):null;
   const features=productMetrics(env)?await rows(db,cte+` SELECT v.feature_key AS feature,count(*) AS views,count(DISTINCT v.subject_id) AS users FROM scoped s JOIN analytics_preferences p ON p.account_id=s.id JOIN analytics_events v ON v.subject_id=p.subject_id WHERE p.enabled=1 AND p.policy_version=? AND v.environment=? AND v.occurred_at>=? AND v.occurred_at<? GROUP BY v.feature_key ORDER BY views DESC,feature`,[...args,env.BETA_ANALYTICS_POLICY_VERSION,envName,...period]):[];
   const registrations=await rows(db,cte+" SELECT CAST(verified_at/86400000 AS INTEGER)*86400000 AS day,count(*) AS registrations FROM scoped WHERE role='BETA_USER' AND verified_at>=? AND verified_at<? GROUP BY day ORDER BY day",[...args,...period]);
-  return {environment:envName,generatedAt:now,filters:f,accounts:a,login,product,coverage,features,registrations,health:{login:status('LOGIN',accountMetrics(env)),product:status('PRODUCT',productMetrics(env))},feedback:null};
+  const healthStatus={login:status('LOGIN',accountMetrics(env)),product:status('PRODUCT',productMetrics(env))};
+  const feedback=await feedbackSummary(env,f,scope,now);
+  const cohorts=await retention(env,f,scope,now,healthStatus.product);
+  return {environment:envName,generatedAt:now,filters:f,accounts:a,login,product,coverage,features,registrations,health:healthStatus,feedback,retention:cohorts};
 }
+export async function feedbackList(env,f,now){return listFeedback(env,f,scope,now)}
 export async function users(env,f,now,limit=25,offset=(f.page-1)*25){
   const db=primary(env),{cte,args}=scope(f,now),orders={newest:'created_at DESC,id',oldest:'created_at ASC,id',email:'email ASC,id',expiry:'end_at ASC,id'};
   const where=' WHERE instr(lower(email),lower(?))>0 OR ?=\'\'';
@@ -55,9 +60,13 @@ export async function exportCSV(env,actor,f,kind,now){
     const result=await users(env,f,now,1000,0);if(result.total>1000)return null;
     const fields=['id','email','role','account_type','verified_at','created_at','last_login','start_at','end_at','trial_state'];
     lines.push(['timestamps','UTC ISO 8601; empty means not measured'],fields,...result.users.map(u=>fields.map(k=>k.endsWith('_at')||['last_login','start_at','end_at'].includes(k)?u[k]==null?'':new Date(u[k]).toISOString():u[k])));
+  }else if(kind==='themes'){
+    const r=await feedbackSummary(env,f,scope,now);if(!r)return null;
+    // Minimized aggregate only. No raw text, contact details, account/feedback identifiers.
+    lines.push(['category','count'],...r.categories.map(x=>[x.category,x.total]),['feature_context','count'],...r.features.map(x=>[x.feature,x.total]),['survey_wave','responses','dismissed','mean_usefulness','yes','maybe','no'],...r.surveys.map(x=>[x.wave,x.responses,x.dismissed,x.mean_usefulness,x.yes,x.maybe,x.no]));
   }else{
-    const r=await overview(env,f,now);lines.push(['metric','observed_value','definition'],['registrations',r.accounts.registrations,'verified beta accounts in period'],['verified',r.accounts.verified,'all verified accounts in selected cohort'],['active_trials',r.accounts.active,'valid entitlement at report time'],['expired_trials',r.accounts.expired,'expired at report time'],['login_health',r.health.login.state,'observed coverage only'],['successful_logins',r.login?.logins,'new successful authentications'],['unique_logins',r.login?.uniqueLogins,'distinct accounts'],['product_health',r.health.product.state,'optional measurement only'],['measured_users',r.product?.users,'distinct opted-in subjects with qualified views'],['sessions',r.product?.sessions,'30 minute inactivity window'],['views',r.product?.views,'deduplicated qualified feature views'],['dau',r.product?.dau,'last selected UTC day'],['wau',r.product?.wau,'last seven selected UTC days'],['returning',r.product?.returning_users,'two or more separate UTC days'],['opted_in',r.coverage?.optedIn,'current opt-in'],['eligible',r.coverage?.eligible,'beta accounts in scope'],['feature','views','unique measured users'],...r.features.map(x=>[x.feature,x.views,x.users]));
+    const r=await overview(env,f,now);lines.push(['metric','observed_value','definition'],['registrations',r.accounts.registrations,'verified beta accounts in period'],['verified',r.accounts.verified,'all verified accounts in selected cohort'],['active_trials',r.accounts.active,'valid entitlement at report time'],['expired_trials',r.accounts.expired,'expired at report time'],['login_health',r.health.login.state,'observed coverage only'],['successful_logins',r.login?.logins,'new successful authentications'],['unique_logins',r.login?.uniqueLogins,'distinct accounts'],['product_health',r.health.product.state,'optional measurement only'],['measured_users',r.product?.users,'distinct opted-in subjects with qualified views'],['sessions',r.product?.sessions,'30 minute inactivity window'],['views',r.product?.views,'deduplicated qualified feature views'],['dau',r.product?.dau,'last selected UTC day'],['wau',r.product?.wau,'last seven selected UTC days'],['returning',r.product?.returning_users,'two or more separate UTC days'],['opted_in',r.coverage?.optedIn,'current opt-in'],['eligible',r.coverage?.eligible,'beta accounts in scope'],['feature','views','unique measured users'],...r.features.map(x=>[x.feature,x.views,x.users]),['feedback_submissions',r.feedback?.total],['feedback_contributors',r.feedback?.contributors],['retention_state',r.retention.state],['retention_day','mature','measured','returned','observed_rate'],...r.retention.windows.map(x=>[x.day,x.mature,x.measured,x.returned,x.rate]));
   }
-  await primary(env).prepare("INSERT INTO admin_audit(actor_id,target_id,action,previous_value,new_value,reason,occurred_at) VALUES(?,NULL,?,'{}',?,'Owner requested CSV export',?)").bind(actor,kind==='accounts'?'EXPORT_ACCOUNTS':'EXPORT_KPI',JSON.stringify({from:f.from,to:f.to,type:f.type,state:f.state}),now).run();
+  await primary(env).prepare("INSERT INTO admin_audit(actor_id,target_id,action,previous_value,new_value,reason,occurred_at) VALUES(?,NULL,?,'{}',?,'Owner requested CSV export',?)").bind(actor,kind==='accounts'?'EXPORT_ACCOUNTS':kind==='themes'?'EXPORT_FEEDBACK_THEMES':'EXPORT_KPI',JSON.stringify({from:f.from,to:f.to,type:f.type,state:f.state}),now).run();
   return csv(lines);
 }

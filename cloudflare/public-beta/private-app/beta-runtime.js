@@ -23,7 +23,9 @@
       const r=await nativeFetch('/beta/account',{credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.any([life.signal,AbortSignal.timeout(8000)])});
       if(!r.ok)throw Error('account unavailable');const state=await r.json();
       if(!['active','owner'].includes(state.access)||!(/^[a-f0-9]{64}$/.test(state.context||''))||(accountContext&&accountContext!==state.context))throw Error('access ended or changed');accountContext=state.context;
-      if(locked)return false;productAnalytics=state.analytics?.enabled===true;document.documentElement.removeAttribute('data-nw-locked');if(!initialView&&document.visibilityState==='visible'&&productAnalytics){initialView=true;view('DASHBOARD')}return true;
+      if(locked)return false;
+      const link=document.getElementById('nwBetaFeedback');if(state.feedback===true&&!link&&document.body){const a=document.createElement('a');a.id='nwBetaFeedback';a.href='/beta/feedback';a.textContent='Give feedback';a.style.cssText='position:fixed;bottom:12px;right:12px;z-index:1100;padding:9px 13px;border:1px solid #5ecfb8;border-radius:5px;background:#102633;color:#c5f7ea;font:600 13px system-ui;text-decoration:none';document.body.appendChild(a)}else if(state.feedback!==true&&link)link.remove();
+      productAnalytics=state.analytics?.enabled===true;document.documentElement.removeAttribute('data-nw-locked');if(!initialView&&document.visibilityState==='visible'&&productAnalytics){initialView=true;view('DASHBOARD')}return true;
     }catch{lock(true);return false}finally{checking=null}})();return checking;
   }
   const ready=check();heartbeat=setInterval(check,10000);
