@@ -1,5 +1,5 @@
 export const TRIAL_MS = 14 * 24 * 60 * 60 * 1000;
-export const validMs = x => Number.isSafeInteger(x) && x >= 0;
+export const validMs = x => Number.isSafeInteger(x) && x >= 0 && x <= 8_640_000_000_000_000;
 export function accessDecision(account, identity, now) {
   if (!identity || identity.verified !== true) return {status:401, code:'sign_in_required'};
   if (!account) return {status:403, code:'activation_required'};

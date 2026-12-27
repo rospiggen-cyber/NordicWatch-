@@ -1,10 +1,26 @@
 import {accessDecision,publicAccount,validIdentity,validMs} from './access.mjs';
+import {landingPage,statusPage,accountPage,style} from './pages.mjs';
 import {accountFor,activate,settings,changeEntitlement,changeSettings} from './store.mjs';
 
 const BASE_HEADERS={'cache-control':'private, no-store, max-age=0','pragma':'no-cache','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{...BASE_HEADERS,'content-type':'application/json; charset=utf-8'}});
 const fail=(code,status)=>json({error:code},status);
-const landing=()=>new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NordicWatch — Public Beta</title><h1>NordicWatch</h1><p>Public Beta registration is not yet available.</p></html>',{headers:{...BASE_HEADERS,'content-type':'text/html; charset=utf-8'}});
+const html=body=>new Response(body,{headers:{...BASE_HEADERS,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}});
+const css=()=>new Response(style,{headers:{...BASE_HEADERS,'content-type':'text/css; charset=utf-8'}});
+const appReady=env=>env.APP_SHELL_ENABLED==='1'&&!!env.PRIVATE_APP;
+function appAsset(path,env){
+  if(path==='/app/')return 'text/html';
+  if(!/^\/app\/assets\/[A-Za-z0-9_./-]+$/.test(path)||path.includes('..')||path.includes('//'))return null;
+  if(!(env.APPROVED_APP_ASSETS||'').split(',').map(x=>x.trim()).includes(path))return null;
+  return path.endsWith('.js')?'application/javascript':path.endsWith('.css')?'text/css':path.endsWith('.png')?'image/png':path.endsWith('.webp')?'image/webp':null;
+}
+async function privateApp(path,env,type){
+  const upstream=await env.PRIVATE_APP.fetch(new Request(new URL(path,'https://app.internal'),{headers:{accept:type},redirect:'manual'}));
+  if(!upstream.ok||upstream.headers.get('content-type')?.split(';')[0].trim()!==type)return fail('app_unavailable',503);
+  // No inline code, external scripts/data, frames, or service-worker registration in the new protected artifact.
+  const csp="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+  return new Response(upstream.body,{headers:{...BASE_HEADERS,'content-type':type,'content-security-policy':csp}});
+}
 const idPattern=/^[a-zA-Z0-9_-]{1,100}$/;
 // Exact, minimal routes only; do not enable until private backing bindings and redistribution rights are verified.
 const PRODUCT=new Map([['/api/events',['EVENT_FEED','/events']],['/api/situations',['EVENT_FEED','/situations']],['/api/news',['EVENT_FEED','/news']],['/api/strategic',['EVENT_FEED','/strategic']],['/api/earth-observation',['EVENT_FEED','/earth-observation']],['/api/infra-watch',['INFRA_FEED','/infra-watch']],['/api/fintraffic/ais',['MARITIME_FEED','/fintraffic/ais']],['/api/air',['AIR_FEED','/mil']]]);
@@ -44,7 +60,7 @@ function authResponse(upstream,env) {
   if([301,302,303,307,308].includes(upstream.status)){
     const location=upstream.headers.get('location');if(!location)return fail('identity_unavailable',503);
     let target,loginOrigin;try{target=new URL(location,env.PUBLIC_ORIGIN);loginOrigin=new URL(env.IDENTITY_LOGIN_ORIGIN||env.IDENTITY_ISSUER).origin}catch{return fail('identity_unavailable',503)}
-    if(target.protocol!=='https:'||target.username||target.password||!(target.origin===loginOrigin||target.origin===env.PUBLIC_ORIGIN && ['/', '/auth/login','/auth/callback','/beta/account'].includes(target.pathname)))return fail('identity_unavailable',503);
+    if(target.protocol!=='https:'||target.username||target.password||!(target.origin===loginOrigin||target.origin===env.PUBLIC_ORIGIN && ['/', '/auth/login','/auth/callback','/auth/status','/beta/account','/beta/welcome'].includes(target.pathname)))return fail('identity_unavailable',503);
     headers.set('location',target.href);
   } else if(upstream.status!==204){
     if(!/^application\/json(?:\s*;|$)/i.test(upstream.headers.get('content-type')||''))return fail('identity_unavailable',503);
@@ -63,7 +79,13 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
     try {
       if(!matchesOrigin(request,env))return fail('not_found',404);
       const url=new URL(request.url),path=url.pathname,method=request.method;
-      if(path==='/' && method==='GET')return landing();
+      if(path==='/beta-ui.css'&&method==='GET')return css();
+      if(path==='/auth/status'&&method==='GET')return html(statusPage());
+      if(path==='/' && method==='GET'){
+        const login=env.BETA_GATEWAY_ENABLED==='1'&&env.IDENTITY_ROUTES_ENABLED==='1'&&!!env.IDENTITY;
+        let signup=false;if(login){try{const s=await settings(env.BETA_DB);signup=s?.signup_open===1&&s.enrolled<s.signup_cap}catch{}}
+        return html(landingPage({login,signup}));
+      }
       // Explicit staging flag; no existing product route is automatically exposed.
       if(env.BETA_GATEWAY_ENABLED!=='1')return fail('beta_unavailable',503);
       if(!['GET','POST'].includes(method))return fail('method_not_allowed',405);
@@ -77,11 +99,22 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
         // Forward query only on callback; no arbitrary return URL or caller-supplied identity headers.
         const internal=new URL(path,'https://identity.internal');if(path==='/auth/callback')internal.search=url.search;
         const headers=new Headers();for(const key of ['cookie','origin']){const v=request.headers.get(key);if(v)headers.set(key,v)}
-        return authResponse(await env.IDENTITY.fetch(new Request(internal,{method,headers,redirect:'manual'})),env);
+        const upstream=await env.IDENTITY.fetch(new Request(internal,{method,headers,redirect:'manual'}));
+        const response=authResponse(upstream,env);
+        // On a successful verified callback, activate immediately, before redirecting the browser.
+        if(path==='/auth/callback'&&response.status===303&&response.headers.get('location')===env.PUBLIC_ORIGIN+'/beta/welcome'){
+          const cookie=response.headers.getSetCookie().map(x=>x.split(';')[0]).find(x=>/^__Host-nw_session=[A-Za-z0-9_-]{43,128}$/.test(x));
+          if(!cookie)return fail('identity_unavailable',503);
+          const identity=await identityFor(new Request(env.PUBLIC_ORIGIN+'/beta/welcome',{headers:{cookie}}),env);
+          if(!identity)return fail('identity_unavailable',503);
+          const existing=await accountFor(env.BETA_DB,identity);
+          if(!existing){const now=clock();if(!validMs(now))return fail('beta_unavailable',503);await activate(env.BETA_DB,identity,now,newID())}
+        }
+        return response;
       }
-      const isProduct=PRODUCT.has(path),isAccount=path==='/beta/account',isActivate=path==='/beta/activate',isSettings=path==='/beta/admin/settings',isChange=path==='/beta/admin/entitlement';
-      if(!isProduct&&!isAccount&&!isActivate&&!isSettings&&!isChange)return fail('not_found',404);
-      if((isProduct||isAccount)&&method!=='GET'||(isActivate||isChange)&&method!=='POST')return fail('method_not_allowed',405);
+      const isProduct=PRODUCT.has(path),appType=appAsset(path,env),isWelcome=path==='/beta/welcome',isAccount=path==='/beta/account',isActivate=path==='/beta/activate',isSettings=path==='/beta/admin/settings',isChange=path==='/beta/admin/entitlement';
+      if(!isProduct&&!appType&&!isWelcome&&!isAccount&&!isActivate&&!isSettings&&!isChange)return fail('not_found',404);
+      if((isProduct||appType||isWelcome||isAccount)&&method!=='GET'||(isActivate||isChange)&&method!=='POST')return fail('method_not_allowed',405);
       const identity=await identityFor(request,env);if(!identity)return fail('sign_in_required',401);
       if(isActivate){
         const now=clock();if(!validMs(now))return fail('beta_unavailable',503);
@@ -92,6 +125,7 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
         return json(publicAccount(account,decision));
       }
       const account=await accountFor(env.BETA_DB,identity),decision=accessDecision(account,identity,clock());
+      if(isWelcome)return html(accountPage(account,decision,appReady(env)));
       if(!account)return fail(decision.code,decision.status);
       if(account.role==='OWNER_ADMIN'&&decision.code!=='owner')return fail(decision.code,decision.status);
       if(isAccount)return json(publicAccount(account,decision)); // Expired verified users may read their own minimal status.
@@ -111,6 +145,7 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
         if(data.action==='EXTEND'?(!validMs(data.endAt)||data.endAt<=now):Object.hasOwn(data,'endAt'))return fail('invalid_body',400);
         return await changeEntitlement(env.BETA_DB,account.id,data.accountId,data,now)?json({updated:true}):fail('change_conflict',409);
       }
+      if(appType){if(!appReady(env)||url.search)return fail('feature_unavailable',403);return await privateApp(path,env,appType)}
       // Product data withheld by default, even with a valid user. Explicit per-path allowlist, no query forwarding.
       const approved=new Set((env.APPROVED_BETA_API_ROUTES||'').split(',').map(s=>s.trim()).filter(Boolean));
       if(env.PRODUCT_ROUTES_ENABLED!=='1'||!approved.has(path))return fail('feature_unavailable',403);

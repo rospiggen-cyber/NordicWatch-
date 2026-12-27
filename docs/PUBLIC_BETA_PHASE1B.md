@@ -1,0 +1,62 @@
+# NordicWatch — Phase 1B / identity and user journey
+
+**Status:** implementation increment for isolated development, not release-ready. 2026-12-27. Branch `codex/public-beta-phase1-access`; Phase 1A parent `b4f51071e3a0f49883d9bc88c35473d25bbd9824`. NW-URS-PB-001 v0.1. No production configuration, DNS, Workers, Pages or signup modified. No Auth0 tenant, paid plan or account created.
+
+## Design decision (proposed, owner confirmation before provider setup)
+
+Candidate provider: Auth0 Universal Login with a verified email/OTP connection, regular web application, authorization-code OIDC, client secret, PKCE S256, state and nonce. Hosted provider owns verification, login and any recovery; NordicWatch never accepts or stores passwords. Auth0 is proposed because a hosted login can provide this workflow without creating another password system; pricing, processor terms, data location, deliverability, quotas and MFA entitlement must be confirmed before purchasing or configuring. Alternative compatible OIDC providers require an adapter review, not blind substitution. `oauth4webapi` 3.8.9 is pinned in the lockfile; it performs authorization response, token claims and signature validation. Auth0-specific endpoints are derived only from configured HTTPS issuer. No provider token or actual secret checked in.
+
+The library validates the ID token against issuer, audience, nonce, auth time and expiry; signature is separately checked against issuer JWKS with RS256. The private adapter accepts only `email_verified === true`, an issuer and subject, and current signed MFA evidence. Email OTP is a candidate; actual Auth0 connection must be configured and verified to produce the verified-email claim. `IDENTITY_LOGIN_ORIGIN` and `IDENTITY_ISSUER` must match deployed settings. No trust in client-provided user/role headers, user-editable metadata, or unverified JWT payload. Gateway DB decides OWNER_ADMIN independently of MFA claim. Provider logout/recovery UX, first MFA challenge and reauthentication need tenant tests.
+
+## User journey implemented in code
+
+1. Public English responsive landing page (Before the Headlines), 14-day offer, public no-data shell. Sign-in link and registration CTA show only with enabled identity routes, registration additionally depends on DB cap/pause. Default flags remain off.
+2. Hosted Auth0 authorization: PKCE, random nonce/state, browser-bound one-time opaque flow cookie, pending transaction expiry 10 minutes. A valid callback consumes the flow before token exchange, checks claims and signature. URL queries are not persisted; no token, email or callback data logged by code.
+3. Server rotates a new opaque application session, 30-minute absolute lifetime capped by ID-token expiry. Only hashed cookie, verified identity and MFA bit are in separate identity D1 store. Secure, HttpOnly, SameSite=Lax, host-only cookies. No access/refresh/ID token retained after validation. Scheduled cleanup deletes expired flow/session rows when configured. Logout revokes server-side session and clears cookies before provider logout redirect, same-origin POST required.
+4. Gateway re-reads verified session via private service binding on callback, atomically enrolls the eligible user and grants 336 hours on verified activation (or returns existing account). No grant if signup paused/cap reached/email collision; no trial reset. Account screen shows status, start/end in UTC, sign-out and private app link only when enabled. Failed/expired state has clear, generic messages. Existing identity session alone does not grant data access.
+5. Private `/app/` and exact approved asset paths check entitlement again per request; app worker via binding only. No cookie forwarding, no arbitrary query, no protected cache, explicit CSP blocks service-worker registration and direct remote data requests. No data snapshots in asset allowlist. Private app flag and API-route flags remain off by default. This is the **new app boundary**, not an already migrated map artifact.
+
+## Important constraints / unresolved release blockers
+
+- Actual Auth0 tenant, hosted UX, sender, client secrets, callback and logout URLs, ID token email verification and MFA claim configuration not created or exercised. Hosted provider's abuse/verification controls and Cloudflare edge rate limits still required. Pending flow storage is bounded at 1,000, not a per-user abuse control; provider-side account creation via hosted sign-in is separate from atomic NordicWatch beta enrollment cap. Confirm provider-side registration restrictions and account retention if required. No optional analytics or marketing email.
+- Session expiry is absolute 30 minutes. Logout revokes locally immediately, and entitlement is checked on every protected request. A provider-side account revocation independent of NordicWatch is NOT immediately propagated (no refresh token or back-channel integration yet); short local expiry bounds the gap, and owner suspension/revocation blocks app access on next request. Decide and verify provider-side logout/revocation integration before public beta. No assertion NW-AUTH-006 is fully verified. Account deletion/rights, privacy notice/terms, session cleanup monitoring, D1 backup and retention remain pending.
+- The two example Auth0 Actions must be reviewed and staged in sequence, first challenge configured owner using immutable provider subject and app ID from secrets, then issue signed MFA claim from actual recent authentication methods. `api.multifactor.enable` alone may not expose completed MFA in same Action flow; use supported challenge in earlier Action and test actual first-login and recovery scenarios. No owner record is provisioned in example migration. Configure owner MFA enrollment, backup and recovery in provider prior to enabling.
+- **The existing public map/PWA and old direct Worker URLs remain unchanged.** New gate cannot protect pre-existing public static distribution, direct Worker origins, old service workers or downloaded public copies. Must approve private distribution, inventory and migrate app artifacts, then close alternate origins in an owner-authorized staging environment. Do not deploy a login overlay. On a dedicated fresh staging origin (no legacy service worker), configure NONE of the product flags until source permissions and gate are verified. Preserve internal scheduled collectors. Only service bindings (no workers.dev, preview URLs or public routes) for identity/app/internal feed workers.
+- Original map remains to be migrated, not replaced. `index.html` embeds inline script/style, directly fetches ADS-B proxy/public fallback, GDELT and Workers, loads `data/` and `mock/` snapshots, uses browser persistence, starts timers and registers `sw.js`. `earth-observation.html` and `strategic-review.html` also call direct origins; existing `sw.js` pre-caches app and same-origin responses. The private gateway intentionally disallows old index, sw.js, data JSON, internal labs, and arbitrary assets. To prepare approved private artifact: extract inline script to approved same-origin JS, review inline style compatibility/Leaflet map tile policy (currently external tiles denied), route permitted data paths to `/api/*`, remove direct fallbacks and static snapshots, replace protected local history with approved bounded/in-memory state, stop polling and clear private state on expiry/logout, disable legacy offline caches, withhold Teach/imports/Push/labs until approved. Include separately reviewed exact asset manifest; no wholesale copy of public tree. Test actual current PWA with no entitlement, account switching, offline, direct origin, cache and regression before enabling. No `PRIVATE_APP` asset service yet.
+
+## Staging setup sequence — NOT executed
+
+- Owner approve Auth0 candidate and provider plan/data arrangements, separate test domain and distinct database, sender and roles; approve private artifact and origin migration, review source licence allowlist. Never share production identities/secrets or use real personal data for tests.
+- Configure new Auth0 test application, HTTPS callback `STAGING_ORIGIN/auth/callback`, allowed logout `STAGING_ORIGIN/`, allowed web origin, configured email connection (optional `OIDC_CONNECTION`), RS256, state/nonce/PKCE, email verification, owner MFA Actions and provider recovery. Use actual trusted Auth0 subject for owner, NOT email-based auto-promotion. Confirm `email_verified` claim for chosen flow. Store the client secret only in the isolated Worker secret store, not repository or browser.
+- Use `wrangler.identity.staging.toml.example` and `identity-migrations/0001_identity.sql` for separate D1 identity database and `wrangler.staging.toml.example` plus `migrations/0001_access.sql` for existing beta foundation. IDs/secret intentionally placeholders. Configure private `IDENTITY` binding before enabling gateway. Verify D1 primary reads, DELETE RETURNING, foreign keys and concurrency; no actual Wrangler deploy or live migration performed. Keep `APP_SHELL_ENABLED` and `PRODUCT_ROUTES_ENABLED` off. Test signed-in owner access, MFA, cap pause, retry and real logout in staging before allowing test registration; use synthetic test accounts only. External abuse limits and provider revocation decision still mandatory.
+- Attach reviewed private artifact and feed bindings only after no direct or cache bypass. Enable narrow source and asset allowlists, test existing product regression and staging acceptance prior to owner-authorized deployment. Phase 2 dashboard/measurement can be developed on the branch after foundational gating; no production launch or merge until all P0 gates passed.
+
+## Verification evidence / traceability
+
+Run in repository root (Node 24):
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund --prefix cloudflare/public-beta
+node --test tests/public-beta-access.test.mjs tests/public-beta-identity.test.mjs
+```
+
+Executed on Node v24.24.0: **31 tests passed, zero failures** (16 Phase 1A + 15 Phase 1B). Tests use actual OAuth library, synthetic RSA-signed ID tokens and mocked HTTPS provider transport, actual SQLite migrations and D1 method façade; no real Auth0/D1/Cloudflare/browser tests. Tests cover callback state/cookie binding, replay, expiry, nonce, issuer, audience, signature, verified email, exact trial activation, MFA and DB role separation, logout and rotation, closed signup, private app asset permission and MFA Action examples. No complete verification of URS requirements exclusively from these tests; existing product regression not run because no existing product code was modified.
+
+| URS | Implemented / local evidence | Remaining |
+|---|---|---|
+| AUTH-001–004 | Landing, hosted OIDC code path, one-time transaction, signed token and email verification tests | Real provider/verification/recovery and terms/privacy UI |
+| AUTH-005–007 | Bounded flow count, generic messages, cookie lifetime/rotation and local logout, mutation origin test | Per-client edge/provider abuse, actual reset/recovery, provider revocation propagation, monitor |
+| AUTH-008 | Owner DB role + signed MFA, example ordered Actions and tests | Real owner provisioning/MFA enrollment/recovery |
+| AUTH-009–010 | Local session revoke and isolated config templates | Account lifecycle deletion and actual environment isolation |
+| TRIAL-001–007 | Callback activation, cap/pause, 336h, account status, owner actions | Actual D1/provider integration, cross-environment and support feedback |
+| TRIAL-008–011 | Deny-by-default API and app boundaries, no-store/CSP, local gate tests | Private map artifact, close old origins, cache/storage migration and actual browser tests |
+| TRIAL-012–013 | No existing product changes | Existing users/collectors migration, expiry reminder and live support |
+| NFR-006–008/014–015 | Separate config, fail-closed paths, no-store, responsive account UI, callback tests | Security review, actual hosting/dependencies, mobile/browser and outage tests |
+
+## Source references
+
+- Auth0 hosted email OTP: https://auth0.com/docs/authenticate/passwordless/passwordless-with-universal-login
+- Auth0 authentication API: https://auth0.com/docs/api/authentication
+- Auth0 MFA Action ordering: https://support.auth0.com/center/s/article/using-actions-mfa-authentication-method-is-missing-on-first-login
+- oauth4webapi API: https://github.com/panva/oauth4webapi/blob/main/docs/README.md
+- Cloudflare primary-first session guidance and service binding links: Phase 1A report.

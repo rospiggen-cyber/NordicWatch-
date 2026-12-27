@@ -1,0 +1,8 @@
+{
+  "name": "nordicwatch-public-beta",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "NordicWatch isolated public beta development workers",
+  "dependencies": { "oauth4webapi": "3.8.9" }
+}

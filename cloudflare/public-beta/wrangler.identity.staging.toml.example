@@ -1,0 +1,20 @@
+# Do not deploy until the staging architecture, provider and data terms are approved.
+name = "nordicwatch-identity-staging"
+main = "identity.mjs"
+compatibility_date = "2026-12-27"
+workers_dev = false
+preview_urls = false
+[vars]
+IDENTITY_ADAPTER_ENABLED = "0"
+PUBLIC_ORIGIN = "https://replace-with-approved-staging-origin.invalid"
+OIDC_ISSUER = "https://replace-with-approved-auth0-domain.invalid/"
+OIDC_CLIENT_ID = "REPLACE_WITH_STAGING_CLIENT_ID"
+# OIDC_CONNECTION = "email" # only after the actual tenant's passwordless flow is confirmed
+# OIDC_CLIENT_SECRET must be a Worker secret. Never put it in this file.
+# [[d1_databases]]
+# binding = "IDENTITY_DB"
+# database_name = "nordicwatch-identity-staging"
+# database_id = "REPLACE_WITH_ISOLATED_IDENTITY_DB_ID"
+# migrations_dir = "identity-migrations"
+# [triggers]
+# crons = ["*/15 * * * *"] # enable only in authorized staging after migration

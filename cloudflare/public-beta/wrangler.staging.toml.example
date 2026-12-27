@@ -11,6 +11,8 @@ BETA_GATEWAY_ENABLED = "0"
 IDENTITY_ROUTES_ENABLED = "0"
 PRODUCT_ROUTES_ENABLED = "0"
 APPROVED_BETA_API_ROUTES = ""
+APP_SHELL_ENABLED = "0"
+APPROVED_APP_ASSETS = ""
 # [[d1_databases]]
 # binding = "BETA_DB"
 # database_name = "nordicwatch-beta-staging"
@@ -20,3 +22,8 @@ APPROVED_BETA_API_ROUTES = ""
 # binding = "IDENTITY"
 # service = "REPLACE_WITH_PRIVATE_STAGING_IDENTITY_ADAPTER"
 # Additional private, staging-only service bindings: EVENT_FEED, INFRA_FEED, MARITIME_FEED, AIR_FEED.
+# Set IDENTITY_LOGIN_ORIGIN in [vars] if different from the identity issuer origin.
+# Set an approved private app asset manifest only after migration and verification.
+# [[services]]
+# binding = "PRIVATE_APP"
+# service = "REPLACE_WITH_PRIVATE_APP_ASSET_WORKER"
