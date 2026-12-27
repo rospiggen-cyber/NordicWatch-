@@ -4,6 +4,8 @@
   const nativeFetch=window.fetch.bind(window), life=new AbortController();
   const allowed=new Set(['/api/air','/api/events','/api/news','/api/event-states','/api/germany-infrastructure','/api/infra-watch','/api/fintraffic/ais']);
   const denyCodes=new Set(['sign_in_required','activation_required','account_unavailable','entitlement_unavailable','trial_inactive','mfa_required','beta_unavailable']);
+  let productAnalytics=false, initialView=false;
+  const view=feature=>{if(!productAnalytics||locked||document.visibilityState!=='visible')return;void nativeFetch('/beta/analytics/event',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify({eventId:crypto.randomUUID(),feature}),signal:life.signal}).catch(()=>{})};
   let locked=false, checking=null, heartbeat=null, accountContext=null;
   const memory=new Map();
   window.NordicWatchStorage={getItem:k=>memory.get(k)??null,setItem(k,v){if(locked)return false;memory.set(k,String(v));return true},removeItem:k=>memory.delete(k),clear:()=>memory.clear(),degraded:false};
@@ -21,10 +23,12 @@
       const r=await nativeFetch('/beta/account',{credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.any([life.signal,AbortSignal.timeout(8000)])});
       if(!r.ok)throw Error('account unavailable');const state=await r.json();
       if(!['active','owner'].includes(state.access)||!(/^[a-f0-9]{64}$/.test(state.context||''))||(accountContext&&accountContext!==state.context))throw Error('access ended or changed');accountContext=state.context;
-      if(locked)return false;document.documentElement.removeAttribute('data-nw-locked');return true;
+      if(locked)return false;productAnalytics=state.analytics?.enabled===true;document.documentElement.removeAttribute('data-nw-locked');if(!initialView&&document.visibilityState==='visible'&&productAnalytics){initialView=true;view('DASHBOARD')}return true;
     }catch{lock(true);return false}finally{checking=null}})();return checking;
   }
   const ready=check();heartbeat=setInterval(check,10000);
+  const features={morningBrief:'BRIEFINGS',eveningBrief:'BRIEFINGS',changed:'WHAT_CHANGED',regionalDeltaButton:'REGIONAL_DELTA',regionalDeltaOpen:'REGIONAL_DELTA',intelligenceHistory:'ARCHIVE',activityDetails:'AIR_ACTIVITY',newsSourceDetails:'SOURCE_HEALTH'};
+  document.addEventListener('click',e=>{if(!e.isTrusted)return;const element=e.target.closest?.('[id]');if(element&&Object.hasOwn(features,element.id))view(features[element.id])});
   window.fetch=async function(input,init={}){
     const request=new Request(input instanceof Request?input:new URL(String(input),location.origin),init),url=new URL(request.url);
     if(request.method!=='GET'||url.origin!==location.origin||url.search||!allowed.has(url.pathname))throw Error('Beta source not approved');

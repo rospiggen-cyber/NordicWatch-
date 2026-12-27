@@ -6,7 +6,7 @@ export const MFA_CLAIM='https://nordicwatch.eu/claims/mfa';
 const FLOW_MS=600_000, SESSION_MS=1_800_000;
 const HEADERS={'cache-control':'private, no-store, max-age=0','pragma':'no-cache','referrer-policy':'no-referrer','x-content-type-options':'nosniff'};
 const json=(value,status=200)=>Response.json(value,{status,headers:HEADERS});
-function redirect(location,cookies=[]){const headers=new Headers({...HEADERS,location});for(const value of cookies)headers.append('set-cookie',value);return new Response(null,{status:303,headers});}
+function redirect(location,cookies=[],eventId=null){const headers=new Headers({...HEADERS,location});if(eventId)headers.set('x-nw-login-event',eventId);for(const value of cookies)headers.append('set-cookie',value);return new Response(null,{status:303,headers});}
 const cookie=(name,value,maxAge)=>`${name}=${value}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
 const clear=name=>cookie(name,'',0);
 const tokenFormat=/^[A-Za-z0-9_-]{43,128}$/;
@@ -68,7 +68,7 @@ export function createIdentity({clock=()=>Date.now(),http=fetch}={}){
           // Rotate on successful login, revoke old application session; never retain OAuth tokens.
           await revoke(request,env);
           await db(env).prepare('INSERT INTO identity_sessions(session_hash,issuer,subject,email,mfa,expires_at) VALUES(?,?,?,?,?,?)').bind(await hash(session),identity.issuer,identity.subject,identity.email,mfa?1:0,expires).run();
-          return redirect(c.origin+'/beta/welcome',[clear(FLOW),cookie(SESSION,session,Math.floor((expires-issued)/1000))]);
+          return redirect(c.origin+'/beta/welcome',[clear(FLOW),cookie(SESSION,session,Math.floor((expires-issued)/1000))],crypto.randomUUID());
         }catch{return redirect(c.origin+'/auth/status',[clear(FLOW)])}
       }
       if(path==='/auth/logout'&&request.method==='POST'){

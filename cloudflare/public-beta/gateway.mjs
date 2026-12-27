@@ -1,3 +1,6 @@
+import {recordLogin,recordDenial,preference,setPreference,recordView} from './analytics.mjs';
+import {filters,overview,users,audit,classify,exportCSV} from './admin.mjs';
+import {adminHTML,adminCSS,adminJS} from './admin-ui.mjs';
 import {assetTypes} from './private-app/assets.mjs';
 import {bindingRequest,configuredKey} from './private-app/private-origin.mjs';
 import {accessDecision,publicAccount,validIdentity,validMs} from './access.mjs';
@@ -80,7 +83,8 @@ const only=(x,keys)=>Object.keys(x).every(k=>keys.includes(k));
 const integer=x=>Number.isSafeInteger(x)&&x>=0;
 
 export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID()}={}) {
-  return {async fetch(request,env) {
+  return {async fetch(request,env,ctx) {
+    const background=async promise=>{if(ctx?.waitUntil)ctx.waitUntil(promise);else await promise};
     try {
       if(!matchesOrigin(request,env))return fail('not_found',404);
       const url=new URL(request.url),path=url.pathname,method=request.method;
@@ -112,14 +116,18 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
           if(!cookie)return fail('identity_unavailable',503);
           const identity=await identityFor(new Request(env.PUBLIC_ORIGIN+'/beta/welcome',{headers:{cookie}}),env);
           if(!identity)return fail('identity_unavailable',503);
-          const existing=await accountFor(env.BETA_DB,identity);
-          if(!existing){const now=clock();if(!validMs(now))return fail('beta_unavailable',503);await activate(env.BETA_DB,identity,now,newID())}
+          let existing=await accountFor(env.BETA_DB,identity);
+          const now=clock();if(!validMs(now))return fail('beta_unavailable',503);if(!existing)existing=await activate(env.BETA_DB,identity,now,newID());
+          await background(recordLogin(env,existing,upstream.headers.get('x-nw-login-event'),now));
         }
         return response;
       }
       const tile=tilePath(path),isProduct=PRODUCT.has(path)||!!tile,appType=appAsset(path,env),isWelcome=path==='/beta/welcome',isAccount=path==='/beta/account',isActivate=path==='/beta/activate',isSettings=path==='/beta/admin/settings',isChange=path==='/beta/admin/entitlement';
-      if(!isProduct&&!appType&&!isWelcome&&!isAccount&&!isActivate&&!isSettings&&!isChange)return fail('not_found',404);
+      const adminRoutes=new Map([['/admin','GET'],['/admin.css','GET'],['/admin.js','GET'],['/beta/admin/overview','GET'],['/beta/admin/users','GET'],['/beta/admin/audit','GET'],['/beta/admin/export','POST'],['/beta/admin/classification','POST']]);
+      const isAdmin=adminRoutes.has(path),isPref=path==='/beta/analytics/preference',isView=path==='/beta/analytics/event';
+      if(!isProduct&&!appType&&!isWelcome&&!isAccount&&!isActivate&&!isSettings&&!isChange&&!isAdmin&&!isPref&&!isView)return fail('not_found',404);
       if((isProduct||appType||isWelcome||isAccount)&&method!=='GET'||(isActivate||isChange)&&method!=='POST')return fail('method_not_allowed',405);
+      if((isAdmin&&method!==adminRoutes.get(path))||((isPref||isView)&&method!=='POST'))return fail('method_not_allowed',405);
       const identity=await identityFor(request,env);if(!identity)return isWelcome?html(statusPage(),401):fail('sign_in_required',401);
       if(isActivate){
         const now=clock();if(!validMs(now))return fail('beta_unavailable',503);
@@ -130,11 +138,42 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
         return json(publicAccount(account,decision));
       }
       const account=await accountFor(env.BETA_DB,identity),decision=accessDecision(account,identity,clock());
-      if(isWelcome)return html(accountPage(account,decision,appReady(env)));
+      if(isWelcome)return html(accountPage(account,decision,appReady(env),account?await preference(env,account):null,env.BETA_ADMIN_ENABLED==='1'));
       if(!account)return fail(decision.code,decision.status);
       if(account.role==='OWNER_ADMIN'&&decision.code!=='owner')return fail(decision.code,decision.status);
-      if(isAccount)return json({...publicAccount(account,decision),context:await accountContext(account)}); // Expired verified users may read their own minimal status.
-      if(decision.status!==200)return fail(decision.code,decision.status);
+      if(isAccount)return json({...publicAccount(account,decision),context:await accountContext(account),analytics:await preference(env,account)});
+      if(isPref){
+        if(account.role!=='BETA_USER'||url.search)return fail('forbidden',403);
+        let data;try{if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(request.headers.get('content-type')||''))throw Error();const reader=request.body.getReader(), chunks=[];let size=0;try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>512){await reader.cancel();throw Error()}chunks.push(value)}}finally{reader.releaseLock()}const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}data=new URLSearchParams(new TextDecoder().decode(bytes));if([...data.keys()].length!==2||data.getAll('choice').length!==1||data.getAll('policy').length!==1||!['enable','disable'].includes(data.get('choice')))throw Error()}catch{return fail('invalid_body',400)}
+        if(!await setPreference(env,account,data.get('choice')==='enable',data.get('policy'),clock()))return fail('preference_unavailable',403);
+        return new Response(null,{status:303,headers:{...BASE_HEADERS,location:env.PUBLIC_ORIGIN+'/beta/welcome'}});
+      } // Expired verified users may read their own minimal status.
+      if(decision.status!==200){await background(recordDenial(env,account,decision.code,clock()));return fail(decision.code,decision.status)}
+      if(isView){
+        if(url.search)return fail('invalid_request',400);let data;try{data=await boundedJSON(request,512)}catch{return fail('invalid_body',400)}
+        const outcome=await recordView(env,account,data,clock());return outcome==='invalid'?fail('invalid_body',400):outcome==='unavailable'?fail('analytics_unavailable',503):new Response(null,{status:204,headers:BASE_HEADERS});
+      }
+      if(isAdmin){
+        if(decision.code!=='owner')return fail('forbidden',403);
+        if(env.BETA_ADMIN_ENABLED!=='1')return fail('feature_unavailable',403);
+        const headers={...BASE_HEADERS,'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
+        if(['/admin','/admin.css','/admin.js'].includes(path)){
+          if(url.search)return fail('invalid_request',400);
+          return new Response(path==='/admin'?adminHTML:path==='/admin.css'?adminCSS:adminJS,{headers:{...headers,'content-type':path==='/admin'?'text/html; charset=utf-8':path==='/admin.css'?'text/css; charset=utf-8':'application/javascript; charset=utf-8'}});
+        }
+        let f;try{f=filters(url.searchParams,clock())}catch{return fail('invalid_filter',400)}
+        if(path==='/beta/admin/overview')return json(await overview(env,f,clock()));
+        if(path==='/beta/admin/users')return json(await users(env,f,clock()));
+        if(path==='/beta/admin/audit')return json(await audit(env,f));
+        let data;try{data=await boundedJSON(request,1024)}catch{return fail('invalid_body',400)}
+        if(path==='/beta/admin/classification'){
+          if(!only(data,['accountId','type','previous','reason'])||typeof data.accountId!=='string'||!idPattern.test(data.accountId)||!['EXTERNAL','TEST'].includes(data.type)||!['EXTERNAL','TEST'].includes(data.previous)||!validReason(data.reason))return fail('invalid_body',400);
+          return await classify(env,account.id,data,clock())?json({updated:true}):fail('change_conflict',409);
+        }
+        if(!only(data,['kind'])||!['accounts','aggregate'].includes(data.kind))return fail('invalid_body',400);
+        const output=await exportCSV(env,account.id,f,data.kind,clock());if(!output)return fail('export_too_large',400);
+        return new Response(output,{headers:{...BASE_HEADERS,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="nordicwatch-beta-'+data.kind+'.csv"'}});
+      }
       if(isSettings||isChange){
         if(decision.code!=='owner')return fail('forbidden',403);
         if(isSettings&&method==='GET')return json(await settings(env.BETA_DB));
