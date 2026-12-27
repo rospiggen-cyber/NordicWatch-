@@ -77,6 +77,30 @@ test('atomic transport reservation limits concurrency, per-minute and daily atte
   assert.equal((await internal(storage,'reserve-transport',{},now+60000*5)).status,429);
   assert.equal((await internal(storage,'reserve-transport',{},now+86400000)).status,200);
 });
+test('quota diagnostics are read-only and use the exact same cooldown and UTC rollover as reservation',async()=>{
+  const {storage,rows}=memory();
+  await internal(storage,'save',{prefs});
+  const status=async at=>(await (await internal(storage,'status',{},at)).json()).rate;
+  const initial=await status(now);
+  assert.deepEqual(initial,{remaining:5,limit:5,blocked:false,reason:null,availableAt:null,resetAt:'2026-12-27T00:00:00.000Z'});
+  assert.equal(rows.size,1);
+  const first=(await (await internal(storage,'reserve-transport')).json()).rate;
+  assert.equal(first.remaining,4);assert.equal(first.reason,'MINUTE_COOLDOWN');
+  assert.equal(first.availableAt,'2026-12-26T09:01:00.000Z');
+  assert.deepEqual((await (await internal(storage,'reserve-transport',{},now+59000)).json()).rate,await status(now+59000));
+  assert.equal((await status(now+60000)).blocked,false);
+  for(let i=1;i<5;i++)await internal(storage,'reserve-transport',{},now+60000*i);
+  const capped=await status(now+60000*5);
+  assert.equal(capped.remaining,0);assert.equal(capped.reason,'DAILY_LIMIT');
+  assert.equal(capped.availableAt,'2026-12-27T00:00:00.000Z');
+  assert.equal((await status(Date.parse(capped.availableAt))).remaining,5);
+  const at=Date.parse('2026-12-27T23:59:50Z');
+  await internal(storage,'reserve-transport',{},at);
+  const midnight=await status(at+10000);
+  assert.equal(midnight.remaining,5);assert.equal(midnight.reason,'MINUTE_COOLDOWN');
+  assert.equal(midnight.availableAt,'2026-12-28T00:00:50.000Z');
+  assert.equal((await status(at+60000)).blocked,false);
+});
 test('only explicit HTTPS push service endpoints are allowed',()=>{
   for(const allowed of [endpoint,'https://updates.push.services.mozilla.com/wpush/v2/abcdefghijklmnop',
     'https://web.push.apple.com/abcdefghijklmnop'])assert.ok(pushEndpoint(allowed));
@@ -111,13 +135,13 @@ test('transport sends empty payload with valid RFC 8292 JWT and never claims rec
       Buffer.from(sig,'base64url'),new TextEncoder().encode(head+'.'+payload)),true);
     return new Response(null,{status:201});
   },now);
-  assert.deepEqual(result,{status:'PROVIDER_ACCEPTED'});assert.equal(calls,1);
+  assert.deepEqual(result,{status:'PROVIDER_ACCEPTED',httpStatus:201});assert.equal(calls,1);
 });
 test('transport handles expiry, throttling, rejection and ambiguity without retries',async()=>{
   const {env}=await keys(),vapid=await testVapid(env);
   for(const [http,status] of [[410,'SUBSCRIPTION_EXPIRED'],[404,'SUBSCRIPTION_EXPIRED'],[429,'PROVIDER_RATE_LIMITED'],[500,'PROVIDER_REJECTED'],[302,'PROVIDER_REJECTED']]){
     let seen=0;
-    assert.deepEqual(await deliverTest(endpoint,vapid,async()=>{seen++;return new Response(null,{status:http});},now),{status});
+    assert.deepEqual(await deliverTest(endpoint,vapid,async()=>{seen++;return new Response(null,{status:http});},now),{status,httpStatus:http});
     assert.equal(seen,1);
   }
   let seen=0;
@@ -178,8 +202,11 @@ test('authorized send path signs only a fixed-payload request and records an att
   assert.equal((await call(path,{cookie,body:{action:'save',prefs}})).status,200);
   assert.equal((await call(path,{cookie,body:{action:'send-test',endpoint:'https://evil.example/'}})).status,400);
   const first=await call(path,{cookie,body:{action:'send-test',endpoint,payload:'real alert'}});
-  assert.deepEqual(await first.json(),{status:'PROVIDER_ACCEPTED'});
-  assert.equal((await call(path,{cookie,body:{action:'send-test',endpoint}})).status,429);
+  const sent=await first.json();
+  assert.equal(sent.status,'PROVIDER_ACCEPTED');assert.equal(sent.httpStatus,201);
+  assert.equal(sent.rate.remaining,4);assert.equal(sent.rate.reason,'MINUTE_COOLDOWN');
+  const limited=await call(path,{cookie,body:{action:'send-test',endpoint}});
+  assert.equal(limited.status,429);assert.equal((await limited.json()).rate.remaining,4);
   assert.equal(sends,1);
   env.NEWS_TEST_PUSH_KILL_SWITCH='1';
   assert.equal((await call(path,{cookie,body:{action:'send-test',endpoint}})).status,503);

@@ -27,7 +27,18 @@ subscriptions, registration code and VAPID credentials are unchanged.
   does not complete.
 - One attempt per minute and five per UTC day (owner-wide) are reserved
   transactionally before egress. A failed or ambiguous attempt consumes its slot.
-  The provider status is returned to the owner, not represented as delivered.
+  The diagnostic panel reads the same ledger without reserving anything and shows
+  remaining attempts, the applicable cooldown or daily cap, next available UTC
+  time and reset time. Refresh diagnostics after the wait; no automatic retry.
+  The provider status and numeric HTTP status (when available) are returned to
+  the owner, not represented as delivered. No provider response body is exposed
+  or retained.
+  The panel separates browser notification permission, test worker activation,
+  subscription/key match, local notification result and server send result.
+  **Show local TEST notification** uses the dedicated worker's local notification
+  API after saved opt-in and device permission. It can run with server transport
+  disabled, uses a distinct fixed TEST label, and never invokes the provider or
+  reserves a server attempt. A successful API call is not proof of display.
   A push already accepted by a provider may still arrive within its 60-second TTL.
 - Egress is restricted to fixed provider hosts and endpoint path shapes for FCM,
   Mozilla and Apple. Redirects, unknown endpoints and arbitrary payloads are
@@ -58,7 +69,10 @@ subscription. No keys are created or configured by this change.
    and save. Preview should show a TEST reported event and no delivery.
 3. Switch to a different region or CRITICAL and save; preview should be
    suppressed with the applicable reason. Restore the original preferences.
-4. After the owner separately configures the test key and enables transport,
+4. With opt-in saved, refresh diagnostics and click Show local TEST notification.
+   Verify actual device display even with transport disabled or the quota exhausted.
+   Record permission, test worker state and local result separately. Then, after
+   the owner separately configures the test key and enables transport,
    open the page in a supported browser or installed web app. Click Enable this
    device, approve notifications, then Send one TEST notification. Verify the
    UI distinguishes provider acceptance from actual device receipt.
@@ -87,7 +101,9 @@ requires the signing key binding to be encrypted if present.
 The optional mobile-browser smoke test
 `node --test tests/news-test-push.browser.cjs` requires Playwright with a working
 Chromium installation (or NW_CHROMIUM_PATH). It exercises the disabled transport
-UI; real provider and physical-device receipt are not covered by it.
+UI and local notification API; real provider and physical-device receipt are not
+covered by it. The isolated script bootstrap regression also covers the local
+test, permission denial, quota display/refresh and provider HTTP failure.
 
 Web standards: [PushManager.subscribe](https://developer.mozilla.org/en-US/docs/Web/API/PushManager/subscribe),
 [RFC 8292](https://www.rfc-editor.org/rfc/rfc8292), [RFC 8030](https://www.rfc-editor.org/rfc/rfc8030).
