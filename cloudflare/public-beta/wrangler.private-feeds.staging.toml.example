@@ -1,0 +1,15 @@
+# Template: create separate staging config for each wrapper (never point to production KV or routes).
+name = "nordicwatch-private-event-staging"
+main = "private-app/event-worker.mjs"
+# For dedicated infra or maritime, use private-app/infra-worker.mjs or private-app/maritime-worker.mjs and separate name/config.
+compatibility_date = "2026-12-27"
+workers_dev = false
+preview_urls = false
+[vars]
+PRIVATE_FEED_ENABLED = "0"
+PRIVATE_COLLECTOR_ENABLED = "0"
+APP_ORIGIN = "https://replace-with-approved-staging-origin.invalid"
+# BETA_PRIVATE_ORIGIN_KEY is a shared staging Worker secret with gateway, not a variable in this file.
+# Configure isolated event/infra data and Durable Object bindings, migrations and source terms after approval.
+# Scheduled collection disabled; no production collection jobs, alerts or webhook credentials are inherited.
+# ADS-B and tile providers are NOT created by this template; use approved private adapters with identical boundary contract.

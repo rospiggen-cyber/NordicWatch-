@@ -27,3 +27,5 @@ APPROVED_APP_ASSETS = ""
 # [[services]]
 # binding = "PRIVATE_APP"
 # service = "REPLACE_WITH_PRIVATE_APP_ASSET_WORKER"
+# BETA_PRIVATE_ORIGIN_KEY must be configured as a random staging Worker secret in gateway and each private origin.
+# Bind approved private workers only; no public origin fallbacks. For tiles use TILE_FEED and explicit /api/tiles in approved routes.

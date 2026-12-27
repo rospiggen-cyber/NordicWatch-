@@ -1,3 +1,5 @@
+import {assetTypes} from './private-app/assets.mjs';
+import {bindingRequest,configuredKey} from './private-app/private-origin.mjs';
 import {accessDecision,publicAccount,validIdentity,validMs} from './access.mjs';
 import {landingPage,statusPage,accountPage,style} from './pages.mjs';
 import {accountFor,activate,settings,changeEntitlement,changeSettings} from './store.mjs';
@@ -5,25 +7,28 @@ import {accountFor,activate,settings,changeEntitlement,changeSettings} from './s
 const BASE_HEADERS={'cache-control':'private, no-store, max-age=0','pragma':'no-cache','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{...BASE_HEADERS,'content-type':'application/json; charset=utf-8'}});
 const fail=(code,status)=>json({error:code},status);
-const html=body=>new Response(body,{headers:{...BASE_HEADERS,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}});
+const html=(body,status=200)=>new Response(body,{status,headers:{...BASE_HEADERS,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}});
 const css=()=>new Response(style,{headers:{...BASE_HEADERS,'content-type':'text/css; charset=utf-8'}});
-const appReady=env=>env.APP_SHELL_ENABLED==='1'&&!!env.PRIVATE_APP;
+const appReady=env=>env.APP_SHELL_ENABLED==='1'&&!!env.PRIVATE_APP&&configuredKey(env);
+const accountContext=async account=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(account.id)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 function appAsset(path,env){
   if(path==='/app/')return 'text/html';
   if(!/^\/app\/assets\/[A-Za-z0-9_./-]+$/.test(path)||path.includes('..')||path.includes('//'))return null;
   if(!(env.APPROVED_APP_ASSETS||'').split(',').map(x=>x.trim()).includes(path))return null;
-  return path.endsWith('.js')?'application/javascript':path.endsWith('.css')?'text/css':path.endsWith('.png')?'image/png':path.endsWith('.webp')?'image/webp':null;
+  return Object.hasOwn(assetTypes,path)?assetTypes[path]:null;
 }
 async function privateApp(path,env,type){
-  const upstream=await env.PRIVATE_APP.fetch(new Request(new URL(path,'https://app.internal'),{headers:{accept:type},redirect:'manual'}));
+  const upstream=await env.PRIVATE_APP.fetch(bindingRequest(path,'https://app.internal',env,type));
   if(!upstream.ok||upstream.headers.get('content-type')?.split(';')[0].trim()!==type)return fail('app_unavailable',503);
   // No inline code, external scripts/data, frames, or service-worker registration in the new protected artifact.
-  const csp="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+  const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
   return new Response(upstream.body,{headers:{...BASE_HEADERS,'content-type':type,'content-security-policy':csp}});
 }
 const idPattern=/^[a-zA-Z0-9_-]{1,100}$/;
 // Exact, minimal routes only; do not enable until private backing bindings and redistribution rights are verified.
-const PRODUCT=new Map([['/api/events',['EVENT_FEED','/events']],['/api/situations',['EVENT_FEED','/situations']],['/api/news',['EVENT_FEED','/news']],['/api/strategic',['EVENT_FEED','/strategic']],['/api/earth-observation',['EVENT_FEED','/earth-observation']],['/api/infra-watch',['INFRA_FEED','/infra-watch']],['/api/fintraffic/ais',['MARITIME_FEED','/fintraffic/ais']],['/api/air',['AIR_FEED','/mil']]]);
+const PRODUCT=new Map([['/api/events',['EVENT_FEED','/events']],['/api/situations',['EVENT_FEED','/situations']],['/api/news',['EVENT_FEED','/news']],['/api/event-states',['EVENT_FEED','/event-states']],['/api/germany-infrastructure',['EVENT_FEED','/germany-infrastructure']],['/api/strategic',['EVENT_FEED','/strategic']],['/api/earth-observation',['EVENT_FEED','/earth-observation']],['/api/infra-watch',['INFRA_FEED','/infra-watch']],['/api/fintraffic/ais',['MARITIME_FEED','/fintraffic/ais']],['/api/air',['AIR_FEED','/mil']]]);
+function tilePath(path){const m=/^\/api\/tiles\/(0|[1-9][0-9]?)\/(0|[1-9][0-9]{0,3})\/(0|[1-9][0-9]{0,3})\.png$/.exec(path);if(!m)return null;const [z,x,y]=m.slice(1).map(Number);if(z>10||x>=2**z||y>=2**z)return null;return `/tiles/${z}/${x}/${y}.png`}
+async function tileResponse(path,env){const r=await env.TILE_FEED.fetch(bindingRequest(path,'https://feed.internal',env,'image/png'));if(!r.ok||r.headers.get('content-type')?.split(';')[0]!=='image/png')return fail('source_unavailable',503);return new Response(r.body,{headers:{...BASE_HEADERS,'content-type':'image/png'}})}
 const AUTH=new Map([['/auth/login','GET'],['/auth/register','GET'],['/auth/callback','GET'],['/auth/recover','GET'],['/auth/logout','POST']]);
 function matchesOrigin(request,env) {
   try {const u=new URL(request.url);return u.protocol==='https:' && u.origin===env.PUBLIC_ORIGIN && new URL(env.PUBLIC_ORIGIN).origin===env.PUBLIC_ORIGIN;} catch{return false}
@@ -48,11 +53,11 @@ async function identityFor(request,env) {
   if(!validIdentity(data,env.IDENTITY_ISSUER))return null;
   return data;
 }
-function protectedResponse(upstream) {
+function protectedResponse(upstream,context) {
   // No redirect, cookies, HTML fallback or upstream headers from data Workers.
   if(!upstream.ok)return fail('source_unavailable',503);
   if(!/^application\/json(?:\s*;|$)/i.test(upstream.headers.get('content-type')||''))return fail('invalid_source_response',502);
-  return new Response(upstream.body,{status:upstream.status,headers:{...BASE_HEADERS,'content-type':'application/json; charset=utf-8'}});
+  return new Response(upstream.body,{status:upstream.status,headers:{...BASE_HEADERS,'content-type':'application/json; charset=utf-8','x-nw-account-context':context}});
 }
 function authResponse(upstream,env) {
   // A deliberately narrow adapter contract: redirect or JSON, no provider HTML executed at our origin.
@@ -112,10 +117,10 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
         }
         return response;
       }
-      const isProduct=PRODUCT.has(path),appType=appAsset(path,env),isWelcome=path==='/beta/welcome',isAccount=path==='/beta/account',isActivate=path==='/beta/activate',isSettings=path==='/beta/admin/settings',isChange=path==='/beta/admin/entitlement';
+      const tile=tilePath(path),isProduct=PRODUCT.has(path)||!!tile,appType=appAsset(path,env),isWelcome=path==='/beta/welcome',isAccount=path==='/beta/account',isActivate=path==='/beta/activate',isSettings=path==='/beta/admin/settings',isChange=path==='/beta/admin/entitlement';
       if(!isProduct&&!appType&&!isWelcome&&!isAccount&&!isActivate&&!isSettings&&!isChange)return fail('not_found',404);
       if((isProduct||appType||isWelcome||isAccount)&&method!=='GET'||(isActivate||isChange)&&method!=='POST')return fail('method_not_allowed',405);
-      const identity=await identityFor(request,env);if(!identity)return fail('sign_in_required',401);
+      const identity=await identityFor(request,env);if(!identity)return isWelcome?html(statusPage(),401):fail('sign_in_required',401);
       if(isActivate){
         const now=clock();if(!validMs(now))return fail('beta_unavailable',503);
         const existing=await accountFor(env.BETA_DB,identity);
@@ -128,7 +133,7 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
       if(isWelcome)return html(accountPage(account,decision,appReady(env)));
       if(!account)return fail(decision.code,decision.status);
       if(account.role==='OWNER_ADMIN'&&decision.code!=='owner')return fail(decision.code,decision.status);
-      if(isAccount)return json(publicAccount(account,decision)); // Expired verified users may read their own minimal status.
+      if(isAccount)return json({...publicAccount(account,decision),context:await accountContext(account)}); // Expired verified users may read their own minimal status.
       if(decision.status!==200)return fail(decision.code,decision.status);
       if(isSettings||isChange){
         if(decision.code!=='owner')return fail('forbidden',403);
@@ -148,10 +153,12 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
       if(appType){if(!appReady(env)||url.search)return fail('feature_unavailable',403);return await privateApp(path,env,appType)}
       // Product data withheld by default, even with a valid user. Explicit per-path allowlist, no query forwarding.
       const approved=new Set((env.APPROVED_BETA_API_ROUTES||'').split(',').map(s=>s.trim()).filter(Boolean));
-      if(env.PRODUCT_ROUTES_ENABLED!=='1'||!approved.has(path))return fail('feature_unavailable',403);
+      if(env.PRODUCT_ROUTES_ENABLED!=='1'||!approved.has(tile?'/api/tiles':path))return fail('feature_unavailable',403);
       if(url.search)return fail('invalid_request',400);
+      if(!configuredKey(env))return fail('source_unavailable',503);
+      if(tile){if(!env.TILE_FEED)return fail('source_unavailable',503);return await tileResponse(tile,env)}
       const [binding,target]=PRODUCT.get(path);if(!env[binding])return fail('source_unavailable',503);
-      return protectedResponse(await env[binding].fetch(new Request(new URL(target,'https://feed.internal'),{headers:{accept:'application/json'},redirect:'manual'})));
+      return protectedResponse(await env[binding].fetch(bindingRequest(target,'https://feed.internal',env,'application/json')),await accountContext(account));
     } catch {return fail('beta_unavailable',503)} // Do not leak credentials, SQL errors or identifiers.
   }};
 }

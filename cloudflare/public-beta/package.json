@@ -4,5 +4,10 @@
   "private": true,
   "type": "module",
   "description": "NordicWatch isolated public beta development workers",
-  "dependencies": { "oauth4webapi": "3.8.9" }
+  "dependencies": {
+    "oauth4webapi": "3.8.9"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
 }

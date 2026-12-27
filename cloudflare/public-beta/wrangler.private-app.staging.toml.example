@@ -1,0 +1,15 @@
+# Example only. Never configure a public route or deploy the generated folder to GitHub Pages.
+name = "nordicwatch-private-app-staging"
+main = "private-app/worker.mjs"
+compatibility_date = "2026-12-27"
+workers_dev = false
+preview_urls = false
+[vars]
+PRIVATE_APP_ENABLED = "0"
+# BETA_PRIVATE_ORIGIN_KEY: separately generated staging secret; configured as Worker secret in gateway and private Workers.
+[assets]
+directory = "../../dist/public-beta-app"
+binding = "ASSETS"
+run_worker_first = true
+html_handling = "none"
+not_found_handling = "none"

@@ -22,7 +22,7 @@ function fixture(){
   let now=initial,id=0,upstreamCalls=0,identityCalls=0;
   const sessions=new Map(['alice','bob','charlie','owner','owner-no-mfa','unverified','same-email','wrong-issuer'].map(name=>[name,{issuer,subject:name,email:`${name}@example.test`,verified:true,mfa:name==='owner'}]));
   sessions.get('owner-no-mfa').subject='owner';sessions.get('owner-no-mfa').email='owner@example.test';sessions.get('unverified').verified=false;sessions.get('same-email').email='ALICE@example.test';sessions.get('wrong-issuer').issuer='https://other.example.test';
-  const env={PUBLIC_ORIGIN:origin,IDENTITY_ISSUER:issuer,BETA_GATEWAY_ENABLED:'1',IDENTITY_ROUTES_ENABLED:'1',PRODUCT_ROUTES_ENABLED:'1',APPROVED_BETA_API_ROUTES:'/api/events',BETA_DB:db,
+  const env={PUBLIC_ORIGIN:origin,BETA_PRIVATE_ORIGIN_KEY:'A'.repeat(43),IDENTITY_ISSUER:issuer,BETA_GATEWAY_ENABLED:'1',IDENTITY_ROUTES_ENABLED:'1',PRODUCT_ROUTES_ENABLED:'1',APPROVED_BETA_API_ROUTES:'/api/events',BETA_DB:db,
     IDENTITY:{async fetch(req){identityCalls++;assert.equal(req.headers.get('x-user-role'),null);if(new URL(req.url).pathname==='/session'){const user=sessions.get(req.headers.get('cookie')?.split('=')[1]);return user?Response.json(user):new Response(null,{status:401})}return new Response(null,{status:302,headers:{location:'https://id.example.test/signin','set-cookie':'session=opaque; Secure; HttpOnly; SameSite=Lax'}})}},
     EVENT_FEED:{async fetch(req){upstreamCalls++;assert.equal(req.headers.get('cookie'),null);assert.equal(req.headers.get('authorization'),null);return Response.json({events:[]},{headers:{'cache-control':'public, max-age=60','set-cookie':'bad=bad'}})}}};
   const gateway=createGateway({clock:()=>now,newID:()=>`account-${++id}`});
