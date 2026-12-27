@@ -1,0 +1,64 @@
+name: NordicWatch controlled D1 v2 migration
+on:
+  push:
+    branches: ['codex/public-beta-phase1-access']
+    paths: ['ops/public-beta-d1-migration.request.json']
+permissions:
+  contents: read
+concurrency:
+  group: nordicwatch-d1-staging-v2-migration
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == 'rospiggen-cyber/NordicWatch-' && github.ref == 'refs/heads/codex/public-beta-phase1-access' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      intent: ${{ steps.intent.outputs.intent }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Validate request and test orchestration
+        id: intent
+        run: |
+          node --test tests/public-beta-controlled-migration.test.mjs
+          node --input-type=module -e 'import {checkRequest,checkMigrationFiles} from "./tools/run-public-beta-controlled-migration.mjs";import {readFileSync,appendFileSync} from "node:fs";checkMigrationFiles();const intent=checkRequest(JSON.parse(readFileSync("ops/public-beta-d1-migration.request.json")),process.env);appendFileSync(process.env.GITHUB_OUTPUT,"intent="+intent+"\n");'
+      - name: Verify pinned Wrangler installation without credentials
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/nw-wrangler" --no-audit --no-fund --save-exact wrangler@4.177.0
+          "$RUNNER_TEMP/nw-wrangler/node_modules/.bin/wrangler" --version
+  migrate:
+    if: needs.qualify.outputs.intent == 'apply' && github.repository == 'rospiggen-cyber/NordicWatch-' && github.ref == 'refs/heads/codex/public-beta-phase1-access' && github.run_attempt == 1
+    needs: qualify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: nordicwatch-d1-staging-v2-migration
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify exact branch head and install pinned CLI without credentials
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          expected="$(git ls-remote origin refs/heads/codex/public-beta-phase1-access | cut -f1)"
+          test "$expected" = "$GITHUB_SHA"
+          npm install --prefix "$RUNNER_TEMP/nw-wrangler" --no-audit --no-fund --save-exact wrangler@4.177.0
+      - name: Controlled v2 migration (environment-protected secrets)
+        env:
+          NW_D1_MIGRATION_TOKEN: ${{ secrets.NW_D1_MIGRATION_TOKEN }}
+          NW_D1_MIGRATION_MANIFEST: ${{ secrets.NW_D1_MIGRATION_MANIFEST }}
+        run: |
+          export NW_WRANGLER_PATH="$RUNNER_TEMP/nw-wrangler/node_modules/.bin/wrangler"
+          node tools/run-public-beta-controlled-migration.mjs
