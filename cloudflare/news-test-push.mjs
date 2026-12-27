@@ -5,6 +5,7 @@ import {REGIONS,CATEGORIES,evaluateNewsAlert} from './news-alert-core.mjs';
 export const NEWS_TEST_PATH='/beta/news-alerts-test/';
 const settingsKey='news-test-prefs-v1';
 const rateKey='news-test-rate-v1';
+const minuteMs=60_000,dailyLimit=5;
 const defaults=()=>({optedIn:false,regions:['FIN'],categories:['MISSILE_INCIDENT'],minimumPriority:'HIGH'});
 const json=(data,status=200)=>Response.json(data,{status});
 const validList=(value,allowed)=>Array.isArray(value)&&value.length<=allowed.length&&
@@ -31,6 +32,21 @@ export function previewFixture(prefs,now=Date.now()){
         origin:'https://example.test',testOnly:true,pushUseApproved:true}]},null,now);
 }
 
+// Read-only view of the same ledger and clock used by the atomic reservation.
+// An attempt is counted before contacting a provider; never call it a delivery.
+function rateStatus(prior,now){
+  const day=new Date(now).toISOString().slice(0,10);
+  const reset=Date.parse(day+'T00:00:00Z')+86_400_000;
+  const used=prior?.day===day?prior.count:0;
+  const remaining=Math.max(0,dailyLimit-used);
+  const cooldown=prior?prior.last+minuteMs:0;
+  const next=Math.max(cooldown,remaining===0?reset:0);
+  return {remaining,limit:dailyLimit,blocked:next>now,
+    reason:remaining===0?'DAILY_LIMIT':cooldown>now?'MINUTE_COOLDOWN':null,
+    availableAt:next>now?new Date(next).toISOString():null,
+    resetAt:new Date(reset).toISOString()};
+}
+
 // A single isolated Durable Object is used only for the owner pilot. No subscription
 // endpoint, email, payload or provider response is stored here.
 export async function newsTestStorage(store,req,now=Date.now()){
@@ -39,22 +55,23 @@ export async function newsTestStorage(store,req,now=Date.now()){
   return store.transaction(async tx=>{
     const prefs=normalizePreferences(await tx.get(settingsKey))??defaults();
     switch(input.action){
-      case 'status':return json({prefs});
+      case 'status':return json({prefs,rate:rateStatus(await tx.get(rateKey),now)});
       case 'save':{
         const next=normalizePreferences(input.prefs);
         if(!next)return json({error:'INVALID_PREFERENCES'},400);
         await tx.put(settingsKey,next);
-        return json({prefs:next});
+        return json({prefs:next,rate:rateStatus(await tx.get(rateKey),now)});
       }
       case 'preview':return json({decision:previewFixture(prefs,now)});
       case 'reserve-transport':{
         if(!prefs.optedIn)return json({error:'OPT_IN_REQUIRED'},403);
         const day=new Date(now).toISOString().slice(0,10);
         const prior=await tx.get(rateKey);
-        if(prior&&(now-prior.last<60_000||prior.day===day&&prior.count>=5))
-          return json({error:'RATE_LIMITED'},429);
-        await tx.put(rateKey,{day,last:now,count:prior?.day===day?prior.count+1:1});
-        return json({reserved:true});
+        const rate=rateStatus(prior,now);
+        if(rate.blocked)return json({error:'RATE_LIMITED',rate},429);
+        const updated={day,last:now,count:prior?.day===day?prior.count+1:1};
+        await tx.put(rateKey,updated);
+        return json({reserved:true,rate:rateStatus(updated,now)});
       }
       default:return json({error:'UNKNOWN_ACTION'},400);
     }
@@ -110,10 +127,11 @@ export async function deliverTest(endpoint,vapid,send=fetch,now=Date.now()){
     const res=await send(url.href,{method:'POST',redirect:'error',signal:ctrl.signal,
       headers:{TTL:'60',Urgency:'normal',Authorization:'vapid t='+unsigned+'.'+encode(new Uint8Array(sig))+', k='+vapid.publicKey}});
     if(res.body)await res.body.cancel().catch(()=>{});
-    if([201,202].includes(res.status))return {status:'PROVIDER_ACCEPTED'};
-    if([404,410].includes(res.status))return {status:'SUBSCRIPTION_EXPIRED'};
-    if(res.status===429)return {status:'PROVIDER_RATE_LIMITED'};
-    return {status:'PROVIDER_REJECTED'};
+    const httpStatus=res.status;
+    if([201,202].includes(httpStatus))return {status:'PROVIDER_ACCEPTED',httpStatus};
+    if([404,410].includes(httpStatus))return {status:'SUBSCRIPTION_EXPIRED',httpStatus};
+    if(httpStatus===429)return {status:'PROVIDER_RATE_LIMITED',httpStatus};
+    return {status:'PROVIDER_REJECTED',httpStatus};
   }catch{return {status:'TRANSPORT_UNKNOWN'};}
   finally{clearTimeout(timer);}
 }
@@ -154,8 +172,9 @@ export async function newsTestApi(request,env){
   if(!pushEndpoint(input.endpoint))return json({error:'UNSUPPORTED_ENDPOINT'},400);
   const reservation=await internal('reserve-transport');
   if(!reservation.ok)return reservation;
+  const {rate}=await reservation.json();
   // No automatic retry: a timeout is ambiguous, not proof of failure.
-  return json(await deliverTest(input.endpoint,vapid));
+  return json({...await deliverTest(input.endpoint,vapid),rate});
 }
 
 // Separate narrow-scope worker. It cannot turn a real or synthetic event into an
