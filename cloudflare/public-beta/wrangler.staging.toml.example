@@ -1,0 +1,22 @@
+# Example only. No deployment script; do not rename/use until staging/provider design approved.
+name = "nordicwatch-public-beta-staging"
+main = "gateway.mjs"
+compatibility_date = "2026-12-27"
+workers_dev = false
+preview_urls = false
+[vars]
+PUBLIC_ORIGIN = "https://replace-with-approved-staging-origin.invalid"
+IDENTITY_ISSUER = "https://replace-with-approved-identity-issuer.invalid"
+BETA_GATEWAY_ENABLED = "0"
+IDENTITY_ROUTES_ENABLED = "0"
+PRODUCT_ROUTES_ENABLED = "0"
+APPROVED_BETA_API_ROUTES = ""
+# [[d1_databases]]
+# binding = "BETA_DB"
+# database_name = "nordicwatch-beta-staging"
+# database_id = "REPLACE_WITH_ISOLATED_STAGING_DB_ID"
+# migrations_dir = "migrations"
+# [[services]]
+# binding = "IDENTITY"
+# service = "REPLACE_WITH_PRIVATE_STAGING_IDENTITY_ADAPTER"
+# Additional private, staging-only service bindings: EVENT_FEED, INFRA_FEED, MARITIME_FEED, AIR_FEED.
