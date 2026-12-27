@@ -1,0 +1,51 @@
+name: NordicWatch controlled Auth0 staging provisioning
+on:
+  push:
+    branches: ['codex/public-beta-phase1-access']
+    paths: ['ops/public-beta-auth0-provision.request.json']
+permissions:
+  contents: read
+concurrency:
+  group: nordicwatch-auth0-staging-provision
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == 'rospiggen-cyber/NordicWatch-' && github.ref == 'refs/heads/codex/public-beta-phase1-access' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      intent: ${{ steps.intent.outputs.intent }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Credential-free qualification
+        id: intent
+        run: |
+          node --test tests/public-beta-auth0-provision.test.mjs
+          node --input-type=module -e 'import {requestMode} from "./tools/run-public-beta-auth0-provision.mjs";import {readFileSync,appendFileSync} from "node:fs";const intent=requestMode(JSON.parse(readFileSync("ops/public-beta-auth0-provision.request.json")),process.env);appendFileSync(process.env.GITHUB_OUTPUT,"intent="+intent+"\n");'
+  provision:
+    needs: qualify
+    if: needs.qualify.outputs.intent == 'provision' && github.repository == 'rospiggen-cyber/NordicWatch-' && github.ref == 'refs/heads/codex/public-beta-phase1-access' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: nordicwatch-auth0-staging-provision
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify exact branch head
+        run: test "$(git ls-remote origin refs/heads/codex/public-beta-phase1-access | cut -f1)" = "$GITHUB_SHA"
+      - name: Create four passwordless staging identities only
+        env:
+          NW_AUTH0_PROVISION_MANIFEST: ${{ secrets.NW_AUTH0_PROVISION_MANIFEST }}
+          NW_AUTH0_PROVISION_SECRET: ${{ secrets.NW_AUTH0_PROVISION_SECRET }}
+        run: node tools/run-public-beta-auth0-provision.mjs
