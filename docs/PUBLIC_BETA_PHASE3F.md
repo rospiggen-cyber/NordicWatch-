@@ -50,3 +50,36 @@ Verify the actual dedicated Auth0 app, callback/logout URLs, test mail, secrets,
 - With authenticated Access session but no NordicWatch account session: root and auth/status rendered the expected closed landing and sign-in-not-completed views, and root document had /beta-ui.css loaded with 30 stylesheet rules. Direct browser navigation to the CSS URL was blocked by the browser client (ERR_BLOCKED_BY_CLIENT); the rendered document confirmed stylesheet availability, not its direct status/headers.
 - All thirteen sensitive paths in the prior 16-path matrix rendered the exact JSON error beta_unavailable on the approved origin, including signup, private app asset, API, admin and feedback. Browser tooling observed HTTP 503 for /auth/login only; independent status/header/cookie/cache-control/redirect criteria for all paths remain unverified. No user-data/feature mutation, public registration, identity activation or feed access performed.
 - Edge anonymity 16/16 PASS; owner positive Access login PASS; gateway closed functional response checks 16/16 (including stylesheet via rendered DOM) PASS at content level. Formal full check-public-beta-staging-closed.mjs HTTP header/status acceptance is not claimed. Gate B functional staging activation PASS; formal HTTP qualification outstanding, Gate C live SAT and Public Beta release HOLD. Six-hour Access session is time limited; user may review the live staging landing page.
+
+
+## Gate C — live SAT entry qualification (28 December 2026, Europe/Stockholm)
+
+**Status: IN PROGRESS / HOLD.** No new provider setting, credential, account, permission, flag, database row or production change applied at this checkpoint.
+
+### Verified closed baseline
+- Branch candidate at entry: e97f0c6fed85e3fa967a221adba53fafd868c667. Gateway dashboard: all nine beta feature flags = 0, allowlists empty, staging origin and EU issuer configured, correct v2 beta D1 and two new service bindings. Exact custom domain present; workers.dev and Preview URLs OFF. Gate B owner-only Cloudflare Access boundary retained.
+- Read-only aggregate D1 query against **nordicwatch-beta-staging-v2 only**: signup_open=0, signup_cap=100 (schema default, NOT approved SAT cap), enrolled=0, version=0; accounts, grants, login events, analytics, feedback and admin audit each 0. No individual identity records queried, no SQL write. Old databases not accessed or changed.
+- Auth0 actual dedicated EU staging application exists; exact callback verified. Allowed logout URL list empty, while identity code requires the exact staging root as returnTo. Staging application has database and Google connections enabled, no passwordless email configured; tenant user list empty. Tenant MFA factors disabled, global policy Never, no Post Login action bound. Dashboard labels OTP authenticator and recovery code as Pro MFA; trial banner reports 22 days. No permanent entitlement to those factors verified. No paid upgrade authorized.
+- Local retained-source qualification rerun: 83/83 beta and 316/316 original regressions (399/399), 21/21 targeted static checks; local synthetic workload 100 accounts, 600 requests, concurrency 20, zero errors, p95 gateway 5.063 ms vs baseline 1.973 ms. Local in-process SQLite/synthetic bindings, NOT Cloudflare latency or independent QA. Retained source combined with pinned original assets; not a new clean remote checkout. RTM P0: 33 local PASS, 24 partial, 2 not implemented (59 total); no change to live acceptance.
+
+### Proposed controlled test sequence (pending specific owner approvals)
+1. C1 — configure exact staging logout URL and email OTP restricted to dedicated Auth0 staging client; remove unused Google/database connection access for that client only. Verify no change to other apps. Owner MFA factor availability/plan is an open blocker: retain global policy, scope any Post Login Actions to the exact client and verified owner subject, verify enrollment/challenge/recovery and custom MFA claim. Do not rely on trial-only features for public release; no billing plan change.
+2. C2 — confirm owner identity and three independently addressable owner-controlled synthetic accounts; proposed SAT signup cap 3 (not approved yet). Verify deliverability and approved data purpose. Securely provision the client secret into the new identity Worker only, private origin access only as required, using an approved least-privilege operator flow; no secret values in chat, repo, logs, or evidence. Provision owner against verified issuer and subject with separate approval, never email-only privilege. Maintain Access boundary, all other app/legacy environments untouched. Review private app asset allowlist and synthetic-only adapters; do not activate actual feeds/collectors.
+3. C3 — approve exact live flag/cap change and synthetic test dataset, capture before-state and rollback plan. Activate minimal flags in stages; verify each fail-closed and positive path before enabling next routes. Run SAT-01–10 per NW-SOP-PB-001. Pause signup using audited MFA owner path, revert unnecessary flags to 0; if unsafe or unavailable, immediately close gateway/product routes. Confirm edge and inner denial again, reconcile synthetic records with approved retention; never restore/delete legacy data or perform destructive restoration without separate reviewed recovery change.
+4. C4 — acceptance review: record UTC timestamps, deployment revision, synthetic fixture ID, expected/observed results, redacted evidence and reviewer. Any failed or blocked mandatory case remains open. Formal HTTP status/header suite, direct origin/legacy boundary assessment, approved terms/privacy/rights, source licence, provider recovery/restore, live load, physical devices, monitoring and independent review remain outstanding.
+
+### Live SAT disposition
+| Case | Current disposition / missing execution |
+|---|---|
+| SAT-01 | NOT RUN — actual verified signup, invalid/replay OTP and mail recovery. Closed landing observed at Gate B only. |
+| SAT-02 | NOT RUN — 336-hour entitlement boundaries, concurrent cap, extension, revoke, pause. Closed database verified only. |
+| SAT-03 | NOT RUN — owner MFA/recovery, ordinary account denial, all origin/cache/logout tests. Gate B edge and closed content evidence only. |
+| SAT-04 | NOT RUN — opt-in/withdrawal, KPI reconciliation and outage behavior. Initial aggregate counts 0. |
+| SAT-05 | NOT RUN — feedback, survey, malformed inputs, triage/export/audit. |
+| SAT-06 | NOT RUN — provider/DB rights, backup/restore and revocation reconciliation. Isolated v2 schema only. |
+| SAT-07 | NOT RUN — approved inventory, synthetic staged load, latency/quotas/cost. Local synthetic workload only. |
+| SAT-08 | NOT RUN — actual cross-browser/physical devices, accessibility and cache isolation. |
+| SAT-09 | NOT RUN — abuse/outage simulation and alert delivery/acknowledgment. |
+| SAT-10 | NOT RUN — integrated user trial through expiry and extension with feedback. |
+
+0/10 full live SAT cases accepted. Public Beta release HOLD. No production deployment, merge or public signup authorized.
