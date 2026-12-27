@@ -36,7 +36,7 @@ test('mobile owner test UI saves preferences and previews without transport',asy
   try{
     const executablePath=process.env.NW_CHROMIUM_PATH||(!existsSync(chromium.executablePath())&&existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined);
     browser=await chromium.launch({executablePath,headless:true,args:['--no-sandbox']});
-    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,permissions:['notifications']});
     const errors=[];
     page.on('pageerror',err=>errors.push(err.message));
     const response=await page.goto('http://127.0.0.1:'+server.address().port+'/beta/news-alerts-test/');
@@ -48,6 +48,14 @@ test('mobile owner test UI saves preferences and previews without transport',asy
     await page.locator('#opt-in').check();
     await page.locator('#save').click();
     await page.waitForFunction(()=>document.querySelector('#result').textContent.includes('preferences saved'));
+    await page.waitForFunction(()=>!document.querySelector('#local').disabled);
+    assert.match(await page.locator('#worker-status').innerText(),/active/);
+    assert.match(await page.locator('#rate-status').innerText(),/5 \/ 5 remaining/);
+    await page.locator('#local').click();
+    await page.waitForFunction(()=>document.querySelector('#local-result').textContent.includes('Local notification API completed'));
+    assert.match(await page.locator('#local-result').innerText(),/receipt is not verified/);
+    assert.match(await page.locator('#rate-status').innerText(),/5 \/ 5 remaining/);
+    assert.equal(await page.locator('#send').isDisabled(),true);
     await page.locator('#preview').click();
     await page.waitForFunction(()=>document.querySelector('#decision').textContent.includes('TEST · NordicWatch NEW'));
     assert.match(await page.locator('#decision').innerText(),/DRY RUN, no delivery/);
