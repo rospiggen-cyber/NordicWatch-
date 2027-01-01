@@ -52,3 +52,11 @@ test('three GDELT queries run sequentially even if the first two fail',async()=>
  assert.equal(summary[2].name,'GDELT · Swedish naval');
  assert.equal(summary[2].fetched,1);
 });
+
+test('cooldown and unsafe diagnostic text remain distinct',()=>{
+ const rows=S.summarize([{status:'rejected',reason:Error('Cooldown')},
+   {status:'rejected',reason:Error('fixture-private')},
+   {status:'fulfilled',value:{articles:[],telemetry:{failures:[{error:'fixture-private'}]}}}]);
+ assert.equal(rows[0].reason,'Cooldown');
+ assert.doesNotMatch(JSON.stringify(rows),/fixture-private/);
+});

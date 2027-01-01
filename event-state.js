@@ -35,6 +35,12 @@
   const investigationEnded=/\b(?:incident (?:has |had )?ended|investigation (?:has been |has |had |was |is )?(?:concluded|closed)|utredningen (?:har )?avslutats)\b/.test(t);
   const resolved=investigationEnded||d.topic!=='UAV_RECOVERED'&&/\b(?:restrictions (?:have been |were |are )?lifted|lifted the restrictions|(?:activity|operations|traffic) (?:has |have )?returned to normal|restriktionerna (?:har )?havts)\b/.test(t);
   const negated=/\b(?:not (?:yet )?(?:ended|closed|concluded|lifted)|restrictions remain|investigation (?:is )?(?:ongoing|continues)|utredningen fortsatter)\b/.test(t);
+  const norwegian=/^(?:[a-z0-9-]+\.)*(?:forsvaret|politi)\.no$/.test(host);
+  const sameCase=(d.id&&e.eventId===d.id)||canonical(e.sourceUrl)===canonical(d.sourceUrl);
+  if(norwegian&&sameCase&&!negated&&/\b(?:airspace|luftrom|luftrum)/.test(norm(d.title))&&
+     /\b(?:no airspace violation occurred|airspace violation (?:was |has been )?ruled out|ingen (?:krenkelse av norsk luftrom|luftromskrenkelse))\b/.test(t)&&
+     !/\b(?:if|whether|unconfirmed|not|ikke|hvis)\b|\?/.test(t))
+    return {status:'RESOLVED',active:false,confidence:'HIGH',text:e.title+' '+e.description};
   if(qualified&&denied)return {status:'UNCONFIRMED',active:false,confidence:'MEDIUM',text:e.description||e.title};
   if(qualified&&resolved&&!negated)return {status:'RESOLVED',active:false,confidence:official?'HIGH':'MEDIUM',text:e.description||e.title};
   return {status:'UPDATED',active:true,confidence:qualified?'MEDIUM':'LOW',text:e.description||e.title};

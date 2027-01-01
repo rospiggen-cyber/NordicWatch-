@@ -1,0 +1,74 @@
+{
+  "sources": {
+    "se": "2026-12-16T08:33:47Z",
+    "eu": "2026-12-16T08:35:10Z"
+  },
+  "items": [
+    {
+      "id": "HE1135",
+      "source": "se",
+      "title": "Vattenfalls försäljning av fjärrvärmeverksamheten",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "HE1134",
+      "source": "se",
+      "title": "Byggandet av vindkraftsparken Kriegers flak",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "HE1132",
+      "source": "se",
+      "title": "Postnords nedläggning av verksamheten i Nynäshamn",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "HE1129",
+      "source": "se",
+      "title": "Försäljning av Marvikens kraftverk",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "HE1128",
+      "source": "se",
+      "title": "Tillgång till en fungerande postservice",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "HE1122",
+      "source": "se",
+      "title": "AI- och cybersäkerhet i regeringens styrning av myndigheter",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "HE1121",
+      "source": "se",
+      "title": "Flyglinjer",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "HE1114",
+      "source": "se",
+      "title": "Framtiden för de nedläggningshotade regionala flyglinjerna",
+      "date": "2026-12-08"
+    },
+    {
+      "id": "ip_26_2771",
+      "source": "eu",
+      "title": "Circular Economy Act: from resource dependence to European independence",
+      "date": "2026-12-14T23:00:00Z"
+    },
+    {
+      "id": "ip_26_2822",
+      "source": "eu",
+      "title": "Commission and High Representative present Blueprint to counter foreign information manipulation and interference",
+      "date": "2026-12-14T10:48:59Z"
+    },
+    {
+      "id": "speech_26_2804",
+      "source": "eu",
+      "title": "Speech by Commissioner Lahbib at the Baltic Individual Crisis Preparedness Barometer",
+      "date": "2026-12-10T16:49:31Z"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+<style>
+#commandCenter #ibOpen{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;margin:6px 0 10px;background:#88e7f7;color:#07233b;text-align:left}
+#ibOpen span{font-size:12px}
+#ibDesk{width:min(880px,96vw);font:14px/1.45 system-ui;overflow-wrap:anywhere}
+#ibDesk button{font:600 14px system-ui;cursor:pointer;min-height:44px;background:#15324c;color:#cbf1ff;border:1px solid #396785;border-radius:9px;padding:8px 12px;flex-shrink:0}
+#ibDesk #ibText{background:#83e4f7;color:#07233b}
+#ibDesk button:disabled{opacity:.55}
+#ibDesk h3{margin:18px 0 8px;font-size:16px}
+#ibDesk p{margin:6px 0}
+#ibDesk small,#ibDesk label{color:#bbd1e6;font:13px/1.5 system-ui}
+#ibDesk .ib-tools{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0;align-items:center}
+#ibDesk label{display:flex;align-items:center;gap:7px;min-height:38px}
+#ibDesk input{width:18px;height:18px;accent-color:#89ead6}
+#ibLead{border:1px solid #325271;border-left:4px solid #80dfd2;border-radius:10px;background:linear-gradient(115deg,#103647,#102237);padding:14px;margin:10px 0}
+#ibLead strong{font:700 19px/1.4 system-ui}
+#ibDesk article{background:#10253a;border:1px solid #2e506b;padding:12px;margin:7px 0;border-radius:11px}
+#ibDesk article>div{display:flex;gap:7px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+#ibDesk article b{color:#8debd9;font-size:13px}
+#ibDesk article[data-warn=true] b{color:#ffd184}
+#ibDesk summary{color:#9fe7fb;cursor:pointer;padding:7px 0}
+#ibDesk details p{font-size:13px;color:#c5d6e8}
+#ibPaper{display:none}
+@media print{
+ html:has(#ibDesk[open]),body.nw-layout:has(#ibDesk[open]){display:block!important;position:static!important;height:auto!important;overflow:visible!important;background:white!important;color-scheme:light}
+ body:has(#ibDesk[open])>:not(#ibPaper){display:none!important}
+ #ibDesk::backdrop{display:none!important}
+ body:has(#ibDesk[open])>#ibPaper{display:block!important;color:#10243a;background:white;font:10pt/1.4 system-ui}
+ #ibPaper h1{font-size:18pt;margin:0}
+ #ibPaper h2{font-size:13pt;border-bottom:1px solid #98aabc;break-after:avoid}
+ #ibPaper article{break-inside:avoid;border-top:1px solid #d5e0ea;padding:6pt 0}
+ #ibPaper p{margin:4pt 0;overflow-wrap:anywhere}
+ #ibPaper small{display:block;color:#334d63;font-size:9pt}
+}
+</style>
+<dialog id="ibDesk" class="cc-page" aria-labelledby="ibTitle">
+ <div><h2 id="ibTitle">Intelligence Briefing Center</h2><button id="ibClose">Close</button></div>
+ <small id="ibTime"></small>
+ <div id="ibLead"><strong id="ibHeadline"></strong><p id="ibSummary"></p></div>
+ <div class="ib-tools"><button id="ibRefresh">Refresh report</button><button id="ibText">Export TXT</button><button id="ibPrint">Print / Save PDF</button></div>
+ <label><input id="ibInclude" type="checkbox">Include numbered watch areas in exports</label>
+ <small>Exports contain civil AIS aggregates and evidence only. Area names, coordinates and aviation data stay out of exports. Refresh uses the current cache.</small>
+ <div id="ibContent"></div>
+ <small id="ibCredit"></small>
+</dialog>

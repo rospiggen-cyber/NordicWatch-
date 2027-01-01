@@ -1,0 +1,8 @@
+-keep public class eu.nordicwatch.beta.LaunchActivity { public <init>(); }
+-keepattributes *Annotation*
+-dontwarn androidx.core.R$*
+-dontwarn androidx.browser.R$*
+-dontwarn androidx.annotation.**
+-dontwarn kotlin.**
+-dontwarn org.checkerframework.**
+-dontwarn com.google.errorprone.**

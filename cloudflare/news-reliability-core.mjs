@@ -209,13 +209,18 @@ export function findFollowUps(event, signals = [], now = Date.now()) {
   }).sort((a, b) => +new Date(b.lastUpdatedAt || b.eventTime || b.publishedAt) - +new Date(a.lastUpdatedAt || a.eventTime || a.publishedAt)).slice(0, 12);
 }
 
+// Source configurations and thrown messages may contain credentials.
+export function safeSourceError(error) {
+  const match = /^(?:source_[a-z0-9-]+_|external_source_|HTTP[ _])([45]\d{2})$/i.exec(String(error));
+  return match ? "HTTP " + match[1] : "SOURCE_UNAVAILABLE";
+}
 export function summarizeSourceHealth(item, ok, count = 0, error = null, durationMs = null) {
   return {
     id: item.source?.id || item.trust?.sourceType || host(item.url) || "source",
-    url: item.url,
+    host: host(item.url),
     ok: Boolean(ok),
     items: Math.max(0, Number(count) || 0),
     durationMs: Number.isFinite(durationMs) ? Math.round(durationMs) : null,
-    error: error ? clean(error, 160) : null
+    error: error ? safeSourceError(error) : null
   };
 }

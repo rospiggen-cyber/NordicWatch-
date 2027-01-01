@@ -1,0 +1,156 @@
+<style>
+#didm {width:min(880px,96vw);overflow-wrap:anywhere}
+#didmContext {margin-bottom:16px}
+#didmClose {flex:none;white-space:nowrap}
+#didm label,#didm strong,#didm a {color:#93e5f8}
+#didm select,#didm a {display:inline-flex;align-items:center;background:#122e47;color:#def6ff;border:1px solid #42718a;padding:0 10px;border-radius:9px;min-height:44px;font:inherit}
+#didm :focus-visible {outline:3px solid #ffdc84;outline-offset:2px}
+#didmFilters {display:flex;align-items:end;flex-wrap:wrap;gap:8px}
+#didm label {display:grid;gap:4px}
+#didmMetrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:12px;margin:12px 0}
+#didm article {border:1px solid #31546c;border-radius:12px;background:#102338;padding:14px}
+#didm h3 {margin:0 0 8px;font-size:16px}
+#didm article div {display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #294459}
+#didm small {color:#ffdc84;letter-spacing:1px}
+#didm summary {cursor:pointer;padding:12px 0;color:#9be9ff}
+#didmScope {border-left:3px solid #76e4d7;padding-left:12px}
+</style>
+<dialog class="cc-page" id="didm" aria-labelledby="didmTitle">
+<div><div><small>SYNTHETIC DEMO · OFFLINE</small><h2 id="didmTitle">Defence Industrial Disruption</h2></div><button id="didmClose">Close</button></div>
+<div id="didmFilters">
+<label>Region<select id="didmRegion"><option>Europe</option><option>Nordic/Baltic</option></select></label>
+<label>Period<select id="didmDays"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="365">365 days</option></select></label>
+<a id="didmShare">Copy link</a>
+</div>
+<p id="didmScope" role="status"></p>
+<div id="didmMetrics"></div>
+<!--context-->
+<h3>Assessment &amp; limitations</h3>
+<p>Cause not established. Threat level: Not assessed. Reporting can vary with coverage, maintenance, industrial safety or expansion. These possibilities are unverified.</p>
+<details><summary>Sources &amp; methodology</summary>
+<p>Fictional examples only. External ingestion disabled. Distinct approved, non-retracted occurrences by date, including reports. No risk denominator. UTC days, excluding snapshot day. Changes compare the same date range in both snapshots. No new cause is inferred.</p>
+<p>Only represented countries and months are listed. Missing coverage is not zero. Small or recoverable cells withhold the entire comparison. No comparable 12-month reference series.</p>
+<div id="didmSources"></div></details>
+</dialog>
+<script>
+(()=>{
+ let report=__DIDM_DATA__;
+ const get=id=>document.getElementById('didm'+id),panel=get(''),region=get('Region'),days=get('Days')
+ const time=t=>new Date(t).toISOString().slice(0,10)
+ const names=new Intl.DisplayNames(['en'],{type:'region'})
+ function write(parent,tag,text){
+  const node=document.createElement(tag);node.textContent=text;parent.append(node);return node
+ }
+ function draw(){
+  const v=report.views?.[region.value+days.value]
+  const link='/#didm-v1-'+region.selectedIndex+'-'+days.value
+  get('Share').href=link
+  get('Share').textContent='Copy link'
+  history.replaceState(null,'',link)
+  get('Metrics').replaceChildren()
+  get('Sources').replaceChildren()
+  if(!report.health)get('Scope').textContent=region.value+' · '+days.value+' days · '+(v?time(v.start)+' to '+time(v.end-1)+' UTC · Fixture snapshot '+time(report.at)+' · Baseline not established':report.status==='SUPPRESSED'?'Withheld for privacy':'No data')
+  const live=Array.isArray(report.health)
+  function card(title,rows){
+   const el=write(get('Metrics'),'article','')
+   write(el,'h3',title)
+   for(const [k,n] of Object.entries(rows).sort()){
+    const row=write(el,'div',title==='By country'?names.of(k):k[0].toUpperCase()+k.slice(1).replaceAll('_',' '))
+    write(row,'strong',String(n))
+   }
+   if(!Object.keys(rows).length)write(el,'p','No recorded observations')
+  }
+  if(live){
+    const stamp=t=>new Date(t).toISOString().slice(0,16).replace('T',' ')+' UTC'
+    const hidden=report.status==='SUPPRESSED'
+    const scope=region.value+' · '+days.value+' days'
+    get('Scope').textContent=scope+' · '+(v?time(v.start)+' to '+time(v.end-1)+' UTC · ':'')+
+     (report.offline?'Refresh unavailable · last available data':report.statusData)+' · Baseline not established'
+    const current=report.health.filter(f=>f.status==='OK')
+    const count=media=>current.filter(f=>f.media===media).reduce((a,b)=>a+b.count,0)
+    if(!v?.total&&!Object.keys(v?.changes||{}).length){
+      const section=write(get('Metrics'),'article','')
+      write(section,'h3','What changed?')
+      write(section,'p',hidden?'Withheld for privacy across linked views.':!report.previous?'No previous successful snapshot.':'No comparable approved observations for this window.')
+      if(report.previousHealth&&report.statusData==='OK'){
+        const before=report.previousHealth.filter(f=>!f.media).reduce((a,b)=>a+b.count,0)
+        const delta=count(false)-before
+        write(section,'p','Official cache volume change across all feeds: '+(delta>0?'+':'')+delta+' documents. Independent of incident filters.')
+      }
+      write(section,'h3','Reported disruptions')
+      write(section,'p',hidden?'Small groups protected.':'No reviewed data in scope. This does not establish inactivity.')
+    }
+    const health=write(get('Metrics'),'article','')
+    write(health,'h3','Source coverage · core feeds')
+    write(health,'p','Latest cache check: '+stamp(report.checked)+'. Last complete official scan: '+stamp(report.good)+'.')
+    for(const [name,n] of [['Feeds with current records',current.length+' / '+report.health.length],['Official documents',count(false)||'Unavailable'],['Regional press items',count(true)||'Unavailable']]){
+      write(write(health,'div',name),'strong',String(n))
+    }
+    write(health,'p','Cache volumes, independent of filters. These are not incident counts.')
+    write(get('Sources'),'p','Official title screening covers Sweden, Norway and EU institutions. Council titles and regional news are coverage context only. Only opaque official references enter review. Dates may reflect an update. No live facility monitoring.')
+    for(const f of report.health)write(get('Sources'),'p',f.name+' · '+f.status+' · '+(f.success?stamp(f.success):'No success'))
+    if(report.europe?.length){
+      const extra=write(get('Metrics'),'article','')
+      const ok=report.europe.filter(f=>f.status==='OK')
+      write(extra,'h3','European sources · '+ok.length+' / '+report.europe.length+(report.offline?' at last check':' current'))
+      write(extra,'p','UK government, EASA and CERT-FR. Multiple feeds can share one origin. Updates may concern older events.')
+      for(const f of report.europe)write(extra,'p',f.name+' · '+f.status+(f.latest?' · last '+f.kind+' '+stamp(f.latest):''))
+      write(get('Sources'),'p','European feeds checked independently. Only selected titles enter manual review. Contains public sector information licensed under the Open Government Licence v3.0.')
+      for(const [label,url] of [['GOV.UK','https://www.gov.uk/help/terms-conditions'],['EASA','https://www.easa.europa.eu/en/copyright-disclaimer'],['CERT-FR · Licence ouverte v2','https://cert.cyber.gouv.fr/mentions-legales/']]){
+        const a=write(get('Sources'),'a',label+' ↗  ');a.href=url;a.target='_blank';a.rel='noopener noreferrer'
+      }
+    }
+    get('Context').hidden=region.selectedIndex!==0
+    if(!v?.total&&!Object.keys(v?.changes||{}).length)return
+  }
+  if(!v)return
+  if(v.changes)card('What changed? · since '+time(report.previous),{new:0,revised:0,reclassified:0,corrected:0,retracted:0,...v.changes})
+  else card('What changed?',{'Previous snapshot':'Unavailable'})
+  card('Reported disruptions · '+(v.total??'No reviewed data'),v.category)
+  card('Investigation',v.investigation)
+  card('Attribution',v.attribution)
+  card('Occurrence',v.occurrence)
+  card('Classification',v.classification)
+  card('Historical trend · by month',v.trend)
+  write(get('Metrics').lastChild,'p','Within range only. Partial months may be shown.')
+  card('By country',v.country)
+  if(live){for(const ref of v.sources)write(get('Sources'),'p',ref);return}
+  for(const name of report.sources)write(get('Sources'),'p',name)
+  for(const source of v.sources)write(get('Sources'),'p',source+' · synthetic')
+  write(get('Sources'),'p','Source health · DISABLED · no live refresh')
+ }
+ let serial=0
+ async function open(){
+   if(!panel.open)panel.showModal()
+   draw()
+   if(!report.health)return
+   const seq=++serial
+   try{
+    const res=await fetch('/beta/disruption-summary',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000)})
+    if(!res.ok)throw Error()
+    const result=await res.json()
+    if(seq!==serial||!panel.open)return
+    if(!Array.isArray(result.health)||!result.checked)throw Error()
+    report=result
+   }catch{if(seq!==serial||!panel.open)return;report={...report,offline:true}}
+   draw()
+ }
+ function route(){
+  const m=/^#didm-v1-([01])-(7|30|90|365)$/.exec(location.hash)
+  if(m){region.selectedIndex=+m[1];days.value=m[2];open()}
+ }
+ get('Share').onclick=async e=>{
+  e.preventDefault()
+  const a=get('Share')
+  try{await navigator.clipboard.writeText(a.href);a.textContent='Copied'}
+  catch{a.textContent='Copy URL from address bar'}
+ }
+ region.onchange=days.onchange=draw
+ get('Open').onclick=get('Delta').onclick=open
+ get('Close').onclick=()=>panel.close()
+ panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();panel.close()}})
+ panel.onclose=()=>history.replaceState(null,'',location.pathname)
+ addEventListener('hashchange',route)
+ route()
+})()
+</script>

@@ -58,9 +58,22 @@ function parseSyndication(xml,feed){
     return {title,url:url.href,description,publishedAt};
   }).filter(Boolean);
 }
+// Only errors raised at the storage boundary are attributed to KV.
+async function snapshotIO(env,operation,snapshot){
+  try{
+    if(operation==="read")return await env.EVENTS.get(SNAPSHOT_KEY,"json");
+    await env.EVENTS.put(SNAPSHOT_KEY,JSON.stringify(snapshot),{expirationTtl:7*86400});
+  }catch{
+    throw Object.assign(Error("KV_"+operation.toUpperCase()+"_FAILED"),{category:"INTERNAL_STORAGE"});
+  }
+}
 async function fetchBounded(fetcher,url,expectedHost){
   const response=await fetcher(url,{headers:{accept:"application/rss+xml,application/atom+xml,application/json,application/xml,text/xml","user-agent":"NordicWatch-CivilInfrastructure/1.1"},redirect:"follow",signal:AbortSignal.timeout(12000),cf:{cacheTtl:0}});
-  if(!response?.ok)throw Error("HTTP_"+String(response?.status||"unknown"));
+  if(!response?.ok){
+    const status=Number(response?.status);
+    throw Object.assign(Error(Number.isInteger(status)&&status>=400&&status<=599?"HTTP_"+status:"SOURCE_UNAVAILABLE"),
+      {retryAfter:response?.headers?.get?.("Retry-After")});
+  }
   if(response.url){const final=new URL(response.url);if(final.protocol!=="https:"||final.hostname!==expectedHost)throw Error("UNEXPECTED_REDIRECT")}
   const size=Number(response.headers?.get?.("content-length")||0);
   if(size>MAX_RESPONSE_BYTES)throw Error("SOURCE_TOO_LARGE");
@@ -79,43 +92,59 @@ async function fetchFeed(fetcher,feed){
   return parseSyndication(await fetchBounded(fetcher,feed.url,new URL(feed.url).hostname),feed);
 }
 async function collectInfrastructureWatch(env,{now=Date.now(),fetcher=fetch,feeds=FEEDS}={}){
-  if(!env.EVENTS)throw Error("EVENTS binding required");
-  const enabled=env.INFRA_WATCH_ENABLED==="true",attemptedAt=iso(now),old=await env.EVENTS.get(SNAPSHOT_KEY,"json");
+  const enabled=env.INFRA_WATCH_ENABLED==="true",attemptedAt=iso(now);
   if(!enabled)return {enabled:false,coverage:sourceHealth("DISABLED"),observations:[]};
-  const sources=[],tasks=[];
-  const backoff=old?.gdeltBackoffUntil&&Date.parse(old.gdeltBackoffUntil)>now;
-  if(backoff)sources.push({source:SOURCE,status:"BACKOFF",reason:"GDELT rate limit; retry after "+old.gdeltBackoffUntil});
-  else tasks.push({source:SOURCE,run:()=>fetchGdelt(fetcher),gdelt:true});
-  for(const feed of feeds)tasks.push({source:{id:feed.id,name:feed.name,url:feed.url},run:()=>fetchFeed(fetcher,feed),gdelt:false});
+  const old=await snapshotIO(env,"read");
+  const sources=[],tasks=[],cooldowns={};
+  function schedule(source,run){
+    const until=old?.cooldowns?.[source.id]??(source.id===SOURCE.id?old?.gdeltBackoffUntil:null);
+    if(Date.parse(until)>now){
+      cooldowns[source.id]=iso(Date.parse(until));
+      sources.push({source,status:"BACKOFF",category:"COOLDOWN",retryAt:cooldowns[source.id],reason:"Retry deferred"});
+    }else tasks.push({source,run});
+  }
+  schedule(SOURCE,()=>fetchGdelt(fetcher));
+  for(const feed of feeds)schedule({id:feed.id,name:feed.name,url:feed.url},()=>fetchFeed(fetcher,feed));
   const results=await Promise.allSettled(tasks.map(task=>task.run()));
-  let accepted=[],successful=0,gdeltBackoffUntil=backoff?old.gdeltBackoffUntil:null;
+  let accepted=[],successful=0;
   for(let i=0;i<tasks.length;i++){
     const task=tasks[i],result=results[i];
     if(result.status==="fulfilled"){
       successful++;
       accepted.push(...result.value);
       sources.push({source:task.source,status:"HEALTHY",checkedAt:attemptedAt,records:result.value.length});
-      if(task.gdelt)gdeltBackoffUntil=null;
+
     }else{
-      const reason=safeText(result.reason?.message||result.reason||"SOURCE_UNAVAILABLE",100);
-      sources.push({source:task.source,status:"DEGRADED",reason,checkedAt:attemptedAt});
-      if(task.gdelt&&reason.includes("HTTP_429"))gdeltBackoffUntil=iso(now+2*3600000);
+      const message=result.reason?.message;
+      const reason=/^(HTTP_[45]\d\d|UNEXPECTED_REDIRECT|SOURCE_TOO_LARGE|GDELT_NOT_JSON|GDELT_BAD_SCHEMA)$/.test(message)?message:"SOURCE_UNAVAILABLE";
+      const header=result.reason?.retryAfter;
+      const deadline=/^\d+$/.test(header)?now+Number(header)*1000:Date.parse(header);
+      const minimum=reason==="HTTP_429"?now+2*3600000:now;
+      const until=Math.max(minimum,Number.isFinite(+new Date(deadline))?deadline:now);
+      if(until>now)cooldowns[task.source.id]=iso(until);
+      sources.push({source:task.source,status:"DEGRADED",category:"UPSTREAM",reason,checkedAt:attemptedAt,
+        retryAt:cooldowns[task.source.id]||null});
     }
   }
   const observations=retain(old?.observations,accepted,now),computed=Watch.assess(observations,now);
-  const status=successful===tasks.length&&!backoff?"HEALTHY":successful>0?"PARTIAL":"DEGRADED";
+  const status=successful===sources.length?"HEALTHY":successful>0?"PARTIAL":"DEGRADED";
   const coverage={...sourceHealth(status,status==="HEALTHY"?null:"One or more sources unavailable or throttled",attemptedAt),sources};
   const snapshot={schemaVersion:"1.1",enabled:true,lastAttemptAt:attemptedAt,
     lastSuccessfulAt:successful?attemptedAt:old?.lastSuccessfulAt||null,
-    observations,gdeltBackoffUntil,coverage,
+    observations,cooldowns,gdeltBackoffUntil:cooldowns[SOURCE.id]||null,coverage,
     diagnostics:{sourcesSuccessful:successful,sourcesAttempted:tasks.length,sourceRecords:accepted.length,retained:observations.length,incidents:computed.incidents.length,watches:computed.watches.length}};
-  await env.EVENTS.put(SNAPSHOT_KEY,JSON.stringify(snapshot),{expirationTtl:7*86400});
+  await snapshotIO(env,"write",snapshot);
   return {...snapshot,observations:undefined};
 }
 async function readInfrastructureWatch(env,now=Date.now()){
   const enabled=env.INFRA_WATCH_ENABLED==="true";
   if(!enabled)return {schemaVersion:"1.1",enabled:false,degraded:true,reason:"Infrastructure watch disabled",watch:Watch.assess([],now),sourceHealth:sourceHealth("DISABLED")};
-  const snapshot=await env.EVENTS?.get(SNAPSHOT_KEY,"json");
+  let snapshot;
+  try{snapshot=await snapshotIO(env,"read")}
+  catch(error){
+    return {schemaVersion:"1.1",enabled:true,degraded:true,watch:null,
+      sourceHealth:{...sourceHealth("UNAVAILABLE",error.message,iso(now)),category:error.category}};
+  }
   const watch=Watch.assess(snapshot?.observations||[],now),lastSuccessfulAt=snapshot?.lastSuccessfulAt||null;
   const age=lastSuccessfulAt?now-Date.parse(lastSuccessfulAt):Infinity;
   const status=!snapshot?"NOT_YET_CHECKED":!lastSuccessfulAt?(snapshot.coverage?.status||"NOT_YET_CHECKED"):age>45*60000?"STALE":snapshot.coverage?.status||"UNKNOWN";

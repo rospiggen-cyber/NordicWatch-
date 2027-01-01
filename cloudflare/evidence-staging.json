@@ -1,0 +1,9 @@
+{
+  "name":"nordicwatch-evidence-staging",
+  "main":"evidence-staging.mjs",
+  "compatibility_date":"2026-09-02",
+  "workers_dev":true,
+  "preview_urls":false,
+  "durable_objects":{"bindings":[{"name":"INDEX","class_name":"EvidenceIndex"}]},
+  "migrations":[{"tag":"v1","new_sqlite_classes":["EvidenceIndex"]}]
+}

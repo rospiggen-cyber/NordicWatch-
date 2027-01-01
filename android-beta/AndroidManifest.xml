@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="eu.nordicwatch.beta" android:versionCode="55001" android:versionName="5.5-beta.1">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
+    <queries>
+        <intent><action android:name="android.support.customtabs.action.CustomTabsService"/></intent>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
+    </queries>
+    <application android:allowBackup="false" android:usesCleartextTraffic="false"
+        android:label="NordicWatch Beta" android:icon="@mipmap/launcher" android:theme="@style/Launch">
+        <meta-data android:name="asset_statements" android:resource="@string/asset_statements"/>
+        <activity android:name=".LaunchActivity" android:exported="true" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

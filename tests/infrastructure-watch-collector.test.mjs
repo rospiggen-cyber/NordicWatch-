@@ -104,3 +104,37 @@ test("RSS and Atom parsing only accept HTTPS article links from the declared pub
   const atom='<?xml version="1.0"?><feed><entry><title type="text">Coop frysar hackade i Sverige</title><link rel="alternate" href="https://www.sverigesradio.se/artikel/coop"/><published>2026-11-02T08:00:00Z</published></entry></feed>';
   assert.equal(parseSyndication(atom,sr)[0].url,"https://www.sverigesradio.se/artikel/coop");
 });
+
+test("KV failures stay distinct from missing observations and upstream errors",async()=>{
+  const fail=async()=>{throw Error("fixture-private")};
+  const env={INFRA_WATCH_ENABLED:"true",EVENTS:{get:fail,put:fail}};
+  const result=await readInfrastructureWatch(env,now);
+  assert.equal(result.sourceHealth.category,"INTERNAL_STORAGE");
+  assert.equal(result.watch,null);
+  assert.doesNotMatch(JSON.stringify(result),/fixture-private/);
+  let calls=0;
+  const options={now,feeds:[],fetcher:async()=>{calls++;return gdelt([])()}};
+  await assert.rejects(collectInfrastructureWatch(env,options),/KV_READ_FAILED/);
+  assert.equal(calls,0);
+  env.EVENTS.get=async()=>null;
+  await assert.rejects(collectInfrastructureWatch(env,options),/KV_WRITE_FAILED/);
+});
+
+test("per-source Retry-After survives KV reload and skips only cooling sources",async()=>{
+  const env={INFRA_WATCH_ENABLED:"true",EVENTS:fakeKV()};
+  let calls=0;
+  const options={feeds:[FEEDS[0]],fetcher:async url=>{
+    if(url.includes("gdeltproject.org"))throw Error("fixture-private");
+    calls++;
+    return new Response(null,{status:429,headers:{"Retry-After":"10800"}});
+  }};
+  const first=await collectInfrastructureWatch(env,{...options,now});
+  assert.equal(first.coverage.sources[1].category,"UPSTREAM");
+  assert.doesNotMatch(JSON.stringify(first),/fixture-private/);
+  const next=await collectInfrastructureWatch(env,{...options,now:now+7200001});
+  assert.equal(next.coverage.sources.find(s=>s.source.id===FEEDS[0].id).category,"COOLDOWN");
+  assert.equal(next.diagnostics.sourcesAttempted,1);
+  assert.equal(calls,1);
+  await collectInfrastructureWatch(env,{...options,now:now+10800000});
+  assert.equal(calls,2);
+});

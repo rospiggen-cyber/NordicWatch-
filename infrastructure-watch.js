@@ -146,6 +146,13 @@
       const label=coverage==="OK"?"LIVE · 24/7 Worker monitoring · last source check "+last:coverage==="FALLBACK"?"DEGRADED · local browser fallback only; 24/7 backend not verified":"DEGRADED · source/Worker status "+state+" · last successful check "+last;
       const meta=node("div","meta",label+" · 72 h window · "+result.incidents.length+" qualifying reports");
       container.append(meta);
+      for(const row of details.sources||[]){
+        const name=String(row.source?.name||"Source");
+        const retry=Date.parse(row.retryAt);
+        const delay=retry>Date.now()?" · cooldown until "+new Date(retry).toISOString():"";
+        if(row.category==="UPSTREAM")container.append(node("div","meta",name+" · upstream error"+delay));
+        if(row.category==="COOLDOWN")container.append(node("div","meta",name+" · check deferred"+delay));
+      }
       for(const watch of result.watches){
         const block=node("div","news-item");
         block.append(node("div","risk med","BEVAKA · potential pattern"));
@@ -189,10 +196,18 @@
         const response=await source(workerUrl+"/infra-watch",{signal:controller.signal,headers:{accept:"application/json"}});
         if(!response.ok)throw Error("Worker HTTP "+response.status);
         const body=await response.json();
+        if(body.sourceHealth?.category==="INTERNAL_STORAGE"){
+          container.replaceChildren(node("div","meta","Internal storage error · current coverage unknown"));
+          return;
+        }
         if(!body.enabled||!body.watch||!Array.isArray(body.watch.incidents)||!Array.isArray(body.watch.watches))throw Error("Invalid Worker snapshot");
         previous=body.watch;
-        render(previous,body.degraded?"DEGRADED":"OK",{sourceStatus:body.sourceHealth?.status,lastSuccessfulAt:body.lastSuccessfulAt});
+        render(previous,body.degraded?"DEGRADED":"OK",{sourceStatus:body.sourceHealth?.status,sources:body.sourceHealth?.sources,lastSuccessfulAt:body.lastSuccessfulAt});
       }catch{
+        if(options.staging){
+          container.replaceChildren(node("div","meta","Worker unavailable · current coverage unknown"));
+          return;
+        }
         // Only a visibly degraded, rate-limited browser fallback is allowed.
         // Browser discovery is never presented as unattended 24/7 coverage.
         if(Date.now()-lastDirectFallback>=15*60*1000){

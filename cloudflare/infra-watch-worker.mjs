@@ -12,7 +12,7 @@ export default {
     if(url.pathname==="/infra-watch")return send(await readInfrastructureWatch(env),200,allowed);
     if(url.pathname==="/health"){
       const snapshot=await readInfrastructureWatch(env);
-      return send({ok:true,enabled:snapshot.enabled,coverage:snapshot.sourceHealth,collectorDegraded:snapshot.degraded,lastAttemptAt:snapshot.lastAttemptAt,lastSuccessfulAt:snapshot.lastSuccessfulAt},200,allowed);
+      return send({ok:!snapshot.degraded,enabled:snapshot.enabled,coverage:snapshot.sourceHealth,collectorDegraded:snapshot.degraded,lastAttemptAt:snapshot.lastAttemptAt,lastSuccessfulAt:snapshot.lastSuccessfulAt},200,allowed);
     }
     return send({error:"not_found"},404,allowed);
   },

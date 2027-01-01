@@ -1,0 +1,76 @@
+<style>
+#review44{width:min(720px,94vw);max-height:90dvh;padding:0;border:1px solid #416481;border-radius:18px;background:#0b1828;color:#eaf4ff;overflow:auto;overscroll-behavior:contain;font:14px/1.5 system-ui;color-scheme:dark;overflow-wrap:anywhere}
+#review44::backdrop{background:#020a16d9}
+#review44 .rvTop,#review44 .rvRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#review44 .rvTop{position:sticky;top:0;background:#112940;padding:14px 18px;border-bottom:1px solid #32506b;z-index:1}
+#review44 h2,#review44 h3{margin:0}
+#review44 section,#review44 details{padding:16px;border-bottom:1px solid #29415b}
+#review44 summary{cursor:pointer;font-size:16px;font-weight:700;color:#93eaff}
+#review44 small,#review44 p,#review44 label{display:block;color:#b9cee1;font-size:13px;margin:6px 0}
+#review44 .rvGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:0 12px}
+#review44 :is(input,select,button){box-sizing:border-box;min-height:44px;background:#081324;border:1px solid #436481;border-radius:9px;color:#e5f4ff;padding:8px;font:inherit}
+#review44 :is(input,select){width:100%;min-width:0;display:block;margin-top:3px;font-size:16px}
+#review44 button{cursor:pointer;color:#96edff;font-weight:650;padding-inline:14px}
+#review44 button:hover{border-color:#75e3f7}
+#review44 button.primary{background:#85e6fa;color:#061a2a}
+#review44 article,#review44 output{display:block;padding:13px;background:#11273c;border-radius:10px;border-left:3px solid #6bdccc;margin-top:12px}
+#review44 strong,#review44 output{color:#ffd185}
+#review44 a{color:#89eafa}
+</style>
+<dialog id="review44" aria-labelledby="rvTitle">
+<div class="rvTop"><div><small>STAGING · ANALYST WORKSPACE</small><h2 id="rvTitle">Evidence Review</h2></div><button id="rvClose">Close</button></div>
+<section>
+<h3>Intelligence Watchlist · 24 h</h3>
+<p>Automated publication search · manual review in this tab. The list survives reloads while tab storage is available. Close the tab to discard it. Shared hourly metadata only. No automated conclusions or alerts.</p>
+<small id="rvStorage" role="status"></small>
+<label>Review question<select id="rvTopic"></select></label>
+<div class="rvRow"><button class="primary" id="rvStart">Start 24 h review</button><button id="rvAll">Start all nine</button></div>
+<article style="border-color:#72dafa">
+<h3>Automated Evidence Collection</h3>
+<b id="rvTotal" role="status"></b>
+<p id="rvFeeds" style="white-space:pre-line"></p>
+<p>Source: The Swedish Parliament · <a target="_blank" rel="noopener noreferrer" href="https://www.riksdagen.se/sv/dokument-och-lagar/riksdagens-oppna-data/anvandarstod/anvandningsvillkor/">Reuse terms</a><br>
+© European Union · European Commission · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · selected titles and dates, normalized spacing and UTC dates.</p>
+<details id="rvBrowse" style="padding:8px 0"><summary>Browse publications</summary>
+<p>Partial selection. Publication dates are not incident dates. Match by title only. Choose a question and start a review to annotate a match.</p>
+<label>Search titles<input id="rvSearch" type="search" maxlength="80"></label>
+<label><input id="rvOnly" type="checkbox" style="display:inline;width:auto;min-height:0"> Selected question only</label>
+<div id="rvResults"></div>
+<div class="rvRow"><button id="rvBack">Previous</button><small id="rvPage"></small><button id="rvNext">Next</button></div>
+</details>
+</article>
+<p id="rvCount" role="status"></p><div id="rvList"></div>
+</section>
+<details id="rvCase"><summary>Review sources &amp; conflicting reports</summary>
+<p id="rvGuide"></p>
+<div id="rvMatches"></div>
+<div id="rvStages" hidden></div>
+<form id="rvSource">
+<fieldset id="rvMilestone" hidden disabled style="border:1px solid #416481;border-radius:10px">
+<legend>GlobalEye · one milestone per entry</legend>
+<label>Milestone<select name="step" required><option value="">Select a milestone</option></select></label>
+<label>Target year for plans only (optional)<input name="year" type="number" min="2000" max="2099"></label>
+<p>Use Planned for a forecast, approval to proceed or proposed payment. Reserve Official confirmation for a dated statement that this specific step occurred. Reuse a source for separate milestones.</p>
+</fieldset>
+<div class="rvGrid">
+<label>Original publisher or source group<input required maxlength="70" name="origin" placeholder="Use the same name for reposts"></label>
+<label>Publication date (UTC)<input type="date" name="date" required></label>
+<label>Public HTTPS reference<input type="url" required name="link" maxlength="400" placeholder="No tokens or private links"></label>
+<label>Evidence type<select name="kind">
+<option>Publication only</option><option>Observation</option><option>Image or video</option><option>Historical expectation</option><option>Capability record</option><option>Possible correlation</option><option>Official confirmation</option><option>Official denial</option>
+</select></label></div>
+<label>What is directly documented? Include time, provenance and gaps.<input required name="note" maxlength="240"></label>
+<p>Use public information only. Entries are analyst annotations. Official status and independence require human verification. No links are fetched automatically.</p>
+<button class="primary">Add evidence</button><small id="rvError" role="alert"></small>
+</form>
+<div id="rvEvidence"></div>
+</details>
+<details id="rvGnss"><summary>GNSS · Daily comparison</summary>
+<p>Manual calculation only. No live GNSS measurements. Use the same region, source and method for consecutive UTC days. Both days must be complete with 24 covered hours and at least 100 observations each. This staging threshold does not establish statistical significance.</p>
+<form id="rvCalc"><div class="rvGrid" id="rvDays"></div>
+<label><input required type="checkbox" style="display:inline;width:auto;min-height:0" id="rvSame"> Same area, source and counting method</label>
+<button class="primary">Compare days</button></form>
+<output id="rvResult">Unknown · no data entered</output>
+</details>
+<details><summary>Validation lab · synthetic examples</summary><div id="rvLab"></div></details>
+</dialog>
