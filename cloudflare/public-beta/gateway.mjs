@@ -5,7 +5,7 @@ import {adminHTML,adminCSS,adminJS} from './admin-ui.mjs';
 import {assetTypes} from './private-app/assets.mjs';
 import {bindingRequest,configuredKey} from './private-app/private-origin.mjs';
 import {accessDecision,publicAccount,validIdentity,validMs} from './access.mjs';
-import {landingPage,statusPage,accountPage,style,feedbackPage} from './pages.mjs';
+import {landingPage,statusPage,logoutPage,accountPage,style,feedbackPage} from './pages.mjs';
 import {accountFor,activate,settings,changeEntitlement,changeSettings} from './store.mjs';
 
 const BASE_HEADERS={'cache-control':'private, no-store, max-age=0','pragma':'no-cache','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
@@ -71,13 +71,26 @@ function protectedResponse(upstream,context) {
   if(!/^application\/json(?:\s*;|$)/i.test(upstream.headers.get('content-type')||''))return fail('invalid_source_response',502);
   return new Response(upstream.body,{status:upstream.status,headers:{...BASE_HEADERS,'content-type':'application/json; charset=utf-8','x-nw-account-context':context}});
 }
-function authResponse(upstream,env) {
+function authResponse(upstream,env,path) {
   // A deliberately narrow adapter contract: redirect or JSON, no provider HTML executed at our origin.
   const headers=new Headers(BASE_HEADERS);
   if([301,302,303,307,308].includes(upstream.status)){
     const location=upstream.headers.get('location');if(!location)return fail('identity_unavailable',503);
     let target,loginOrigin;try{target=new URL(location,env.PUBLIC_ORIGIN);loginOrigin=new URL(env.IDENTITY_LOGIN_ORIGIN||env.IDENTITY_ISSUER).origin}catch{return fail('identity_unavailable',503)}
     if(target.protocol!=='https:'||target.username||target.password||!(target.origin===loginOrigin||target.origin===env.PUBLIC_ORIGIN && ['/', '/auth/login','/auth/callback','/auth/status','/beta/account','/beta/welcome'].includes(target.pathname)))return fail('identity_unavailable',503);
+    if(path==='/auth/logout'){
+      // A form submission redirect to another origin may be blocked by form-action 'self'.
+      // Keep POST/CSRF/revocation in the adapter; only render a server-validated normal link.
+      if(upstream.status!==303||target.origin!==loginOrigin||target.pathname!=='/v2/logout'||target.hash||
+         target.searchParams.getAll('returnTo').length!==1||target.searchParams.get('returnTo')!==env.PUBLIC_ORIGIN+'/'||
+         target.searchParams.getAll('client_id').length!==1||!target.searchParams.get('client_id')||
+         [...target.searchParams.keys()].some(k=>!['client_id','returnTo'].includes(k)))return fail('identity_unavailable',503);
+      const page=html(logoutPage(target.href));
+      const pageHeaders=new Headers(page.headers);
+      pageHeaders.set('referrer-policy','no-referrer');
+      for(const cookie of upstream.headers.getSetCookie())pageHeaders.append('set-cookie',cookie);
+      return new Response(page.body,{status:200,headers:pageHeaders});
+    }
     headers.set('location',target.href);
   } else if(upstream.status!==204){
     if(!/^application\/json(?:\s*;|$)/i.test(upstream.headers.get('content-type')||''))return fail('identity_unavailable',503);
@@ -118,7 +131,7 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
         const internal=new URL(path,'https://identity.internal');if(path==='/auth/callback')internal.search=url.search;
         const headers=new Headers();for(const key of ['cookie','origin']){const v=request.headers.get(key);if(v)headers.set(key,v)}
         const upstream=await env.IDENTITY.fetch(new Request(internal,{method,headers,redirect:'manual'}));
-        const response=authResponse(upstream,env);
+        const response=authResponse(upstream,env,path);
         // On a successful verified callback, activate immediately, before redirecting the browser.
         if(path==='/auth/callback'&&response.status===303&&response.headers.get('location')===env.PUBLIC_ORIGIN+'/beta/welcome'){
           const cookie=response.headers.getSetCookie().map(x=>x.split(';')[0]).find(x=>/^__Host-nw_session=[A-Za-z0-9_-]{43,128}$/.test(x));
@@ -231,3 +244,4 @@ export function createGateway({clock=()=>Date.now(),newID=()=>crypto.randomUUID(
 }
 const gateway=createGateway();
 export default {...gateway,async scheduled(_event,env){await purgeFeedback(env,Date.now())}};
+
