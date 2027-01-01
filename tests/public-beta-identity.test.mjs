@@ -32,7 +32,7 @@ function fixture(){
   const env={PUBLIC_ORIGIN:origin,BETA_PRIVATE_ORIGIN_KEY:'A'.repeat(43),BETA_GATEWAY_ENABLED:'1',IDENTITY_ROUTES_ENABLED:'1',IDENTITY_ISSUER:issuer,BETA_DB:beta.db,IDENTITY:{fetch:r=>adapter.fetch(r,envId)},APP_SHELL_ENABLED:'1',APPROVED_APP_ASSETS:'/app/assets/app-main.js',PRIVATE_APP:{async fetch(req){appCalls++;assert.equal(req.headers.get('cookie'),null);const path=new URL(req.url).pathname;return new Response(path==='/app/'?'<html>synthetic gated app</html>':'export const fixture=true',{headers:{'content-type':path==='/app/'?'text/html':'application/javascript','cache-control':'public'}})}}};
   const gateway=createGateway({clock:()=>now,newID:()=>`acct-${++sequence}`});
   const request=(path,cookie,method='GET',originValue=origin)=>gateway.fetch(new Request(origin+path,{method,headers:{...(cookie?{cookie}:{}),...(method==='POST'?{origin:originValue}:{})}}),env);
-  async function begin(path='/auth/register'){const r=await request(path);assert.equal(r.status,303);authParams=new URL(r.headers.get('location')).searchParams;assert.equal(authParams.get('code_challenge_method'),'S256');assert.equal(authParams.get('redirect_uri'),origin+'/auth/callback');assert.equal(authParams.get('scope'),'openid email profile');const flow=cookies(r)[0];assert.match(r.headers.get('set-cookie'),/Secure; HttpOnly; SameSite=Lax/);assert.match(flow,/^__Host-nw_flow=/);return {flow,state:authParams.get('state')}}
+  async function begin(path='/auth/register',previousFlow){const r=await request(path,previousFlow);assert.equal(r.status,303);authParams=new URL(r.headers.get('location')).searchParams;assert.equal(authParams.get('code_challenge_method'),'S256');assert.equal(authParams.get('redirect_uri'),origin+'/auth/callback');assert.equal(authParams.get('scope'),'openid email profile');const flow=cookies(r)[0];assert.match(r.headers.get('set-cookie'),/Secure; HttpOnly; SameSite=Lax/);assert.match(flow,/^__Host-nw_flow=/);return {flow,state:authParams.get('state')}}
   async function callback(flow,state){return request('/auth/callback?'+new URLSearchParams({code:'synthetic-code',state}),flow)}
   async function login(overrides={}){claimsOverrides=overrides;const {flow,state}=await begin('/auth/login');const r=await callback(flow,state);assert.equal(r.status,303);assert.equal(r.headers.get('location'),origin+'/beta/welcome');const session=cookies(r).find(x=>x.startsWith('__Host-nw_session='));assert.ok(session);return {session,flow,state}}
   return {id,beta,env,envId,request,begin,callback,login,setNow:x=>now=x,start,setClaims:x=>claimsOverrides=x,setBadSignature:()=>badSignature=true,get tokenCalls(){return tokenCalls},get appCalls(){return appCalls}};
@@ -102,5 +102,94 @@ test('RQ-04E authentic signed MFA Owner session grants scoped admin, respects fl
     f.setNow(expiry-1);assert.equal((await f.request('/beta/admin/settings',fresh.session)).status,200);
     f.setNow(expiry);assert.equal((await f.request('/beta/admin/settings',fresh.session)).status,401);
     assert.equal(f.beta.sqlite.prepare('select count(*) n from entitlements').get().n,0);
+  }finally{f.id.sqlite.close();f.beta.sqlite.close()}
+});
+
+const rq05Protected=['/beta/account','/admin','/beta/admin/settings','/app/','/app/assets/app-main.js','/api/events','/api/air','/api/tiles/3/2/3.png'];
+async function rq05Denied(f,cookie){
+  const calls=f.appCalls;
+  for(const path of rq05Protected){const r=await f.request(path,cookie);assert.equal(r.status,401,path);assert.deepEqual(await r.json(),{error:'sign_in_required'},path);assert.match(r.headers.get('cache-control'),/no-store/)}
+  assert.equal(f.appCalls,calls);
+}
+
+test('RQ-05A session cookie constraints, hashed storage and token-bounded exact expiration',async()=>{
+  const f=fixture();try{
+    const exp=Math.floor(Date.now()/1000)+60;
+    f.setClaims({exp});const {flow,state}=await f.begin('/auth/login');
+    const r=await f.callback(flow,state);assert.equal(r.headers.get('location'),origin+'/beta/welcome');
+    const raw=r.headers.getSetCookie().find(c=>c.startsWith('__Host-nw_session='));assert.ok(raw);
+    for(const attr of ['Path=/','Secure','HttpOnly','SameSite=Lax'])assert.ok(raw.split('; ').includes(attr),attr);
+    assert.doesNotMatch(raw,/;\s*Domain=/i);
+    const session=raw.split(';')[0],token=session.split('=')[1];
+    const hash=Buffer.from(await crypto.subtle.digest('SHA-256',Buffer.from(token))).toString('hex');
+    const row=f.id.sqlite.prepare('select * from identity_sessions').get();assert.equal(row.session_hash,hash);assert.notEqual(row.session_hash,token);
+    assert.equal(row.expires_at,exp*1000);assert.ok(row.expires_at<=f.start+1800000);
+    assert.ok(!JSON.stringify(row).includes('synthetic-token'));
+    for(const bad of ['__Host-nw_session=short',session+'; '+session,'__Host-nw_session='+'x'.repeat(43)])await rq05Denied(f,bad);
+    f.setNow(row.expires_at-1);assert.equal((await f.request('/beta/account',session)).status,200);
+    f.setNow(row.expires_at);await rq05Denied(f,session);
+  }finally{f.id.sqlite.close();f.beta.sqlite.close()}
+});
+
+test('RQ-05B account switch rotates prior Owner cookie and prevents privilege carryover',async()=>{
+  const f=fixture();try{
+    f.env.BETA_ADMIN_ENABLED='1';
+    const {session:owner}=await f.login({sub:'owner',email:'owner@example.test',[MFA_CLAIM]:true});
+    assert.equal((await f.request('/beta/admin/settings',owner)).status,200);
+    f.setClaims({sub:'alice',email:'alice@example.test',[MFA_CLAIM]:false});
+    const {flow,state}=await f.begin('/auth/login');const r=await f.callback(flow+'; '+owner,state);
+    assert.equal(r.headers.get('location'),origin+'/beta/welcome');const beta=cookies(r).find(x=>x.startsWith('__Host-nw_session='));assert.ok(beta);assert.notEqual(beta,owner);
+    await rq05Denied(f,owner);
+    const account=await (await f.request('/beta/account',beta)).json();assert.equal(account.role,'BETA_USER');assert.equal(account.access,'active');
+    for(const path of ['/admin','/beta/admin/settings']){const denied=await f.request(path,beta);assert.equal(denied.status,403);assert.deepEqual(await denied.json(),{error:'forbidden'})}
+    const rows=f.id.sqlite.prepare('select subject,mfa from identity_sessions').all();assert.equal(rows.length,1);assert.equal(rows[0].subject,'alice');assert.equal(rows[0].mfa,0);
+  }finally{f.id.sqlite.close();f.beta.sqlite.close()}
+});
+
+test('RQ-05C logout rejects GET/foreign origin, revokes local session and pending flow before provider navigation',async()=>{
+  const f=fixture();try{
+    const {session}=await f.login({sub:'owner',email:'owner@example.test',[MFA_CLAIM]:true});
+    const {flow,state}=await f.begin('/auth/login');const both=session+'; '+flow;
+    assert.equal((await f.request('/auth/logout',both)).status,405);
+    assert.equal((await f.request('/auth/logout',both,'POST','https://foreign.example.test')).status,403);
+    assert.equal((await f.request('/beta/admin/settings',session)).status,200);
+    assert.equal(f.id.sqlite.prepare('select count(*) n from auth_flows').get().n,1);
+    const r=await f.request('/auth/logout',both,'POST');assert.equal(r.status,200);assert.equal(r.headers.get('location'),null);assert.match(await r.text(),/Complete sign out/);
+    assert.equal(f.id.sqlite.prepare('select count(*) n from identity_sessions').get().n,0);assert.equal(f.id.sqlite.prepare('select count(*) n from auth_flows').get().n,0);
+    for(const name of ['__Host-nw_session','__Host-nw_flow']){
+      const clear=r.headers.getSetCookie().find(c=>c.startsWith(name+'=;'));assert.ok(clear);for(const attr of ['Path=/','Max-Age=0','Secure','HttpOnly','SameSite=Lax'])assert.ok(clear.split('; ').includes(attr));
+    }
+    await rq05Denied(f,session);const calls=f.tokenCalls;
+    const replay=await f.callback(flow,state);assert.equal(replay.headers.get('location'),origin+'/auth/status');assert.equal(f.tokenCalls,calls);
+    assert.equal((await f.request('/auth/logout',both,'POST')).status,200);await rq05Denied(f,session);
+  }finally{f.id.sqlite.close();f.beta.sqlite.close()}
+});
+
+test('RQ-05D superseded, foreign-browser and replayed login flow cannot establish a second session',async()=>{
+  const f=fixture();try{
+    const old=await f.begin('/auth/login');
+    const {flow:freshFlow,state:freshState}=await f.begin('/auth/login',old.flow);assert.notEqual(freshFlow,old.flow);
+    for(const [flow,state] of [[old.flow,old.state],[old.flow,freshState],[freshFlow,old.state],[null,freshState]]){
+      const r=await f.callback(flow,state);assert.equal(r.headers.get('location'),origin+'/auth/status');assert.equal(f.tokenCalls,0);
+    }
+    assert.equal(f.id.sqlite.prepare('select count(*) n from auth_flows').get().n,1);
+    const r=await f.callback(freshFlow,freshState);assert.equal(r.headers.get('location'),origin+'/beta/welcome');assert.equal(f.tokenCalls,1);
+    const replay=await f.callback(freshFlow,freshState);assert.equal(replay.headers.get('location'),origin+'/auth/status');assert.equal(f.tokenCalls,1);
+    assert.equal(f.id.sqlite.prepare('select count(*) n from identity_sessions').get().n,1);assert.equal(f.id.sqlite.prepare('select count(*) n from auth_flows').get().n,0);
+  }finally{f.id.sqlite.close();f.beta.sqlite.close()}
+});
+
+test('RQ-05E logout scope is current local session; separate session is not silently claimed revoked',async()=>{
+  const f=fixture();try{
+    const {session:a}=await f.login({sub:'owner',email:'owner@example.test',[MFA_CLAIM]:true});
+    const {session:b}=await f.login({sub:'owner',email:'owner@example.test',[MFA_CLAIM]:true});assert.notEqual(a,b);
+    const pending=await f.begin('/auth/login');const deny=await f.request('/auth/callback?'+new URLSearchParams({error:'access_denied',state:pending.state}),pending.flow+'; '+a);
+    assert.equal(deny.headers.get('location'),origin+'/auth/status');assert.equal(f.id.sqlite.prepare('select count(*) n from identity_sessions').get().n,2);
+    // Current implementation preserves already-valid sessions on failed new authentication; no new session issued.
+    assert.equal((await f.request('/beta/admin/settings',a)).status,200);
+    assert.equal((await f.request('/auth/logout',a,'POST')).status,200);await rq05Denied(f,a);
+    assert.equal((await f.request('/beta/admin/settings',b)).status,200);
+    assert.equal(f.id.sqlite.prepare('select count(*) n from identity_sessions').get().n,1);
+    assert.equal((await f.request('/auth/logout',b,'POST')).status,200);await rq05Denied(f,b);
   }finally{f.id.sqlite.close();f.beta.sqlite.close()}
 });
