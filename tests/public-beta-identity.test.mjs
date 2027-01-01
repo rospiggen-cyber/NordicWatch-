@@ -50,3 +50,57 @@ test('Auth0 example actions only challenge configured owner and only emit recent
 
 
 test('logout rejects unexpected provider destination or return URL without rendering a link',async()=>{const f=fixture();for(const location of ['https://evil.example.test/v2/logout?client_id=x&returnTo='+encodeURIComponent(origin+'/'),issuer+'authorize?client_id=x&returnTo='+encodeURIComponent(origin+'/'),issuer+'v2/logout?client_id=x&returnTo='+encodeURIComponent('https://evil.example.test/'),issuer+'v2/logout?client_id=x&returnTo='+encodeURIComponent(origin+'/')+'&returnTo='+encodeURIComponent(origin+'/')]){f.env.IDENTITY={fetch:async()=>new Response(null,{status:303,headers:{location}})};const r=await f.request('/auth/logout',null,'POST');assert.equal(r.status,503);assert.equal(r.headers.get('location'),null);assert.equal((await r.json()).error,'identity_unavailable')}});
+
+test('RQ-04C exact Owner subject requires signed literal boolean MFA; metadata and enrollment cannot authorize',async()=>{
+  const f=fixture();try{
+    f.env.BETA_ADMIN_ENABLED='1';
+    const paths=['/beta/account','/admin','/beta/admin/settings','/app/','/app/assets/app-main.js','/api/events'];
+    for(const value of [undefined,false,null,'true',1,{}]){
+      const {session}=await f.login({sub:'owner',email:'owner@example.test',[MFA_CLAIM]:value,amr:['mfa'],app_metadata:{role:'owner',mfa:true},user_metadata:{mfa:true},enrolledFactors:[{type:'otp'}]});
+      for(const path of paths){
+        const r=await f.request(path,session);assert.equal(r.status,403,path);assert.deepEqual(await r.json(),{error:'mfa_required'},path);
+        assert.match(r.headers.get('cache-control'),/no-store/);
+      }
+    }
+    assert.equal(f.appCalls,0);
+    const {session}=await f.login({sub:'alice',email:'alice@example.test',[MFA_CLAIM]:true,role:'OWNER_ADMIN'});
+    assert.equal((await (await f.request('/beta/account',session)).json()).role,'BETA_USER');
+    for(const path of ['/admin','/beta/admin/settings']){const r=await f.request(path,session);assert.equal(r.status,403);assert.deepEqual(await r.json(),{error:'forbidden'})}
+  }finally{f.id.sqlite.close();f.beta.sqlite.close()}
+});
+
+test('RQ-04D provider denial or forged signed Owner assertion cannot establish an application session',async()=>{
+  const f=fixture();try{
+    let {flow,state}=await f.begin('/auth/login');
+    let r=await f.request('/auth/callback?'+new URLSearchParams({error:'access_denied',state}),flow);
+    assert.equal(r.headers.get('location'),origin+'/auth/status');assert.equal(f.tokenCalls,0);
+    assert.equal(f.id.sqlite.prepare('select count(*) n from identity_sessions').get().n,0);
+    f.setClaims({sub:'owner',email:'owner@example.test',[MFA_CLAIM]:true});
+    f.setBadSignature();
+    ({flow,state}=await f.begin('/auth/login'));r=await f.callback(flow,state);
+    assert.equal(r.headers.get('location'),origin+'/auth/status');assert.equal(f.tokenCalls,1);
+    assert.equal(f.id.sqlite.prepare('select count(*) n from identity_sessions').get().n,0);
+    assert.equal((await f.request('/beta/admin/settings',null)).status,401);
+  }finally{f.id.sqlite.close();f.beta.sqlite.close()}
+});
+
+test('RQ-04E authentic signed MFA Owner session grants scoped admin, respects flags and expires/logs out',async()=>{
+  const f=fixture();try{
+    f.env.BETA_ADMIN_ENABLED='1';
+    const {session}=await f.login({sub:'owner',email:'owner@example.test',[MFA_CLAIM]:true});
+    const account=await f.request('/beta/account',session);
+    assert.equal(account.status,200);const status=await account.json();assert.equal(status.role,'OWNER_ADMIN');assert.equal(status.access,'owner');
+    assert.equal((await f.request('/admin',session)).status,200);
+    assert.equal((await f.request('/beta/admin/settings',session)).status,200);
+    f.env.BETA_ADMIN_ENABLED='0';const disabled=await f.request('/admin',session);assert.equal(disabled.status,403);assert.deepEqual(await disabled.json(),{error:'feature_unavailable'});
+    // The settings endpoint is independently role/MFA guarded, not controlled by the dashboard flag.
+    assert.equal((await f.request('/beta/admin/settings',session)).status,200);
+    assert.equal((await f.request('/auth/logout',session,'POST')).status,200);
+    assert.equal((await f.request('/beta/admin/settings',session)).status,401);
+    const fresh=await f.login({sub:'owner',email:'owner@example.test',[MFA_CLAIM]:true});
+    const expiry=f.id.sqlite.prepare('select expires_at from identity_sessions').get().expires_at;
+    f.setNow(expiry-1);assert.equal((await f.request('/beta/admin/settings',fresh.session)).status,200);
+    f.setNow(expiry);assert.equal((await f.request('/beta/admin/settings',fresh.session)).status,401);
+    assert.equal(f.beta.sqlite.prepare('select count(*) n from entitlements').get().n,0);
+  }finally{f.id.sqlite.close();f.beta.sqlite.close()}
+});
