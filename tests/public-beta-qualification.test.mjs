@@ -112,3 +112,99 @@ test('RQ-02 active BETA_USER cannot exercise administrative read or write operat
   f.env.PRODUCT_ROUTES_ENABLED='1';assert.equal((await f.req('/api/events','active')).status,200);assert.equal(f.upstream(),1);
  }finally{f.sql.close()}
 });
+
+const rq03ProductPaths=['/app/','/app/assets/app-main.js','/api/events','/api/air','/api/tiles/3/2/3.png'];
+const rq03AdminPaths=['/admin','/beta/admin/overview','/beta/admin/settings'];
+async function lifecycleDenied(f,who,code,status){
+ const calls=f.upstream();
+ for(const path of [...rq03ProductPaths,...rq03AdminPaths]){
+  const r=await f.req(path,who);
+  assert.equal(r.status,403,path);assert.deepEqual(await r.json(),{error:code},path);
+  assert.match(r.headers.get('cache-control'),/no-store/);
+ }
+ assert.equal(f.upstream(),calls,'no new product upstream access after denial');
+ const account=await f.req('/beta/account',who);
+ assert.equal(account.status,200);assert.match(account.headers.get('cache-control'),/no-store/);
+ const view=await account.json();
+ assert.equal(view.role,'BETA_USER');assert.equal(view.access,code);
+ assert.equal(view.entitlementStatus,status);
+ return view;
+}
+const lifecycleChange=(f,who,action,version,extra={},actor='owner')=>f.req('/beta/admin/entitlement',actor,'POST',{accountId:who,action,version,reason:'Synthetic lifecycle qualification',...extra});
+const grant=(f,who)=>f.sql.prepare('SELECT * FROM entitlements WHERE account_id=?').get(who);
+const changes=(f,who)=>f.sql.prepare("SELECT action,actor_id,previous_value,new_value,reason FROM admin_audit WHERE target_id=? ORDER BY id").all(who);
+
+test('RQ-03A exact trial expiry and explicit audited extension with unchanged identity session',async()=>{
+ const f=fixture();try{
+  const initial=grant(f,'active'),end=initial.end_at;
+  f.clock(end-1);
+  for(const path of rq03ProductPaths){const r=await f.req(path,'active');assert.equal(r.status,200,path);assert.match(r.headers.get('cache-control'),/no-store/)}
+  f.clock(end);
+  const expired=await lifecycleDenied(f,'active','trial_inactive','ACTIVE');
+  assert.equal(expired.trialEnd,end);
+  f.clock(end+1);
+  await lifecycleDenied(f,'active','trial_inactive','ACTIVE');
+  const retry=await f.req('/beta/activate','active','POST');
+  assert.equal(retry.status,200);assert.equal((await retry.json()).access,'trial_inactive');
+  assert.deepEqual(grant(f,'active'),initial);
+  assert.equal(changes(f,'active').length,0);
+  assert.equal((await lifecycleChange(f,'active','EXTEND',0,{endAt:end+60000},'active')).status,403);
+  assert.equal((await lifecycleChange(f,'active','EXTEND',0,{endAt:end+60000},'no-mfa')).status,403);
+  assert.equal((await lifecycleChange(f,'active','EXTEND',0,{endAt:end+60000})).status,200);
+  assert.equal(grant(f,'active').version,1);assert.equal(grant(f,'active').start_at,initial.start_at);assert.equal(grant(f,'active').end_at,end+60000);
+  assert.equal((await f.req('/api/events','active')).status,200);
+  const audit=changes(f,'active');assert.equal(audit.length,1);assert.equal(audit[0].actor_id,'owner');assert.equal(JSON.parse(audit[0].new_value).end_at,end+60000);
+  f.clock(end+60000);await lifecycleDenied(f,'active','trial_inactive','ACTIVE');
+ }finally{f.sql.close()}
+});
+
+test('RQ-03B suspension, authorized reinstatement, terminal revocation and no mutation by stale or wrong-role requests',async()=>{
+ const f=fixture();try{
+  assert.equal((await f.req('/api/events','active')).status,200);
+  assert.equal((await lifecycleChange(f,'active','SUSPEND',0)).status,200);
+  await lifecycleDenied(f,'active','entitlement_unavailable','SUSPENDED');
+  const suspended=grant(f,'active');
+  assert.equal((await lifecycleChange(f,'active','REINSTATE',0)).status,409);
+  assert.equal((await lifecycleChange(f,'active','EXTEND',1,{endAt:suspended.end_at+60000})).status,409);
+  assert.equal((await lifecycleChange(f,'active','REINSTATE',1,{},'active')).status,403);
+  assert.deepEqual(grant(f,'active'),suspended);
+  assert.equal(changes(f,'active').length,1);
+  assert.equal((await lifecycleChange(f,'active','REINSTATE',1)).status,200);
+  assert.equal((await f.req('/api/events','active')).status,200);
+  assert.equal((await lifecycleChange(f,'active','REVOKE',2)).status,200);
+  await lifecycleDenied(f,'active','entitlement_unavailable','REVOKED');
+  const revoked=grant(f,'active');
+  for(const [action,extra] of [['REINSTATE',{}],['EXTEND',{endAt:revoked.end_at+60000}],['SUSPEND',{}],['REVOKE',{}]]){
+   assert.equal((await lifecycleChange(f,'active',action,3,extra)).status,409);
+  }
+  const retry=await f.req('/beta/activate','active','POST');
+  assert.equal(retry.status,200);assert.equal((await retry.json()).access,'entitlement_unavailable');
+  assert.deepEqual(grant(f,'active'),revoked);
+  const audit=changes(f,'active');
+  assert.deepEqual(audit.map(x=>JSON.parse(x.new_value).status),['SUSPENDED','ACTIVE','REVOKED']);
+  assert.deepEqual(audit.map(x=>JSON.parse(x.new_value).version),[1,2,3]);
+  assert.ok(audit.every(x=>x.action==='ENTITLEMENT_CHANGE'&&x.actor_id==='owner'&&x.reason==='Synthetic lifecycle qualification'));
+  assert.throws(()=>f.sql.exec("DELETE FROM admin_audit WHERE target_id='active'"),/audit_immutable/);
+  assert.throws(()=>f.sql.exec("UPDATE admin_audit SET reason='tampered' WHERE target_id='active'"),/audit_immutable/);
+ }finally{f.sql.close()}
+});
+
+test('RQ-03C expired suspended grant cannot reinstate; inactive account status overrides active grant',async()=>{
+ const f=fixture();try{
+  assert.equal((await lifecycleChange(f,'active','SUSPEND',0)).status,200);
+  const suspended=grant(f,'active');
+  f.clock(suspended.end_at);
+  assert.equal((await lifecycleChange(f,'active','REINSTATE',1)).status,409);
+  await lifecycleDenied(f,'active','entitlement_unavailable','SUSPENDED');
+  assert.deepEqual(grant(f,'active'),suspended);
+  assert.equal(changes(f,'active').length,1);
+  f.clock(now);
+  add(f.sql,'account-state');
+  for(const status of ['SUSPENDED','REVOKED']){
+   // Fault fixture only: account-level status is distinct from the entitlement lifecycle API.
+   f.sql.prepare("UPDATE accounts SET status=? WHERE id='account-state'").run(status);
+   const view=await lifecycleDenied(f,'account-state','account_unavailable','ACTIVE');
+   assert.equal(view.status,status);
+  }
+ }finally{f.sql.close()}
+});
