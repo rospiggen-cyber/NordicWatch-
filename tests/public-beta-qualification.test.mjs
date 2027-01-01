@@ -70,3 +70,45 @@ test('Q-06 synthetic local gateway concurrency/load; record observed overhead, n
  const percentile=(xs,p)=>xs.sort((a,b)=>a-b)[Math.ceil(xs.length*p)-1];const p95=percentile(samples,.95),baseP95=percentile(baseline,.95);t.diagnostic('LOCAL_LOAD '+JSON.stringify({accounts:100,requests:count,concurrency:parallel,baselineP95Ms:+baseP95.toFixed(3),gatewayP50Ms:+percentile(samples,.5).toFixed(3),gatewayP95Ms:+p95.toFixed(3),gatewayP99Ms:+percentile(samples,.99).toFixed(3),elapsedMs:+(performance.now()-startTime).toFixed(1),errors:0,scope:'in-process SQLite + synthetic bindings; not Cloudflare'}));assert.ok(Number.isFinite(p95));
  }finally{f.sql.close()}
 });
+
+test('RQ-02 active BETA_USER cannot exercise administrative read or write operations independently of admin flag',async()=>{
+ const f=fixture();try{
+  // Closed registration, distinct existing TEST accounts, no real provider or feed.
+  add(f.sql,'second');
+  f.sql.exec("UPDATE accounts SET account_type='TEST' WHERE role='BETA_USER'");
+  const closed=await f.req('/beta/admin/settings','owner','POST',{version:1,open:false,cap:100,reason:'Close synthetic qualification registration'});
+  assert.equal(closed.status,200);
+  const account=await f.req('/beta/account','active');
+  assert.equal(account.status,200);
+  const view=await account.json();
+  assert.equal(view.role,'BETA_USER');assert.equal(view.access,'active');assert.equal(view.entitlementStatus,'ACTIVE');
+  const second=await (await f.req('/beta/account','second')).json();assert.equal(second.role,'BETA_USER');assert.notEqual(view.context,second.context);
+  const snapshot=()=>JSON.stringify({
+    accounts:f.sql.prepare('SELECT * FROM accounts ORDER BY id').all(),
+    settings:f.sql.prepare('SELECT * FROM beta_settings').all(),
+    grants:f.sql.prepare('SELECT * FROM entitlements ORDER BY account_id').all(),
+    audit:f.sql.prepare('SELECT * FROM admin_audit ORDER BY id').all()
+  });
+  const before=snapshot();
+  const gets=['/admin','/admin.css','/admin.js','/beta/admin/overview','/beta/admin/users','/beta/admin/audit','/beta/admin/feedback','/beta/admin/settings'];
+  const posts=[
+    ['/beta/admin/settings',{version:2,open:true,cap:101,reason:'Unauthorized test'}],
+    ['/beta/admin/entitlement',{accountId:'second',version:0,action:'REVOKE',reason:'Unauthorized test'}],
+    ['/beta/admin/export',{kind:'accounts'}],
+    ['/beta/admin/classification',{accountId:'second',type:'EXTERNAL',previous:'TEST',reason:'Unauthorized test'}],
+    ['/beta/admin/feedback/triage',{id:'synthetic',status:'CLOSED',version:0}]
+  ];
+  for(const flag of ['0','1']){
+    f.env.BETA_ADMIN_ENABLED=flag;
+    for(const who of ['active','second']){
+      for(const path of gets){const r=await f.req(path,who);assert.equal(r.status,403,path);assert.deepEqual(await r.json(),{error:'forbidden'},path)}
+      for(const [path,body] of posts){const r=await f.req(path,who,'POST',body);assert.equal(r.status,403,path);assert.deepEqual(await r.json(),{error:'forbidden'},path)}
+    }
+  }
+  assert.equal(snapshot(),before);
+  f.env.PRODUCT_ROUTES_ENABLED='0';f.env.APP_SHELL_ENABLED='0';
+  for(const path of ['/app/','/api/events']){const r=await f.req(path,'active');assert.equal(r.status,403);assert.deepEqual(await r.json(),{error:'feature_unavailable'})}
+  assert.equal(f.upstream(),0);
+  f.env.PRODUCT_ROUTES_ENABLED='1';assert.equal((await f.req('/api/events','active')).status,200);assert.equal(f.upstream(),1);
+ }finally{f.sql.close()}
+});
